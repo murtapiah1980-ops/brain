@@ -90,6 +90,26 @@ class PlainTextTest(Scratch):
                          "error::here fails")
 
 
+    def test_a_payment_card_number_is_taken_out(self):
+        # Grouped, run together and Amex-shaped: a card is a key-like
+        # thing and must not reach me verbatim.
+        for text in (
+            "card 4111 1111 1111 1111 ok",
+            "card 4111-1111-1111-1111 ok",
+            "card 5555555555554444 ok",
+            "card 3782 822463 10005 ok",
+        ):
+            self.assertEqual(reads.plain(text), "card [card] ok", text)
+        # But only a real card goes: a Luhn-invalid number, an order
+        # number and a date are ordinary text and stay.
+        for text in (
+            "card 4111 1111 1111 1112 ok",
+            "order 1234567890123456 shipped",
+            "on 2026-12-13 ok",
+        ):
+            self.assertEqual(reads.plain(text), text, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
