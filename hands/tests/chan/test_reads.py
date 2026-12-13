@@ -123,13 +123,17 @@ class PlainTextTest(Scratch):
         )
         # But only a real card goes: a Luhn-invalid number, an order
         # number, a date and a longer uninterrupted number are ordinary
-        # text and stay: I do not cut a card out of one.
+        # text and stay: I do not cut a card out of one, and a card-shaped
+        # span a hyphen joins to another digit group is a longer
+        # hyphenated identifier, not a card with punctuation in front.
         for text in (
             "card 4111 1111 1111 1112 ok",
             "order 1234567890123456 shipped",
             "on 2026-12-13 ok",
             "card 411111111111111111 ok",
             "card 41111111111111111111 ok",
+            "card 9-4111 1111 1111 1111 ok",
+            "card 4111 1111 1111 1111-9 ok",
         ):
             self.assertEqual(reads.plain(text), text, text)
 
