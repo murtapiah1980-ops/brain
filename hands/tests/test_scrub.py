@@ -29,7 +29,7 @@ class ScrubTest(unittest.TestCase):
     def test_clock_times_and_scope_separators_survive(self):
         self.assertEqual(scrub("meet at 12:34:56 today"),
                          "meet at 12:34:56 today")
-        self.assertEqual(scrub("use std::vector v"), "use std::vector v")
+        self.assertEqual(scrub("use std::vector v"), "use std::vector v"); self.assertEqual(scrub("password: hunter2"), "password: [redacted]"); self.assertEqual(scrub("api_key='short value' ok"), "api_key=[redacted] ok"); self.assertEqual(scrub("my token count: 42"), "my token count: 42"); self.assertEqual(scrub("the secret recipe is mine"), "the secret recipe is mine")
 
 
 if __name__ == "__main__":
