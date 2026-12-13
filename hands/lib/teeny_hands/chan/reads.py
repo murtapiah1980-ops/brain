@@ -122,13 +122,18 @@ def _take_cards(line: str) -> str:
         # longest first at each group, so a field grouped next to it stays
         # behind instead of making the whole candidate fail. A run with no
         # groups in it is taken whole or not at all: I do not cut a card
-        # out of a longer uninterrupted number.
+        # out of a longer uninterrupted number. A hyphen joining the span
+        # to a digit group on either side makes it part of a longer
+        # hyphenated identifier, so I leave that whole; only a hyphen with
+        # no digit before it ("card-4111 ...") is mere punctuation.
         groups = re.split(r"([ -])", match.group())
         out: list[str] = []
         index = 0
         while index < len(groups):
             found: tuple[int, int] | None = None
             for start in range(index, len(groups), 2):
+                if start and groups[start - 1] == "-":
+                    continue
                 digits = ""
                 spans: list[tuple[int, str]] = []
                 for end in range(start, len(groups), 2):
@@ -138,6 +143,8 @@ def _take_cards(line: str) -> str:
                     if len(digits) >= 13:
                         spans.append((end, digits))
                 for end, candidate in reversed(spans):
+                    if end + 1 < len(groups) and groups[end + 1] == "-":
+                        continue
                     if card(candidate):
                         found = (start, end)
                         break
