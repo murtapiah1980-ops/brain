@@ -53,8 +53,11 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A Social Security number: three digits, two, then four, split by hyphens
 #: or spaces. That shape is common in ordinary numbers too, so _take_ssns
-#: only takes one the SSA could have issued (see there).
-_SSN = re.compile(r"\b(\d{3})[- ](\d{2})[- ](\d{4})\b")
+#: only takes one the SSA could have issued (see there). I bound it by
+#: digits alone, not a word boundary, so a letter or underscore stuck to it
+#: (SSN_078-05-1120) cannot hide it; a digit stuck to it still can, because
+#: then it is part of a longer number.
+_SSN = re.compile(r"(?<!\d)(\d{3})[- ](\d{2})[- ](\d{4})(?!\d)")
 #: An IPv6 literal: scrub takes out a dotted-quad host, but a coloned
 #: address sailed through verbatim. Full form is eight hex groups; the
 #: compressed form must hold "::" with hex on at least one side, so a clock
