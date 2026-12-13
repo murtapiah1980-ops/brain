@@ -28,7 +28,9 @@ _IPV6 = re.compile(r"\b(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}\b"
 _IPV6_QUAD = re.compile(r"(?<![0-9A-Za-z_:])(?:(?:[0-9A-Fa-f]{1,4}:){6}"
                         r"|(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?::(?:[0-9A-Fa-f]{1,4}:)*)"
                         r"(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)")
-_KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{32,}")
+#: sq0atp- is my Square token prefix; a 22-character token after it
+#: never reaches the 32-character keyish run, so it stood whole.
+_KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA|sq0atp)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{32,}")
 
 
 def scrub(text: str, max_chars: int = MAX_CHARS) -> str:
