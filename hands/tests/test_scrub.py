@@ -31,6 +31,13 @@ class ScrubTest(unittest.TestCase):
                          "meet at 12:34:56 today")
         self.assertEqual(scrub("use std::vector v"), "use std::vector v")
 
+    def test_a_temporary_aws_key_is_taken_out_whole(self):
+        # ASIA is the temporary twin of AKIA: twenty characters, so the
+        # generic long-token floor never reached it.
+        key = "ASIA" + "A" * 16
+        self.assertEqual(scrub(f"key {key} here"), "key [redacted] here")
+        self.assertEqual(scrub("the ASIA prefix"), "the ASIA prefix")
+
 
 if __name__ == "__main__":
     unittest.main()
