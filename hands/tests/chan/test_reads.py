@@ -100,12 +100,36 @@ class PlainTextTest(Scratch):
             "card 3782 822463 10005 ok",
         ):
             self.assertEqual(reads.plain(text), "card [card] ok", text)
+        # A field grouped next to the card must not sink it: an expiry
+        # after it made an 18-digit candidate that failed whole, and a
+        # hyphen in front hid it outright. The field stays, the card goes.
+        self.assertEqual(
+            reads.plain("card 4111 1111 1111 1111 12/26 ok"),
+            "card [card] 12/26 ok",
+        )
+        self.assertEqual(
+            reads.plain("card-4111 1111 1111 1111 ok"), "card-[card] ok"
+        )
+        self.assertEqual(
+            reads.plain("card 3782 822463 10005 12/26 ok"),
+            "card [card] 12/26 ok",
+        )
+        self.assertEqual(
+            reads.plain("12 4111 1111 1111 1111 ok"), "12 [card] ok"
+        )
+        self.assertEqual(
+            reads.plain("card 4111 1111 1111 1111 5555 5555 5555 4444 ok"),
+            "card [card] [card] ok",
+        )
         # But only a real card goes: a Luhn-invalid number, an order
-        # number and a date are ordinary text and stay.
+        # number, a date and a longer uninterrupted number are ordinary
+        # text and stay: I do not cut a card out of one.
         for text in (
             "card 4111 1111 1111 1112 ok",
             "order 1234567890123456 shipped",
             "on 2026-12-13 ok",
+            "card 411111111111111111 ok",
+            "card 41111111111111111111 ok",
         ):
             self.assertEqual(reads.plain(text), text, text)
 
