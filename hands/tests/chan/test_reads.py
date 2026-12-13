@@ -57,9 +57,25 @@ class PlainTextTest(Scratch):
         ):
             self.assertEqual(reads.plain(com), "mail [address] please", com)
         # The lines around an address I take out stay standing.
+        # A complete address keeps the next line's words standing.
         self.assertEqual(
             reads.plain("hello<br>jane@example.com<br>thanks"),
             "hello\n[address]\nthanks")
+        for com, kept in (
+            ("mail jane@example.com<br>next words here",
+             "mail [address]\nnext words here"),
+            ("mail jane@example.com<br>next.line here",
+             "mail [address]\nnext.line here"),
+            ("mail jane@example.com.<br>next words here",
+             "mail [address].\nnext words here"),
+            ("mail jane@mail.example.com<br>next words here",
+             "mail [address]\nnext words here"),
+        ):
+            self.assertEqual(reads.plain(com), kept, com)
+        # A break inside my local part leaves only its first fragment:
+        # the rest stands as an address of its own and I take it out.
+        self.assertEqual(reads.plain("mail ja<br>ne@example.com please"),
+                         "mail ja\n[address] please")
 
     def test_an_ipv6_address_is_taken_out(self):
         # scrub takes out a dotted-quad host, but an IPv6 literal sailed
