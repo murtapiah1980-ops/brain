@@ -32,5 +32,11 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("use std::vector v"), "use std::vector v")
 
 
+    def test_a_gitlab_token_is_taken_out_whole(self):
+        token = "glpat-" + "a" * 20
+        self.assertEqual(scrub(f"token {token} here"), "token [redacted] here")
+        self.assertEqual(scrub("the glpat prefix"), "the glpat prefix")
+
+
 if __name__ == "__main__":
     unittest.main()
