@@ -436,7 +436,7 @@ class ChartTest(unittest.TestCase):
         )
 
 
-def test_render_refuses_bool_non_numeric_wrong_arity_and_overflowing_int_candles(self) -> None:
+    def test_render_refuses_bool_non_numeric_wrong_arity_and_overflowing_int_candles(self) -> None:
         path = render.path_for("tiny", 7)
         bad_inputs: list[object] = [
             [(int(T0 * 1000), True, True, False, True)],
