@@ -407,7 +407,36 @@ class ChartTest(unittest.TestCase):
                 self.assertIn("bad days", str(caught.exception))
         self.assertFalse(chart_dir.exists())
 
-    def test_render_refuses_bool_non_numeric_wrong_arity_and_overflowing_int_candles(self) -> None:
+    def test_i_refuse_a_coin_name_too_long_for_my_chart_file(self) -> None:
+        # A coin name becomes my chart filename: over 100 characters I
+        # refuse it at every door instead of crashing on the filename.
+        too_long = "a" * 101
+        self.fake.requests.clear()
+        with self.assertRaises(hand.HandError) as caught:
+            candles.fetch(too_long, 7)
+        self.assertIn("bad coin", str(caught.exception))
+        with self.assertRaises(hand.HandError):
+            candles.rows(too_long, 7)
+        with self.assertRaises(hand.Refused):
+            render.path_for(too_long, 7)
+        self.assertEqual(self.fake.requests, [])
+        done = subprocess.run(
+            [sys.executable, "-I", "-B", str(CHART), "read", "--coin", too_long],
+            capture_output=True,
+            text=True,
+            env=os.environ,
+            timeout=60,
+            stdin=subprocess.DEVNULL,
+        )
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("bad arguments", done.stdout)
+        # Exactly 100 characters is still a coin I accept.
+        self.assertTrue(
+            render.path_for("a" * 100, 7).name.startswith("a" * 100)
+        )
+
+
+def test_render_refuses_bool_non_numeric_wrong_arity_and_overflowing_int_candles(self) -> None:
         path = render.path_for("tiny", 7)
         bad_inputs: list[object] = [
             [(int(T0 * 1000), True, True, False, True)],
