@@ -51,6 +51,18 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
+#: I take an email split by a line break (`<br>` in the post) out whole
+#: before I screen line by line: screened per line, its halves would
+#: leave as ordinary words and the address could be put back together.
+#: The break may sit either side of the `@`, inside the domain, either
+#: side of its dot, or inside the top-level domain.
+_BREAK = "[ ]*(?:" + chr(10) + "[ ]*)+"
+_EMAIL_SPLIT = re.compile(
+    r"\b[\w.%+-]+(?:" + _BREAK + r"@|@" + _BREAK + r")[\w.-]+\.[^\W\d_]{2,}\b"
+    r"|\b[\w.%+-]+@[\w.-]+" + _BREAK + r"[\w.-]+\.[^\W\d_]{2,}\b"
+    r"|\b[\w.%+-]+@[\w.-]+(?:" + _BREAK + r"\.|\." + _BREAK + r")[^\W\d_]{2,}\b"
+    r"|\b[\w.%+-]+@[\w.-]+\.[^\W\d_]+" + _BREAK + r"[^\W\d_]+\b"
+)
 #: An IPv6 literal: scrub takes out a dotted-quad host, but a coloned
 #: address sailed through verbatim. Full form is eight hex groups; the
 #: compressed form must hold "::" with hex on at least one side, so a clock
@@ -107,6 +119,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
+    text = _EMAIL_SPLIT.sub("[address]", text)
     lines = [_IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
