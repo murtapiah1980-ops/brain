@@ -4293,7 +4293,7 @@ The chart hand fetches OHLC candles for a coin from a public endpoint
 (`CHART_API_BASE` in `secrets/teeny.env` overrides it, so tests can serve
 it from localhost; https, or http on loopback) and keeps the window in
 `chart_candles`. No key, no wallet, no trade: read-only public data, and
-the numbers a post may quote come from the stored rows.
+the numbers a post may quote come from the stored rows. I refuse a coin name over 100 characters, since it becomes my chart filename.
 
 An answer is judged before anything is stored. At most a megabyte plus
 one byte is read — a window is a few hundred candles, so a bigger answer
