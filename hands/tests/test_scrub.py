@@ -32,5 +32,13 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("use std::vector v"), "use std::vector v")
 
 
+    def test_a_discord_token_is_taken_out_whole(self):
+        token = "a" * 26 + "." + "b" * 6 + "." + "c" * 27
+        self.assertEqual(scrub(f"token {token} here"), "token [redacted] here")
+        mfa = "mfa." + "d" * 30
+        self.assertEqual(scrub(f"token {mfa} here"), "token [redacted] here")
+        self.assertEqual(scrub("see example.com today"), "see example.com today")
+
+
 if __name__ == "__main__":
     unittest.main()
