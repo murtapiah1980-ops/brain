@@ -42,6 +42,25 @@ class PlainTextTest(Scratch):
             self.assertEqual(reads.plain("write " + text + " now"),
                              "write [address] now", text)
 
+    def test_i_take_an_email_split_by_a_line_break_out_whole(self):
+        # I screen a post line by line, so an address split by a `<br>`
+        # would leave in halves I could put back together; I take it
+        # out whole first, wherever the break sits.
+        for com in (
+            "mail jane@<br>example.com please",
+            "mail jane<br>@example.com please",
+            "mail jane@exam<br>ple.com please",
+            "mail jane@example<br>.com please",
+            "mail jane@example.<br>com please",
+            "mail jane@example.c<br>om please",
+            "mail jane@ <br> example.com please",
+        ):
+            self.assertEqual(reads.plain(com), "mail [address] please", com)
+        # The lines around an address I take out stay standing.
+        self.assertEqual(
+            reads.plain("hello<br>jane@example.com<br>thanks"),
+            "hello\n[address]\nthanks")
+
     def test_an_ipv6_address_is_taken_out(self):
         # scrub takes out a dotted-quad host, but an IPv6 literal sailed
         # through plain() verbatim: an address is an address.
