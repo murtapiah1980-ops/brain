@@ -31,6 +31,12 @@ class ScrubTest(unittest.TestCase):
                          "meet at 12:34:56 today")
         self.assertEqual(scrub("use std::vector v"), "use std::vector v")
 
+    def test_i_scrub_alibaba_razorpay_and_scaleway_keys(self):
+        for key in ("LTAI" + "A" * 16, "rzp_live_" + "A" * 14, "SCW" + "A" * 17):
+            self.assertEqual(scrub(f"key {key} ok"), "key [redacted] ok")
+
+
+
 
 if __name__ == "__main__":
     unittest.main()
