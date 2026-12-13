@@ -67,11 +67,50 @@ _IPV6 = re.compile(r"\b(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}\b"
 #: the boundary refuses only a longer digit or a dot followed by a digit,
 #: so "...192.0.2.1." and "[...]:80" still go.
 _EMBEDDED = re.compile(r"(?:[0-9A-Fa-f]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)")
+#: A payment card number: 13 to 19 digits, grouped with single spaces
+#: or hyphens or run together. This only finds candidates; _take_cards
+#: takes one out only when its network prefix and length agree and it
+#: passes Luhn, so an order number or a date stays where it was.
+_CARD = re.compile(r"(?<![\d-])\d(?:[ -]?\d){12,18}(?![ -]?\d)")
 #: A board's standing threads ("/hor/ - Horror General", "/ng/ - Nobody
 #: General"): a hangout reposted every few days, never a premise.
 _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral\b|\bthread\b|#\d+)", re.IGNORECASE)
 
 Json = dict[str, Any]
+
+
+def _take_cards(line: str) -> str:
+    """Take a payment card number out of a line, as [card].
+
+    A candidate goes only when its network prefix and length agree
+    (Visa, Mastercard, Amex, Discover, Diners, JCB or UnionPay) and
+    its digits pass Luhn. Anything else -- an order number, a date,
+    a mistyped card -- stays exactly as it was.
+    """
+
+    def take(match: re.Match[str]) -> str:
+        digits = re.sub(r"[ -]", "", match.group())
+        size = len(digits)
+        network = (
+            (digits.startswith("4") and size in {13, 16, 19})
+            or (size == 16 and (51 <= int(digits[:2]) <= 55 or 2221 <= int(digits[:4]) <= 2720))
+            or (size == 15 and digits[:2] in {"34", "37"})
+            or (size in {16, 19} and (digits.startswith(("6011", "65")) or 644 <= int(digits[:3]) <= 649))
+            or (size == 14 and (300 <= int(digits[:3]) <= 305 or digits[:2] in {"36", "38", "39"}))
+            or (size in {16, 17, 18, 19} and 3528 <= int(digits[:4]) <= 3589)
+            or (size in {16, 17, 18, 19} and digits.startswith("62"))
+        )
+        if not network:
+            return match.group()
+        total = 0
+        for index, char in enumerate(reversed(digits)):
+            digit = int(char)
+            if index % 2:
+                digit = digit * 2 - 9 if digit > 4 else digit * 2
+            total += digit
+        return "[card]" if total % 10 == 0 else match.group()
+
+    return _CARD.sub(take, line)
 
 
 class _Text(html.parser.HTMLParser):
@@ -107,7 +146,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000))) for line in text.split("\n")]
+    lines = [_take_cards(_IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
