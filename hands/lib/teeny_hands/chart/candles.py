@@ -25,7 +25,12 @@ Row = tuple
 
 
 def _validate_coin_days(coin: object, days: object) -> tuple[str, int]:
-    if not isinstance(coin, str) or not coin or not all(ch.isascii() and (ch.isalnum() or ch in "-_") for ch in coin):
+    if (
+        not isinstance(coin, str)
+        or not coin
+        or len(coin) > 100
+        or not all(ch.isascii() and (ch.isalnum() or ch in "-_") for ch in coin)
+    ):
         raise hand.HandError("chart: bad coin")
     if not isinstance(days, int) or isinstance(days, bool) or days <= 0 or days > _MAX_SQLITE_INT:
         raise hand.HandError("chart: bad days")
