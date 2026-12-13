@@ -100,6 +100,22 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("my number is 078 05 1120 ok"), "my number is [ssn] ok"
         )
+        # A letter or underscore stuck to either end must not hide it: a
+        # word boundary let SSN_078-05-1120 through whole.
+        self.assertEqual(
+            reads.plain("SSN_078-05-1120 here"), "SSN_[ssn] here"
+        )
+        self.assertEqual(reads.plain("x078-05-1120 here"), "x[ssn] here")
+        self.assertEqual(reads.plain("078-05-1120x here"), "[ssn]x here")
+        self.assertEqual(reads.plain("078-05-1120_ here"), "[ssn]_ here")
+        # A digit stuck to either end still can: then it is part of a
+        # longer number, not a number of its own.
+        self.assertEqual(
+            reads.plain("1078-05-1120 here"), "1078-05-1120 here"
+        )
+        self.assertEqual(
+            reads.plain("078-05-11209 here"), "078-05-11209 here"
+        )
         # The look-alikes the SSA never issues stay: that shape is common
         # in ordinary numbers, and taking those out would eat dates,
         # scores and part numbers.
