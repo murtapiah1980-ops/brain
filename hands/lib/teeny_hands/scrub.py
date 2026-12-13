@@ -28,7 +28,11 @@ _IPV6 = re.compile(r"\b(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}\b"
 _IPV6_QUAD = re.compile(r"(?<![0-9A-Za-z_:])(?:(?:[0-9A-Fa-f]{1,4}:){6}"
                         r"|(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?::(?:[0-9A-Fa-f]{1,4}:)*)"
                         r"(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)")
-_KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{32,}")
+#: An Alpaca key ID is 20 characters -- PK for paper, AK for live, then
+#: 18 uppercase alphanumerics -- so neither the lowercase pk prefix nor
+#: the 32-character catch-all reaches a bare one. It sits after the
+#: catch-all so a longer run is still taken whole.
+_KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{32,}|\b[AP]K[A-Z0-9]{18,}")
 
 
 def scrub(text: str, max_chars: int = MAX_CHARS) -> str:
