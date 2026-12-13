@@ -70,8 +70,13 @@ _EMBEDDED = re.compile(r"(?:[0-9A-Fa-f]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.
 #: A payment card number: 13 to 19 digits, grouped with single spaces
 #: or hyphens or run together. This only finds candidates; _take_cards
 #: takes one out only when its network prefix and length agree and it
-#: passes Luhn, so an order number or a date stays where it was.
-_CARD = re.compile(r"(?<![\d-])\d(?:[ -]?\d){12,18}(?![ -]?\d)")
+#: passes Luhn, so an order number or a date stays where it was. I match
+#: the whole run of digit groups around it, however long, and let
+#: _take_cards pick the card out of it: a hyphen in front ("card-4111 ...")
+#: is not part of the number, and an expiry grouped after it
+#: ("4111 ... 1111 12/26") must not be swallowed into a candidate that then
+#: fails as a whole and leaks the card.
+_CARD = re.compile(r"(?<!\d)\d+(?:[ -]\d+)*(?!\d)")
 #: A board's standing threads ("/hor/ - Horror General", "/ng/ - Nobody
 #: General"): a hangout reposted every few days, never a premise.
 _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral\b|\bthread\b|#\d+)", re.IGNORECASE)
@@ -84,12 +89,14 @@ def _take_cards(line: str) -> str:
 
     A candidate goes only when its network prefix and length agree
     (Visa, Mastercard, Amex, Discover, Diners, JCB or UnionPay) and
-    its digits pass Luhn. Anything else -- an order number, a date,
+    its digits pass Luhn. I pick the card out of the digit groups
+    around it, so a field grouped next to it -- an expiry after it, say --
+    stays behind instead of sinking the whole candidate. Anything else --
+    an order number, a date,
     a mistyped card -- stays exactly as it was.
     """
 
-    def take(match: re.Match[str]) -> str:
-        digits = re.sub(r"[ -]", "", match.group())
+    def card(digits: str) -> bool:
         size = len(digits)
         network = (
             (digits.startswith("4") and size in {13, 16, 19})
@@ -101,14 +108,52 @@ def _take_cards(line: str) -> str:
             or (size in {16, 17, 18, 19} and digits.startswith("62"))
         )
         if not network:
-            return match.group()
+            return False
         total = 0
         for index, char in enumerate(reversed(digits)):
             digit = int(char)
             if index % 2:
                 digit = digit * 2 - 9 if digit > 4 else digit * 2
             total += digit
-        return "[card]" if total % 10 == 0 else match.group()
+        return total % 10 == 0
+
+    def take(match: re.Match[str]) -> str:
+        # I look for a card among the whole digit groups in the run,
+        # longest first at each group, so a field grouped next to it stays
+        # behind instead of making the whole candidate fail. A run with no
+        # groups in it is taken whole or not at all: I do not cut a card
+        # out of a longer uninterrupted number.
+        groups = re.split(r"([ -])", match.group())
+        out: list[str] = []
+        index = 0
+        while index < len(groups):
+            found: tuple[int, int] | None = None
+            for start in range(index, len(groups), 2):
+                digits = ""
+                spans: list[tuple[int, str]] = []
+                for end in range(start, len(groups), 2):
+                    digits += groups[end]
+                    if len(digits) > 19:
+                        break
+                    if len(digits) >= 13:
+                        spans.append((end, digits))
+                for end, candidate in reversed(spans):
+                    if card(candidate):
+                        found = (start, end)
+                        break
+                if found is not None:
+                    break
+            if found is None:
+                out.extend(groups[index:])
+                break
+            start, end = found
+            out.extend(groups[index:start])
+            out.append("[card]")
+            index = end + 1
+            if index < len(groups):
+                out.append(groups[index])
+                index += 1
+        return "".join(out)
 
     return _CARD.sub(take, line)
 
