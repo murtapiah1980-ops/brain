@@ -32,5 +32,11 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("use std::vector v"), "use std::vector v")
 
 
+    def test_a_square_token_is_taken_out_whole(self):
+        token = "sq0atp-" + "a" * 22
+        self.assertEqual(scrub(f"token {token} here"), "token [redacted] here")
+        self.assertEqual(scrub("the sq0atp prefix"), "the sq0atp prefix")
+
+
 if __name__ == "__main__":
     unittest.main()
