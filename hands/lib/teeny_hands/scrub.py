@@ -28,7 +28,10 @@ _IPV6 = re.compile(r"\b(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}\b"
 _IPV6_QUAD = re.compile(r"(?<![0-9A-Za-z_:])(?:(?:[0-9A-Fa-f]{1,4}:){6}"
                         r"|(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?::(?:[0-9A-Fa-f]{1,4}:)*)"
                         r"(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)")
-_KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{32,}")
+#: A HashiCorp Vault token is hvs./hvb./hvr. plus at least 24
+#: characters; the short form sits under the 32-character catch-all
+#: below, and the dot would leave its prefix standing on the long form.
+_KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{32,}|\bhv[sbr]\.[A-Za-z0-9_-]{24,}")
 
 
 def scrub(text: str, max_chars: int = MAX_CHARS) -> str:
