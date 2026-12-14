@@ -26,6 +26,22 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("[::ffff:10.0.0.1]:80"), "[[host]]:80")
         self.assertEqual(scrub("plain 192.0.2.1:8080 stays one host"), "plain [host] stays one host")
 
+    def test_a_slack_webhook_url_goes_whole(self):
+        # The path segments are the credential. Written bare, with no
+        # scheme for _URL to take, the whole webhook still goes.
+        self.assertEqual(
+            scrub("post to hooks.slack.com/services/T0123ABC/B0456DEF/secretsecret please"),
+            "post to [url] please",
+        )
+        self.assertEqual(
+            scrub("post to https://hooks.slack.com/services/T0123ABC/B0456DEF/secretsecret please"),
+            "post to [url] please",
+        )
+        self.assertEqual(
+            scrub("trigger hooks.slack.com/triggers/T0123ABC/123456/secretsecret now"),
+            "trigger [url] now",
+        )
+
     def test_clock_times_and_scope_separators_survive(self):
         self.assertEqual(scrub("meet at 12:34:56 today"),
                          "meet at 12:34:56 today")
