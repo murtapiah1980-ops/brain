@@ -26,6 +26,22 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("[::ffff:10.0.0.1]:80"), "[[host]]:80")
         self.assertEqual(scrub("plain 192.0.2.1:8080 stays one host"), "plain [host] stays one host")
 
+    def test_an_ifttt_webhook_url_goes_whole_scheme_or_not(self):
+        # I take it first and whole: left to the URL pass, a bare
+        # maker.ifttt.com/trigger/... keeps the key in its path.
+        self.assertEqual(
+            scrub("hook maker.ifttt.com/trigger/doorbell/with/key/AbC123xYz9 please"),
+            "hook [url] please",
+        )
+        self.assertEqual(
+            scrub("hook https://maker.ifttt.com/trigger/doorbell/with/key/AbC123xYz9 please"),
+            "hook [url] please",
+        )
+        self.assertEqual(
+            scrub("hook maker.ifttt.com/use/AbC123xYz9 please"),
+            "hook [url] please",
+        )
+
     def test_clock_times_and_scope_separators_survive(self):
         self.assertEqual(scrub("meet at 12:34:56 today"),
                          "meet at 12:34:56 today")
