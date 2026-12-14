@@ -26,6 +26,14 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("[::ffff:10.0.0.1]:80"), "[[host]]:80")
         self.assertEqual(scrub("plain 192.0.2.1:8080 stays one host"), "plain [host] stays one host")
 
+    def test_a_sendgrid_key_is_scrubbed_whole(self):
+        # Left to the 32-char catch-all, the 43-char tail went and the
+        # SG.<22> head stayed.
+        key = "SG." + "a" * 22 + "." + "b" * 43  # built here, not a real key
+        self.assertEqual(scrub(f"sendgrid {key} failed"),
+                         "sendgrid [redacted] failed")
+        self.assertEqual(scrub("SG.short.short stayed"), "SG.short.short stayed")
+
     def test_clock_times_and_scope_separators_survive(self):
         self.assertEqual(scrub("meet at 12:34:56 today"),
                          "meet at 12:34:56 today")
