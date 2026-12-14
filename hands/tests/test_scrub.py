@@ -12,6 +12,20 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("mail me at jane.doe@example.com please"),
                          "mail me at [address] please")
 
+    def test_a_canadian_postal_code_is_taken_out(self):
+        self.assertEqual(scrub("write to K1A 0B1 please"),
+                         "write to [address] please")
+        self.assertEqual(scrub("write to h0h0h0 please"),
+                         "write to [address] please")
+        self.assertEqual(scrub("write to M5V-3L9 please"),
+                         "write to [address] please")
+        # Canada Post never uses D, F, I, O, Q or U, and W and Z
+        # never lead, so these lookalikes are not postal codes.
+        self.assertEqual(scrub("code D1A 1A1 here"), "code D1A 1A1 here")
+        self.assertEqual(scrub("code W1A 1A1 here"), "code W1A 1A1 here")
+        self.assertEqual(scrub("code K1D 0B1 here"), "code K1D 0B1 here")
+        self.assertEqual(scrub("b2b sales"), "b2b sales")
+
     def test_an_ipv6_address_is_taken_out(self):
         self.assertEqual(scrub("my server is 2001:db8:85a3::8a2e:370:7334 ok"),
                          "my server is [host] ok")
