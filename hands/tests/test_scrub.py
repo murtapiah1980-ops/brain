@@ -26,6 +26,22 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("[::ffff:10.0.0.1]:80"), "[[host]]:80")
         self.assertEqual(scrub("plain 192.0.2.1:8080 stays one host"), "plain [host] stays one host")
 
+    def test_a_mattermost_webhook_url_goes_whole_scheme_or_not(self):
+        # I cannot name the host, so I match the /hooks/<token> path and
+        # take it first and whole.
+        self.assertEqual(
+            scrub("hook chat.example.com/hooks/kw6h3f9d2s8a1b4c7e0g5j2m9p please"),
+            "hook [url] please",
+        )
+        self.assertEqual(
+            scrub("hook https://chat.example.com/hooks/kw6h3f9d2s8a1b4c7e0g5j2m9p please"),
+            "hook [url] please",
+        )
+        self.assertEqual(
+            scrub("see example.com/hooks/short today"),
+            "see example.com/hooks/short today",
+        )
+
     def test_clock_times_and_scope_separators_survive(self):
         self.assertEqual(scrub("meet at 12:34:56 today"),
                          "meet at 12:34:56 today")
