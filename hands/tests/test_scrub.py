@@ -26,6 +26,10 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("[::ffff:10.0.0.1]:80"), "[[host]]:80")
         self.assertEqual(scrub("plain 192.0.2.1:8080 stays one host"), "plain [host] stays one host")
 
+    def test_a_subpath_mattermost_webhook_goes_whole(self):
+        self.assertEqual(scrub("post to https://chat.example.com/mattermost/hooks/k7x9q2w8e5r1t6y3u0i9o8p7a6 please"), "post to [url] please")
+        self.assertEqual(scrub("post to chat.example.com/chat/team/hooks/k7x9q2w8e5r1t6y3u0i9o8p7a6 please"), "post to [url] please")
+
     def test_clock_times_and_scope_separators_survive(self):
         self.assertEqual(scrub("meet at 12:34:56 today"),
                          "meet at 12:34:56 today")
