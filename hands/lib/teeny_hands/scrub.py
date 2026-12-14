@@ -9,6 +9,15 @@ import re
 
 MAX_CHARS = 300
 
+#: An IFTTT webhook URL carries its key in the path
+#: (maker.ifttt.com/trigger/<event>/with/key/<key>, or .../use/<key>).
+#: I take it first and whole, scheme or not: left to _URL, a bare
+#: maker.ifttt.com/trigger/... keeps its key, because _URL needs "://"
+#: and a short key is not long enough for _KEYISH on its own.
+_IFTTT_WEBHOOK = re.compile(
+    r"\b(?:https?://)?maker\.ifttt\.com(?::\d+)?/(?:trigger|use)/\S+",
+    re.IGNORECASE,
+)
 _URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
 _HOST = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
 #: An email is an address too; chan/reads already took these out locally,
@@ -33,6 +42,7 @@ _KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9
 
 def scrub(text: str, max_chars: int = MAX_CHARS) -> str:
     line = " ".join(str(text).split())
+    line = _IFTTT_WEBHOOK.sub("[url]", line)
     line = _URL.sub("[url]", line)
     line = _EMAIL.sub("[address]", line)
     line = _IPV6_QUAD.sub("[host]", line)
