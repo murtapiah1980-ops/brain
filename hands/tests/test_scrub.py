@@ -26,6 +26,25 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("[::ffff:10.0.0.1]:80"), "[[host]]:80")
         self.assertEqual(scrub("plain 192.0.2.1:8080 stays one host"), "plain [host] stays one host")
 
+    def test_a_plus_code_address_is_taken_out(self):
+        self.assertEqual(scrub("meet at 849VCWC8+R9 today"),
+                         "meet at [address] today")
+        self.assertEqual(scrub("meet at 849vcwc8+r9 today"),
+                         "meet at [address] today")
+        # The short form leans on the named place after it.
+        self.assertEqual(scrub("meet at CWC8+R9, Mountain View"),
+                         "meet at [address], Mountain View")
+        self.assertEqual(scrub("meet at 9VCWC8+R9, Mountain View"),
+                         "meet at [address], Mountain View")
+
+    def test_sums_and_lookalikes_survive(self):
+        self.assertEqual(scrub("the ratio is 2+2 today"),
+                         "the ratio is 2+2 today")
+        self.assertEqual(scrub("code ABCDEFGH+IJ here"),
+                         "code ABCDEFGH+IJ here")
+        self.assertEqual(scrub("code 849VCWC8+R here"),
+                         "code 849VCWC8+R here")
+
     def test_clock_times_and_scope_separators_survive(self):
         self.assertEqual(scrub("meet at 12:34:56 today"),
                          "meet at 12:34:56 today")
