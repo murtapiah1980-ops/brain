@@ -42,6 +42,18 @@ class PlainTextTest(Scratch):
             self.assertEqual(reads.plain("write " + text + " now"),
                              "write [address] now", text)
 
+    def test_an_octopus_api_key_is_taken_out_whole(self):
+        # scrub's catch-all needs 32 characters; `API-` and 26 more
+        # is under it, so the whole key left the hand verbatim.
+        self.assertEqual(
+            reads.plain("the key is API-ABCDEFGHIJKLMNOPQRSTUVWXYZ ok"),
+            "the key is [redacted] ok")
+        self.assertEqual(
+            reads.plain("deploy API-0123456789ABCDEFGHIJKLMNOP now"),
+            "deploy [redacted] now")
+        self.assertEqual(reads.plain("the API-EXAMPLE is short"),
+                         "the API-EXAMPLE is short")
+
     def test_an_ipv6_address_is_taken_out(self):
         # scrub takes out a dotted-quad host, but an IPv6 literal sailed
         # through plain() verbatim: an address is an address.
