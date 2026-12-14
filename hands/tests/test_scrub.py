@@ -26,6 +26,18 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("[::ffff:10.0.0.1]:80"), "[[host]]:80")
         self.assertEqual(scrub("plain 192.0.2.1:8080 stays one host"), "plain [host] stays one host")
 
+    def test_a_zapier_webhook_url_goes_whole(self):
+        # The hook id and key in the path are the credential. Written
+        # bare, with no scheme for _URL to take, the whole hook still goes.
+        self.assertEqual(
+            scrub("post to hooks.zapier.com/hooks/catch/1234567/secretsecret/ please"),
+            "post to [url] please",
+        )
+        self.assertEqual(
+            scrub("post to https://hooks.zapier.com/hooks/catch/1234567/secretsecret/ please"),
+            "post to [url] please",
+        )
+
     def test_clock_times_and_scope_separators_survive(self):
         self.assertEqual(scrub("meet at 12:34:56 today"),
                          "meet at 12:34:56 today")
