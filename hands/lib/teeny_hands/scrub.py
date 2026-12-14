@@ -9,6 +9,16 @@ import re
 
 MAX_CHARS = 300
 
+#: A Mattermost webhook lives on whatever host runs the server, so I
+#: cannot name the host the way I can for a hosted service. Its token is
+#: the path: /hooks/<token>. I take that whole, scheme or not, and first:
+#: left to _URL, a bare chat.example.com/hooks/<token> keeps its token,
+#: because _URL needs "://", _HOST only takes an IP address, and a
+#: 26-character token is not long enough for _KEYISH on its own.
+_MATTERMOST_WEBHOOK = re.compile(
+    r"\b(?:https?://)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?/hooks/[a-z0-9_-]{20,}\b",
+    re.IGNORECASE,
+)
 _URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
 _HOST = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
 #: An email is an address too; chan/reads already took these out locally,
@@ -33,6 +43,7 @@ _KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9
 
 def scrub(text: str, max_chars: int = MAX_CHARS) -> str:
     line = " ".join(str(text).split())
+    line = _MATTERMOST_WEBHOOK.sub("[url]", line)
     line = _URL.sub("[url]", line)
     line = _EMAIL.sub("[address]", line)
     line = _IPV6_QUAD.sub("[host]", line)
