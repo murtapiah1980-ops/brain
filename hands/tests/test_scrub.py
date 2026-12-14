@@ -12,6 +12,13 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("mail me at jane.doe@example.com please"),
                          "mail me at [address] please")
 
+    def test_a_schemeless_www_url_is_taken_out_whole(self):
+        self.assertEqual(
+            scrub("see www.example.com/reset?token=secret please"),
+            "see [url] please")
+        self.assertEqual(scrub("see WWW.EXAMPLE.COM/reset please"),
+                         "see [url] please")
+
     def test_an_ipv6_address_is_taken_out(self):
         self.assertEqual(scrub("my server is 2001:db8:85a3::8a2e:370:7334 ok"),
                          "my server is [host] ok")
