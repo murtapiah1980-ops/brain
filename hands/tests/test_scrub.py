@@ -12,6 +12,21 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("mail me at jane.doe@example.com please"),
                          "mail me at [address] please")
 
+    def test_a_what3words_address_is_taken_out(self):
+        self.assertEqual(scrub("meet at ///filled.count.soap at noon"),
+                         "meet at [address] at noon")
+        self.assertEqual(scrub("meet at filled.count.soap."),
+                         "meet at [address].")
+        self.assertEqual(scrub("see what3words.com/filled.count.soap"),
+                         "see [address]")
+
+    def test_ordinary_dotted_text_survives(self):
+        self.assertEqual(scrub("version 1.2.3 of scrub.py"),
+                         "version 1.2.3 of scrub.py")
+        self.assertEqual(scrub("hands.lib.teeny_hands"),
+                         "hands.lib.teeny_hands")
+        self.assertEqual(scrub("one.two.three.four"), "one.two.three.four")
+
     def test_an_ipv6_address_is_taken_out(self):
         self.assertEqual(scrub("my server is 2001:db8:85a3::8a2e:370:7334 ok"),
                          "my server is [host] ok")
