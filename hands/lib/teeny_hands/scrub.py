@@ -1,4 +1,4 @@
-"""One line of text, safe to keep and to publish: no URL (and so no query
+"""One line of text, safe to keep and to publish: no GPS coordinates, no URL (and so no query
 string), no address, nothing that looks like a key, and not too long.
 bin/health scrubs the errors it quotes with it; hands/moltbook material
 scrubs Teeny's receipts."""
@@ -10,6 +10,15 @@ import re
 MAX_CHARS = 300
 
 _URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
+#: GPS coordinates: a latitude/longitude pair precise to four decimal
+#: places or more, in range (latitude to 90, longitude to 180), so a
+#: short decimal pair or an out-of-range one is left standing. It goes
+#: first, whole, before the URL and host patterns can nibble at it.
+_COORDS = re.compile(
+    r"(?<![\d.])[-+]?(?:90(?:\.0{4,})?|[0-8]?\d\.\d{4,})"
+    r"\s*,\s*"
+    r"[-+]?(?:180(?:\.0{4,})?|1[0-7]\d\.\d{4,}|\d{1,2}\.\d{4,})(?![\d.])"
+)
 _HOST = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
 #: An email is an address too; chan/reads already took these out locally,
 #: but every other scrub consumer (moltbook material, bin/health) left
@@ -33,6 +42,7 @@ _KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9
 
 def scrub(text: str, max_chars: int = MAX_CHARS) -> str:
     line = " ".join(str(text).split())
+    line = _COORDS.sub("[coordinates]", line)
     line = _URL.sub("[url]", line)
     line = _EMAIL.sub("[address]", line)
     line = _IPV6_QUAD.sub("[host]", line)
