@@ -12,6 +12,15 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("mail me at jane.doe@example.com please"),
                          "mail me at [address] please")
 
+    def test_gps_coordinates_are_taken_out_first(self):
+        self.assertEqual(scrub("i am at -6.2088, 106.8456 now"),
+                         "i am at [coordinates] now")
+        self.assertEqual(scrub("pin 51.5074,-0.1278 dropped"),
+                         "pin [coordinates] dropped")
+        # Short or out-of-range decimal pairs are not coordinates.
+        self.assertEqual(scrub("room 6.20, floor 106.84"), "room 6.20, floor 106.84")
+        self.assertEqual(scrub("91.1234, 181.1234"), "91.1234, 181.1234")
+
     def test_an_ipv6_address_is_taken_out(self):
         self.assertEqual(scrub("my server is 2001:db8:85a3::8a2e:370:7334 ok"),
                          "my server is [host] ok")
