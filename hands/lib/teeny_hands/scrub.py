@@ -15,6 +15,14 @@ _HOST = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
 #: but every other scrub consumer (moltbook material, bin/health) left
 #: them standing.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
+#: A Canadian postal code is an address too (K1A 0B1, H0H0H0). Canada
+#: Post never uses D, F, I, O, Q or U, and W and Z never lead, so
+#: lookalikes such as D1A 1A1, W1A 1A1 and a bare B2B stay standing.
+_CA_POSTAL = re.compile(
+    r"(?<![A-Za-z0-9])[ABCEGHJKLMNPRSTVXY]\d[ABCEGHJKLMNPRSTVWXYZ]"
+    r"[ -]?\d[ABCEGHJKLMNPRSTVWXYZ]\d(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
 #: An IPv6 literal: full form is eight hex groups; the compressed form
 #: must hold "::" with hex on at least one side, so a clock time
 #: (12:34:56) or a scope separator (std::vector) never matches.
@@ -35,6 +43,7 @@ def scrub(text: str, max_chars: int = MAX_CHARS) -> str:
     line = " ".join(str(text).split())
     line = _URL.sub("[url]", line)
     line = _EMAIL.sub("[address]", line)
+    line = _CA_POSTAL.sub("[address]", line)
     line = _IPV6_QUAD.sub("[host]", line)
     line = _IPV6.sub("[host]", line)
     line = _HOST.sub("[host]", line)
