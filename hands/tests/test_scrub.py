@@ -31,6 +31,25 @@ class ScrubTest(unittest.TestCase):
                          "meet at 12:34:56 today")
         self.assertEqual(scrub("use std::vector v"), "use std::vector v")
 
+    def test_a_uk_postcode_is_taken_out(self):
+        self.assertEqual(scrub("meet at SW1A 1AA today"),
+                         "meet at [address] today")
+        self.assertEqual(scrub("postcode sw1a1aa please"),
+                         "postcode [address] please")
+        self.assertEqual(scrub("10 Downing Street, London SW1A 2AA"),
+                         "10 Downing Street, London [address]")
+        self.assertEqual(scrub("send it to GIR 0AA"),
+                         "send it to [address]")
+
+    def test_uk_postcode_lookalikes_survive(self):
+        self.assertEqual(scrub("room A1 2IO is free"),
+                         "room A1 2IO is free")
+        self.assertEqual(scrub("order SW1A 1A pending"),
+                         "order SW1A 1A pending")
+        self.assertEqual(scrub("gate SW1A 111 open"),
+                         "gate SW1A 111 open")
+        self.assertEqual(scrub("section B2B sales"), "section B2B sales")
+
 
 if __name__ == "__main__":
     unittest.main()
