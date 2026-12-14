@@ -11,6 +11,19 @@ MAX_CHARS = 300
 
 _URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
 _HOST = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
+#: A plus code (Open Location Code) is an address too: eight characters,
+#: a "+", then two or three more, drawn from a 20-character alphabet
+#: (849VCWC8+R9). The short form drops the first two or four characters
+#: and leans on a named place (CWC8+R9, Mountain View), so it is taken
+#: too, but only in the uppercase it is printed in; a full code is taken
+#: in lowercase as well. Ordinary sums and versions never match: their
+#: letters fall outside the alphabet, or the lengths are wrong.
+_PLUS_CODE = re.compile(
+    r"(?<![0-9A-Za-z+_])(?:[23456789CFGHJMPQRVWX]{8}\+[23456789CFGHJMPQRVWX]{2,3}"
+    r"|[23456789cfghjmpqrvwx]{8}\+[23456789cfghjmpqrvwx]{2,3}"
+    r"|[23456789CFGHJMPQRVWX]{4}(?:[23456789CFGHJMPQRVWX]{2})?\+[23456789CFGHJMPQRVWX]{2,3})"
+    r"(?![0-9A-Za-z+_])"
+)
 #: An email is an address too; chan/reads already took these out locally,
 #: but every other scrub consumer (moltbook material, bin/health) left
 #: them standing.
@@ -34,6 +47,7 @@ _KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9
 def scrub(text: str, max_chars: int = MAX_CHARS) -> str:
     line = " ".join(str(text).split())
     line = _URL.sub("[url]", line)
+    line = _PLUS_CODE.sub("[address]", line)
     line = _EMAIL.sub("[address]", line)
     line = _IPV6_QUAD.sub("[host]", line)
     line = _IPV6.sub("[host]", line)
