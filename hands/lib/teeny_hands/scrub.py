@@ -14,7 +14,7 @@ _HOST = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
 #: An email is an address too; chan/reads already took these out locally,
 #: but every other scrub consumer (moltbook material, bin/health) left
 #: them standing.
-_EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
+_EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b|[\w.%+-]+ ?(?:\[ ?[Aa][Tt] ?\]|\( ?[Aa][Tt] ?\)|\{ ?[Aa][Tt] ?\}) ?[\w-]+(?: ?(?:\.|\[ ?[Dd][Oo][Tt] ?\]|\( ?[Dd][Oo][Tt] ?\)|\{ ?[Dd][Oo][Tt] ?\}) ?[\w-]+)+|[\w.%+-]+ [Aa][Tt] [\w-]+(?: [Dd][Oo][Tt] [\w-]+)* [Dd][Oo][Tt] (?:com|org|net|io|co|dev|app|me|info|biz|edu|gov)\b")
 #: An IPv6 literal: full form is eight hex groups; the compressed form
 #: must hold "::" with hex on at least one side, so a clock time
 #: (12:34:56) or a scope separator (std::vector) never matches.
