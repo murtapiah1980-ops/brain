@@ -11,6 +11,7 @@ class ScrubTest(unittest.TestCase):
     def test_an_email_address_is_taken_out(self):
         self.assertEqual(scrub("mail me at jane.doe@example.com please"),
                          "mail me at [address] please")
+        self.assertEqual(scrub("jane [at] example [dot] com or jane at example dot net"), "[address] or [address]")
 
     def test_an_ipv6_address_is_taken_out(self):
         self.assertEqual(scrub("my server is 2001:db8:85a3::8a2e:370:7334 ok"),
