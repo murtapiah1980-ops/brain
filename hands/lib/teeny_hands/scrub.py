@@ -10,7 +10,7 @@ import re
 MAX_CHARS = 300
 
 _URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
-_HOST = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
+_HOST = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"); _MATTERMOST_WEBHOOK = re.compile(r"\b(?:[a-z][a-z0-9+.-]*://)?[A-Za-z0-9.-]+(?::\d+)?(?:/[A-Za-z0-9._~-]+)*/hooks/[A-Za-z0-9_-]{16,}(?:\?\S*)?", re.IGNORECASE)  # Mattermost may sit under a subpath (host/mattermost/hooks/<token>), scheme or not; take it whole, first, or the host and subpath leak around the token.
 #: An email is an address too; chan/reads already took these out locally,
 #: but every other scrub consumer (moltbook material, bin/health) left
 #: them standing.
@@ -33,7 +33,7 @@ _KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9
 
 def scrub(text: str, max_chars: int = MAX_CHARS) -> str:
     line = " ".join(str(text).split())
-    line = _URL.sub("[url]", line)
+    line = _MATTERMOST_WEBHOOK.sub("[url]", line); line = _URL.sub("[url]", line)
     line = _EMAIL.sub("[address]", line)
     line = _IPV6_QUAD.sub("[host]", line)
     line = _IPV6.sub("[host]", line)
