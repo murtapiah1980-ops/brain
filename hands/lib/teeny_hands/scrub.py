@@ -15,6 +15,15 @@ _HOST = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
 #: but every other scrub consumer (moltbook material, bin/health) left
 #: them standing.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
+#: A what3words address is a precise location in three dictionary words
+#: joined by dots (///filled.count.soap), with no digits for _HOST to
+#: catch. The bare triple goes too; it is taken after _EMAIL so an
+#: address like a@b.co.uk is removed whole, local part and all.
+_W3W = re.compile(
+    r"(?<![\w.])(?:///|what3words\.com/)?[^\W\d_]{2,}"
+    r"(?:\.[^\W\d_]{2,}){2}(?!\w)(?!\.[^\W\d_])",
+    re.IGNORECASE,
+)
 #: An IPv6 literal: full form is eight hex groups; the compressed form
 #: must hold "::" with hex on at least one side, so a clock time
 #: (12:34:56) or a scope separator (std::vector) never matches.
@@ -35,6 +44,7 @@ def scrub(text: str, max_chars: int = MAX_CHARS) -> str:
     line = " ".join(str(text).split())
     line = _URL.sub("[url]", line)
     line = _EMAIL.sub("[address]", line)
+    line = _W3W.sub("[address]", line)
     line = _IPV6_QUAD.sub("[host]", line)
     line = _IPV6.sub("[host]", line)
     line = _HOST.sub("[host]", line)
