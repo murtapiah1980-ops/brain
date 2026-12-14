@@ -42,6 +42,15 @@ class PlainTextTest(Scratch):
             self.assertEqual(reads.plain("write " + text + " now"),
                              "write [address] now", text)
 
+    def test_a_twitch_oauth_token_is_taken_out_whole(self):
+        # `oauth:` and the token go together: neither the prefix
+        # nor any of the token leaves the hand.
+        token = "oauth:" + "a1" * 15
+        self.assertEqual(reads.plain("chat " + token + " ok"),
+                         "chat [redacted] ok")
+        self.assertEqual(reads.plain("oauth:example is short"),
+                         "oauth:example is short")
+
     def test_an_ipv6_address_is_taken_out(self):
         # scrub takes out a dotted-quad host, but an IPv6 literal sailed
         # through plain() verbatim: an address is an address.
