@@ -26,6 +26,15 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("[::ffff:10.0.0.1]:80"), "[[host]]:80")
         self.assertEqual(scrub("plain 192.0.2.1:8080 stays one host"), "plain [host] stays one host")
 
+    def test_a_telegram_bot_token_is_scrubbed_whole(self):
+        # Left to the 32-char catch-all, the 35-char tail went and the
+        # bot id stayed. Built here, not a real token.
+        token = "123456789:" + "a" * 35
+        self.assertEqual(scrub(f"telegram {token} failed"),
+                         "telegram [redacted] failed")
+        self.assertEqual(scrub(f"bot{token} here"), "bot[redacted] here")
+        self.assertEqual(scrub("12345678:short stayed"), "12345678:short stayed")
+
     def test_clock_times_and_scope_separators_survive(self):
         self.assertEqual(scrub("meet at 12:34:56 today"),
                          "meet at 12:34:56 today")
