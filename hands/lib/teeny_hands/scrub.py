@@ -28,6 +28,12 @@ _IPV6 = re.compile(r"\b(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}\b"
 _IPV6_QUAD = re.compile(r"(?<![0-9A-Za-z_:])(?:(?:[0-9A-Fa-f]{1,4}:){6}"
                         r"|(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?::(?:[0-9A-Fa-f]{1,4}:)*)"
                         r"(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)")
+#: A Japanese postal code is three digits, a hyphen and four
+#: digits, often with the postal mark: "〒100-0001" and a bare
+#: "100-0001" in an address both point at a small area, so both
+#: go, as does the marked seven-digit form "〒1000001". The mark
+#: on its own is not an address and stays.
+_JP_POSTAL = re.compile(r"〒\s*\d{3}[-－]?\d{4}(?!\d)|(?<![\d-])\d{3}[-－]\d{4}(?![\d-－])")
 _KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{32,}")
 
 
@@ -35,6 +41,7 @@ def scrub(text: str, max_chars: int = MAX_CHARS) -> str:
     line = " ".join(str(text).split())
     line = _URL.sub("[url]", line)
     line = _EMAIL.sub("[address]", line)
+    line = _JP_POSTAL.sub("[address]", line)
     line = _IPV6_QUAD.sub("[host]", line)
     line = _IPV6.sub("[host]", line)
     line = _HOST.sub("[host]", line)
