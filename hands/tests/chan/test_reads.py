@@ -47,6 +47,17 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("mail 662123.45,1520123.45@example.com ok"),
             "mail [address] ok")
+        # The canonical integer-metre forms go too: a plain pair, the
+        # zone-prefixed spelling, and a space instead of the comma.
+        self.assertEqual(
+            reads.plain("meet at 662123, 1520123 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 47P 662123 1520123 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 662123.45 1520123.45 ok"),
+            "meet at [address] ok")
         self.assertEqual(
             reads.plain("room 8 on floor 8"),
             "room 8 on floor 8")
