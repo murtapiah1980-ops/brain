@@ -73,6 +73,16 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("see 1.7418000.35, 6182000.29 ok"),
             "see 1.7418000.35, 6182000.29 ok")
+        # Behind a >> prefix my reply-link pass would eat the
+        # easting first and leave the fraction and northing, so I
+        # take the coordinate out before reply links go, and again
+        # after for a pair a reply link splits.
+        self.assertEqual(
+            reads.plain("&gt;&gt;7418000.35,6182000.29"),
+            ">>[address]")
+        self.assertEqual(
+            reads.plain("7418000.35<br>&gt;&gt;12345678<br>6182000.29"),
+            "[address]")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
