@@ -52,9 +52,9 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A Norwegian EUREF89 UTM zone 33N (EPSG:25833) coordinate: six-digit
-#: easting, seven-digit northing, decimals each. No URL, email, IP or
+#: easting, seven-digit northing, decimals or none. No URL, email, IP or
 #: key-like run takes it out, so a poster's location left whole.
-_NO_UTM33 = re.compile(r"(?<![\d.])[1-9]\d{5}\.\d{1,3},\s*[67]\d{6}\.\d{1,3}(?!\d|\.\d)")
+_NO_UTM33 = re.compile(r"(?<![\d.])[1-9]\d{5}(?:\.\d+)?(?:,\s*|\s+)[67]\d{6}(?:\.\d+)?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
