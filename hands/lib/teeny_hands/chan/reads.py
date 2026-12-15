@@ -54,7 +54,11 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A British National Grid decimal coordinate: a six-digit easting
 #: under 700 km, then a six-digit northing under 1,300 km. No URL,
 #: email, IP or key-like run matches it, so a location left whole.
-_GB_BNG = re.compile(r"(?<![\d.])[0-6]\d{5}\.\d+(?:\s*[,，;]\s*|\s+)(?:\d{6}|1[0-2]\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+#: A signed easting is a signed-number lookalike and stays; a key-like
+#: run glued to the easting (26+ key characters, so the six digits
+#: complete scrub's 32) goes with the coordinate, or removing the
+#: coordinate would leave the rest of the run under that threshold.
+_GB_BNG = re.compile(r"(?:(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{26,}|(?<![\d.+-]))[0-6]\d{5}\.\d+(?:\s*[,，;]\s*|\s+)(?:\d{6}|1[0-2]\d{5})\.\d+(?:@(?:[\w-]+\.)+[^\W\d_][\w-]*)?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
