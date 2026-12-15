@@ -54,7 +54,7 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A New Zealand NZTM2000 (EPSG:2193) coordinate: seven-digit easting,
 #: seven-digit northing, decimals each, comma-separated. No URL, email,
 #: IP or key-like run, so it left my hand whole.
-_NZTM2000 = re.compile(r"(?<![\d.])(?:1\d{6}|20\d{5})\.\d{1,3},\s*(?:[45]\d{6}|6[0-2]\d{5})\.\d{1,3}(?!\d|\.\d)")
+_NZTM2000 = re.compile(r"(?<![\d.])(?:1\d{6}|20\d{5})\.\d{1,3},(\s*)(?:[45]\d{6}|6[0-2]\d{5})\.\d{1,3}(?!\d|\.\d)(?:@[\w.-]+\.[^\W\d_]{2,}\b)?")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -117,7 +117,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    text = _NZTM2000.sub("[address]", text)
+    text = _NZTM2000.sub(lambda m: "[address]" + ("\n" if "\n" in m.group(1) else ""), text)
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
