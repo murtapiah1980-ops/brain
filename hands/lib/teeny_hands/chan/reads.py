@@ -55,10 +55,13 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: (zones 4-7), then a northing of roughly 4800-5899 km, with or
 #: without decimal fractions (metre precision is still a location).
 #: A blank-rendering character (U+200B-U+200D, U+FEFF) inside a
-#: digit run or the separator renders the same and must not hide it.
+#: digit run, before a decimal point or in the separator renders
+#: the same and must not hide it; the boundary guards look across
+#: those characters too (_ucs2000), so a longer visible run or a
+#: dotted lookalike spelled with them still stays.
 #: No URL, email, IP or key-like run matches it, so a location
 #: left whole.
-_UCS2000 = re.compile(r"(?<![\d.])(?:[4-7](?:[\u200b-\u200d\ufeff]*\d){6})(?:\.(?:[\u200b-\u200d\ufeff]*\d)+)?(?:[\u200b-\u200d\ufeff]*[,，;][\s\u200b-\u200d\ufeff]*|[\s\u200b-\u200d\ufeff]+)(?:(?:4[\u200b-\u200d\ufeff]*[8-9]|5[\u200b-\u200d\ufeff]*[0-8])(?:[\u200b-\u200d\ufeff]*\d){5})(?:\.(?:[\u200b-\u200d\ufeff]*\d)+)?(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_UCS2000 = re.compile(r"(?<![\d.])(?:[4-7](?:[\u200b-\u200d\ufeff]*\d){6})(?:[\u200b-\u200d\ufeff]*\.(?:[\u200b-\u200d\ufeff]*\d)+)?(?:[\u200b-\u200d\ufeff]*[,，;][\s\u200b-\u200d\ufeff]*|[\s\u200b-\u200d\ufeff]+)(?:(?:4[\u200b-\u200d\ufeff]*[8-9]|5[\u200b-\u200d\ufeff]*[0-8])(?:[\u200b-\u200d\ufeff]*\d){5})(?:[\u200b-\u200d\ufeff]*\.(?:[\u200b-\u200d\ufeff]*\d)+)?(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -112,6 +115,33 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(data)
 
 
+_BLANKS = "\u200b\u200c\u200d\ufeff"
+
+
+def _ucs2000(match: re.Match[str], text: str) -> str:
+    """[address] for a UCS-2000 match, unless a digit or a dot sits
+    across blank-rendering characters at either end: the visible
+    run is then longer than the coordinate, an ordinary number or
+    a dotted lookalike, and I leave it as it stands."""
+    before = match.start() - 1
+    while before >= 0 and text[before] in _BLANKS:
+        before -= 1
+    if before >= 0 and (text[before].isdigit() or text[before] == "."):
+        return match.group(0)
+    after = match.end()
+    while after < len(text) and text[after] in _BLANKS:
+        after += 1
+    if after < len(text) and text[after].isdigit():
+        return match.group(0)
+    if after < len(text) and text[after] == ".":
+        after += 1
+        while after < len(text) and text[after] in _BLANKS:
+            after += 1
+        if after < len(text) and text[after].isdigit():
+            return match.group(0)
+    return "[address]"
+
+
 def plain(value: Any) -> str:
     """A comment as plain text: no reply links, no addresses, nothing
     key-like; lines kept, blank runs folded. "" for a non-string."""
@@ -120,7 +150,8 @@ def plain(value: Any) -> str:
     parser = _Text()
     parser.feed(value)
     parser.close()
-    text = _UCS2000.sub("[address]", _REPLY_LINK.sub("", "".join(parser.parts)))
+    text = _REPLY_LINK.sub("", "".join(parser.parts))
+    text = _UCS2000.sub(lambda match, src=text: _ucs2000(match, src), text)
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
