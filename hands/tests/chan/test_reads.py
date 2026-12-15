@@ -68,6 +68,18 @@ class PlainTextTest(Scratch):
                 "abcdefghijklmnopqrstuvwxyz0123456789 "
                 "8483210.12, 4632109.87 ok"),
             "[redacted] [address] ok")
+        # The same overlap at the other end: a key-like run starting
+        # in the northing's fraction. Taking the coordinate out first
+        # would leave its last 30 letters under scrub's threshold.
+        self.assertEqual(
+            reads.plain(
+                "8483210.12 4632109.87abcdefghijklmnopqrstuvwxyzabcd"),
+            "[redacted]")
+        # A short word glued to the northing is no key-like run: it
+        # stays, and only the coordinate goes.
+        self.assertEqual(
+            reads.plain("meet at 8483210.12, 4632109.87ok"),
+            "meet at [address]ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
