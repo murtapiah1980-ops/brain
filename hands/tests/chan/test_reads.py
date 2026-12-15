@@ -48,7 +48,16 @@ class PlainTextTest(Scratch):
                 "meet at [address] ok")
         self.assertEqual(
             reads.plain("meet at -743210.12,<br>-1043210.34 ok"),
-            "meet at [address] ok")
+            "meet at [address]\n[address] ok")
+        self.assertEqual(
+            reads.plain("meet at Y-743210.12, -1043210.34 ok"),
+            "meet at Y[address] ok")
+        self.assertEqual(
+            reads.plain("mail -743210.12,-1043210.34@example.com ok"),
+            "mail [address] ok")
+        self.assertEqual(
+            reads.plain("code -743210.1234, -1043210.34 ok"),
+            "code -743210.1234, -1043210.34 ok")
         self.assertEqual(
             reads.plain("code -743210.12, -1043210.34.56 ok"),
             "code -743210.12, -1043210.34.56 ok")
