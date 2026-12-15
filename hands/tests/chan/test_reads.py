@@ -62,6 +62,17 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("room 8 on floor 8"),
             "room 8 on floor 8")
+        # A malformed northing must not be split into a coordinate
+        # plus an artificial digit suffix: that would expose the
+        # key prefix glued to the easting.
+        self.assertNotIn(
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+            reads.plain(
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZ198523, 552847."
+                + "7" * 32 + ".7"))
+        self.assertEqual(
+            reads.plain("198523, 552847." + "7" * 4000),
+            "[address]")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
