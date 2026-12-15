@@ -54,9 +54,11 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A Ukrainian UCS-2000 coordinate: a zone-prefixed easting
 #: (zones 4-7), then a northing of roughly 4800-5899 km, with or
 #: without decimal fractions (metre precision is still a location).
+#: A blank-rendering character (U+200B-U+200D, U+FEFF) inside a
+#: digit run or the separator renders the same and must not hide it.
 #: No URL, email, IP or key-like run matches it, so a location
 #: left whole.
-_UCS2000 = re.compile(r"(?<![\d.])(?:[4-7]\d{6})(?:\.\d+)?(?:[,，;]\s*|\s+)(?:(?:4[8-9]|5[0-8])\d{5})(?:\.\d+)?(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_UCS2000 = re.compile(r"(?<![\d.])(?:[4-7](?:[\u200b-\u200d\ufeff]*\d){6})(?:\.(?:[\u200b-\u200d\ufeff]*\d)+)?(?:[\u200b-\u200d\ufeff]*[,，;][\s\u200b-\u200d\ufeff]*|[\s\u200b-\u200d\ufeff]+)(?:(?:4[\u200b-\u200d\ufeff]*[8-9]|5[\u200b-\u200d\ufeff]*[0-8])(?:[\u200b-\u200d\ufeff]*\d){5})(?:\.(?:[\u200b-\u200d\ufeff]*\d)+)?(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
