@@ -44,6 +44,14 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("meet at 3568000.3567，5640000.2967 ok"),
             "meet at [address] ok")
+        # I take the spaced spellings too: a space before my comma
+        # or semicolon must not leave the coordinate standing.
+        self.assertEqual(
+            reads.plain("meet at 3568000.35 , 5640000.29 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 3568000.35 ; 5640000.29 ok"),
+            "meet at [address] ok")
         self.assertEqual(
             reads.plain("mail 3568000.35,5640000.29@example.com ok"),
             "mail [address] ok")
