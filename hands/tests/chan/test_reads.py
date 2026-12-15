@@ -96,6 +96,26 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("meet at 6321543.21\ufeff5598765.43 ok"),
             "meet at [address] ok")
+        # A blank-rendering character before either decimal point
+        # does not hide it either, spelled raw or as an entity.
+        self.assertEqual(
+            reads.plain("meet at 6321543\u200b.21, 5598765.43 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6321543.21, 5598765\u200b.43 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6321543&#8203;.21, 5598765.43 ok"),
+            "meet at [address] ok")
+        # The boundary guards look across those characters: a
+        # longer visible run and a dotted lookalike stay, as they
+        # do spelled plainly.
+        self.assertEqual(
+            reads.plain("ids 6321543, 5598765\u200b4 ok"),
+            "ids 6321543, 5598765\u200b4 ok")
+        self.assertEqual(
+            reads.plain("see 1.\u200b6321543, 5598765 ok"),
+            "see 1.\u200b6321543, 5598765 ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
