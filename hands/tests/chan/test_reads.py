@@ -53,6 +53,21 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("see 1.14543210.12, 4785432.87 ok"),
             "see 1.14543210.12, 4785432.87 ok")
+        # The whole zone width counts: a zone-12 easting near the
+        # zone's west edge starts 1226, and I take that out too.
+        self.assertEqual(
+            reads.plain("meet at 12260000.12, 4785432.87 ok"),
+            "meet at [address] ok")
+        # Whitespace before the comma does not hide it either.
+        self.assertEqual(
+            reads.plain("meet at 14543210.12 , 4785432.87 ok"),
+            "meet at [address] ok")
+        # A key-like run glued to the easting goes whole: taken out
+        # from its digits alone, its first 24 characters would stay.
+        self.assertEqual(
+            reads.plain(
+                "see ABCDEFGHIJKLMNOPQRSTUVWX14543210.12,4785432.87 ok"),
+            "see [address] ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
