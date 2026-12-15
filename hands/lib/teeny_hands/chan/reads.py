@@ -51,7 +51,7 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
-_HTRS96 = re.compile(r"(?<![\w.])[2-7]\d{5}(?:\.\d+)?,\s*[45]\d{6}(?:\.\d+)?(?!\d)(?!\.\d)")
+_HTRS96 = re.compile(r"(?<![\d_])(?<!\d\.)[2-7]\d{5}(?:\.\d{1,3})?,\s*[45]\d{6}(?:\.\d{1,3})?(?!\d)(?!\.\d)(?:@[\w.-]+\.[^\W\d_]{2,})?")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -114,7 +114,9 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    text = _HTRS96.sub("[address]", text)
+    text = _HTRS96.sub(
+        lambda m: "[address]" + "\n" * m.group().count("\n") +
+        ("[address]" if "\n" in m.group() else ""), text)
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
