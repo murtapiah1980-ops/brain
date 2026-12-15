@@ -56,9 +56,11 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: eight-digit easting carrying the zone number, split by a comma (the
 #: fullwidth one Chinese text uses included), a semicolon or whitespace.
 #: No URL, email, IP or key-like run matches it, so a location left
-#: whole. Identifier characters glued to the easting refuse the match,
-#: so a key-like token reaches scrub whole.
-_CN_CGCS2000 = re.compile(r"(?<![\d.])[2-6]\d{6}(?:\.\d+)?(?:[,，;]\s*|\s+)(?:1[3-9]|2\d|3\d|4[0-5])[1-8]\d{5}(?:\.\d+)?(?![\w-])(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+#: whole. ASCII identifier characters (the ones scrub's key-like run
+#: uses) glued to either end refuse the match, so a key-like token
+#: reaches scrub whole; CJK text glued to either end does not, since
+#: Chinese text carries no spaces around a coordinate.
+_CN_CGCS2000 = re.compile(r"(?<![A-Za-z0-9_.\-])[2-6]\d{6}(?:\.\d+)?(?:[,，;]\s*|\s+)(?:1[3-9]|2\d|3\d|4[0-5])[1-8]\d{5}(?:\.\d+)?(?![A-Za-z0-9_-])(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
