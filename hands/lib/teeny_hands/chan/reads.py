@@ -52,9 +52,15 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A Korean TM (EPSG:5186) coordinate: six-digit easting, six-digit
-#: northing, decimals each. No URL, email, IP or key-like run, so a
+#: northing, decimals or none. No URL, email, IP or key-like run, so a
 #: poster's location left my hand readable by anyone.
-_KR_TM = re.compile(r"(?<![\d.])[12]\d{5}\.\d{1,3},\s*[3-6]\d{5}\.\d{1,3}(?!\d|\.\d)")
+_KR_TM = re.compile(r"(?<![\d.])[12]\d{5}(?:\.\d+)?,\s*[3-6]\d{5}(?:\.\d+)?(?!\d|\.\d)")
+#: A key-like run glued to that easting: 26 or more key characters plus
+#: the six easting digits reach scrub's 32-character key threshold, so
+#: taking the coordinate out first would leave the prefix standing
+#: under the threshold. I take the prefix out first, then the pair.
+_KR_TM_KEY = re.compile(
+    r"[A-Za-z0-9_-]{26,}(?=[12]\d{5}(?:\.\d+)?,\s*[3-6]\d{5}(?:\.\d+)?(?!\d|\.\d))")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -117,7 +123,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    text = _KR_TM.sub("[address]", text)
+    text = _KR_TM.sub("[address]", _KR_TM_KEY.sub("[redacted]", text))
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
