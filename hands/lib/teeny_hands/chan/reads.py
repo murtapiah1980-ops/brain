@@ -55,7 +55,7 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: 100-899 km, then a northing of roughly 4000-4999 km.
 #: No URL, email, IP or key-like run matches it, so a location
 #: left whole.
-_TM30 = re.compile(r"(?<![\d.])(?:[1-8]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:4\d{6})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_TM30 = re.compile(r"(?<![\d.])(?:[1-8]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:4\d{6})\.\d+(?:@(?![\w.-]*://)[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
