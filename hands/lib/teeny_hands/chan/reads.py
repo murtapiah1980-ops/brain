@@ -54,7 +54,7 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: An Indonesian TM-3 decimal coordinate: an easting of roughly
 #: 30-370 km, then a northing of roughly 300 km-2.2 Mm. No URL,
 #: email, IP or key-like run matches it, so a location left whole.
-_ID_TM3 = re.compile(r"(?<![\d.])(?:[3-9]\d{4}|[12]\d{5}|3[0-6]\d{4})\.\d+(?:[,，;]\s*|\s+)(?:[3-9]\d{5}|1\d{6}|2[01]\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_ID_TM3 = re.compile(r"(?<![\d.])(?:[3-9]\d{4}|[12]\d{5}|3[0-6]\d{4})\.\d+(?:\s*[,，;]\s*|\s+)(?:[3-9]\d{5}|1\d{6}|2[01]\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
