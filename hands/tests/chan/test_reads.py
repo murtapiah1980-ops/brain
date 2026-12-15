@@ -34,6 +34,26 @@ class PlainTextTest(Scratch):
             reads.plain("mail josé@example.com or jane@exämple.com please"),
             "mail [address] or [address] please")
 
+    def test_a_ukrainian_ucs2000_coordinate_is_taken_out(self):
+        self.assertEqual(
+            reads.plain("meet at 6321543.21, 5598765.43 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6321543.21\n5598765.43 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6321543.2167，5598765.4367 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("mail 6321543.21,5598765.43@example.com ok"),
+            "mail [address] ok")
+        self.assertEqual(
+            reads.plain("room 8 on floor 8"),
+            "room 8 on floor 8")
+        self.assertEqual(
+            reads.plain("see 1.6321543.21, 5598765.43 ok"),
+            "see 1.6321543.21, 5598765.43 ok")
+
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
         # address leaks it.
