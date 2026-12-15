@@ -35,6 +35,17 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("meet at 313000.45, 4835000.45 ok"),
             "meet at [address] ok")
+        # However the poster typed it: no decimals, many decimals, or a
+        # northern northing, the pair still leaves taken out.
+        self.assertEqual(
+            reads.plain("meet at 313000, 4835000 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 313000.4567, 4835000.4567 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 313000.45, 6654000.45 ok"),
+            "meet at [address] ok")
         self.assertEqual(
             reads.plain("room 8 on floor 8"),
             "room 8 on floor 8")
