@@ -58,9 +58,29 @@ _KR_TM = re.compile(r"(?<![\d.])[12]\d{5}(?:\.\d+)?,\s*[3-6]\d{5}(?:\.\d+)?(?!\d
 #: A key-like run glued to that easting: 26 or more key characters plus
 #: the six easting digits reach scrub's 32-character key threshold, so
 #: taking the coordinate out first would leave the prefix standing
-#: under the threshold. I take the prefix out first, then the pair.
+#: under the threshold. A named key prefix (scrub's sk/pk/... branch)
+#: qualifies far shorter: its suffix needs only six characters, and
+#: the easting digits can be most of them, so "sk_ab" glued to the
+#: easting is key material too. I take the prefix out first, then
+#: the pair.
 _KR_TM_KEY = re.compile(
-    r"[A-Za-z0-9_-]{26,}(?=[12]\d{5}(?:\.\d+)?,\s*[3-6]\d{5}(?:\.\d+)?(?!\d|\.\d))")
+    r"(?:[A-Za-z0-9_-]{26,}"
+    r"|\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{0,5})"
+    r"(?=[12]\d{5}(?:\.\d+)?,\s*[3-6]\d{5}(?:\.\d+)?(?!\d|\.\d))")
+#: The same overlap at the other end: a key-like run glued to the
+#: northing reaches scrub's threshold with the northing digits (or
+#: its fraction digits) counted in, so taking the pair out first
+#: would leave the suffix standing under the threshold. I take a
+#: qualifying suffix out first, then the pair.
+_KR_TM_KEY_AFTER = re.compile(
+    r"((?<![\d.])[12]\d{5}(?:\.\d+)?,\s*[3-6]\d{5}(?:\.(\d+))?)"
+    r"([A-Za-z0-9_-]+)")
+
+
+def _kr_tm_key_after(match: re.Match[str]) -> str:
+    coordinate, fraction, suffix = match.groups()
+    run = len(suffix) + (len(fraction) if fraction else 6)
+    return coordinate + "[redacted]" if run >= 32 else match.group(0)
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -123,7 +143,8 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    text = _KR_TM.sub("[address]", _KR_TM_KEY.sub("[redacted]", text))
+    text = _KR_TM.sub("[address]", _KR_TM_KEY_AFTER.sub(
+        _kr_tm_key_after, _KR_TM_KEY.sub("[redacted]", text)))
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
