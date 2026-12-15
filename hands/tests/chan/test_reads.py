@@ -47,6 +47,25 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("mail 6170123.45,5500123.45@example.com ok"),
             "mail [address] ok")
+        # Southern northings run below 5,000,000, down to Ushuaia.
+        self.assertEqual(
+            reads.plain("meet at 4461119, 2500000 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 4461119,\n2500000 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 4460000, 5500123 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 3930000.5, 4550000.5 ok"),
+            "meet at [address] ok")
+        # Identifier characters glued to the easting make it a key-like
+        # token, not a coordinate: scrub takes the whole token, and no
+        # coordinate-shaped prefix is eaten first.
+        self.assertEqual(
+            reads.plain("see 6170123,5500123abcdefghijklmnopqrstuvwxy ok"),
+            "see 6170123,[redacted] ok")
         self.assertEqual(
             reads.plain("room 8 on floor 8"),
             "room 8 on floor 8")
