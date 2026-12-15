@@ -52,10 +52,14 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A Kazakh Gauss-Kruger decimal coordinate: a zone-12-to-15
-#: easting, then a northing of roughly 4400-6199 km.
-#: No URL, email, IP or key-like run matches it, so a location
-#: was left whole.
-_KAZAKH_GK = re.compile(r"(?<![\d.])(?:1[2-5][3-7]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:(?:4[4-9]|5\d|6[01])\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+#: easting (the whole zone width, so its first digit runs 1-8),
+#: then a northing of roughly 4400-6199 km. Whitespace may sit on
+#: either side of the punctuation between them. A key-like run
+#: glued to either end goes with it whole: taken out from its
+#: digits alone, its first 24 characters would stay behind, too
+#: short for scrub's key-like rule to catch. No URL, email or IP
+#: matches it, so a location was left whole.
+_KAZAKH_GK = re.compile(r"(?<![\w.-])(?:(?=[A-Za-z0-9_-]*[A-Za-z_-])[A-Za-z0-9_-]*)?(?:1[2-5][1-8]\d{5})\.\d+(?:\s*[,，;]\s*|\s+)(?:(?:4[4-9]|5\d|6[01])\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,}|[A-Za-z_-][A-Za-z0-9_-]*)?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
