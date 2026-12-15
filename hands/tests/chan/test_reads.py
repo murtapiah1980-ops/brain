@@ -50,6 +50,20 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("meet at 236210.35 ; 817190.29 ok"),
             "meet at [address] ok")
+        # I take the plain integer spelling too, and a letter tail
+        # glued to the northing goes with the coordinate whole.
+        self.assertEqual(
+            reads.plain("meet at 236210, 817190 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 236210 ; 817190 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 236210.35, 817190.29x ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 236210, 817190x ok"),
+            "meet at [address] ok")
         self.assertEqual(
             reads.plain("mail 236210.35,817190.29@example.com ok"),
             "mail [address] ok")
