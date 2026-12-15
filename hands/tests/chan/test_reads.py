@@ -68,6 +68,30 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("sk_ab715830.35,734697.29"),
             "[address]")
+        # The whole-metre form and a slash between the pair are
+        # the same address written the common way, so I take
+        # those out too, glued key-like run and all.
+        self.assertEqual(
+            reads.plain("meet at 715830, 734697 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 715830.35 / 734697.29 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 715830/734697 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 715830, 734697.29 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("A" * 25 + "715830,734697"),
+            "A" * 25 + "[address]")
+        self.assertEqual(
+            reads.plain("A" * 26 + "715830,734697"),
+            "[address]")
+        self.assertEqual(
+            reads.plain("sk_ab715830/734697"),
+            "[address]")
         self.assertEqual(
             reads.plain("room 8 on floor 8"),
             "room 8 on floor 8")
