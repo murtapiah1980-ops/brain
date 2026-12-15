@@ -53,6 +53,22 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("see 1.12483210.12, 4283210.87 ok"),
             "see 1.12483210.12, 4283210.87 ok")
+        # Both zone boundaries count: a western-edge easting in
+        # zone 12 and in zone 13 goes too.
+        self.assertEqual(
+            reads.plain("meet at 12234567.12, 4283210.87 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 13234567.12, 4283210.87 ok"),
+            "meet at [address] ok")
+        # Letters glued after the northing go whole with it: no
+        # 24-letter tail stays behind, and the coordinate digits
+        # do not stay either.
+        self.assertEqual(
+            reads.plain(
+                "see 13512345.5 4123456.70123456789"
+                "abcdefghijklmnopqrstuvwx ok"),
+            "see [address] ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
