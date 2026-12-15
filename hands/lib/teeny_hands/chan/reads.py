@@ -52,10 +52,12 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A Lithuanian LKS94 decimal coordinate: an easting of roughly
-#: 300-699 km, then a northing of roughly 5900-6299 km.
+#: 300-699 km and a northing of roughly 5900-6299 km, in either
+#: axis order (LKS94 itself is X = northing, Y = easting, so the
+#: labelled x/y spelling goes too).
 #: No URL, email, IP or key-like run matches it, so a location
 #: left whole.
-_LKS94 = re.compile(r"(?<![\d.])(?:[3-6]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:(?:59|6[0-2])\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_LKS94 = re.compile(r"(?<![\d.])(?:(?:[3-6]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:(?:59|6[0-2])\d{5})\.\d+|(?:(?:59|6[0-2])\d{5})\.\d+(?:[,，;]\s*|\s+)(?:[3-6]\d{5})\.\d+|(?<![A-Za-z0-9_])[xX]\s*=\s*(?:(?:59|6[0-2])\d{5})\.\d+(?:[,，;]\s*|\s+)[yY]\s*=\s*(?:[3-6]\d{5})\.\d+|(?<![A-Za-z0-9_])[yY]\s*=\s*(?:[3-6]\d{5})\.\d+(?:[,，;]\s*|\s+)[xX]\s*=\s*(?:(?:59|6[0-2])\d{5})\.\d+)(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
