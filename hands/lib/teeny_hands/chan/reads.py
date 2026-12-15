@@ -64,7 +64,7 @@ _KR_TM = re.compile(r"(?<![\d.])[12]\d{5}(?:\.\d+)?,\s*[3-6]\d{5}(?:\.\d+)?(?!\d
 #: easting is key material too. I take the prefix out first, then
 #: the pair.
 _KR_TM_KEY = re.compile(
-    r"(?:[A-Za-z0-9_-]{26,}"
+    r"(?:(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{26,}"
     r"|\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{0,5})"
     r"(?=[12]\d{5}(?:\.\d+)?,\s*[3-6]\d{5}(?:\.\d+)?(?!\d|\.\d))")
 #: The same overlap at the other end: a key-like run glued to the
@@ -72,13 +72,22 @@ _KR_TM_KEY = re.compile(
 #: its fraction digits) counted in, so taking the pair out first
 #: would leave the suffix standing under the threshold. I take a
 #: qualifying suffix out first, then the pair.
+#: A suffix after a fraction must start with a non-digit: a digit
+#: there is more fraction, and letting the fraction backtrack into
+#: an artificial digit suffix would split a malformed northing
+#: (``552847.777...7``) into a coordinate plus a "suffix", exposing
+#: key material glued to the easting that the prefix pass refused.
 _KR_TM_KEY_AFTER = re.compile(
     r"((?<![\d.])[12]\d{5}(?:\.\d+)?,\s*[3-6]\d{5}(?:\.(\d+))?)"
+    r"([A-Za-z_-][A-Za-z0-9_-]*)"
+    r"|((?<![\d.])[12]\d{5}(?:\.\d+)?,\s*[3-6]\d{5})"
     r"([A-Za-z0-9_-]+)")
 
 
 def _kr_tm_key_after(match: re.Match[str]) -> str:
-    coordinate, fraction, suffix = match.groups()
+    coordinate, fraction, suffix, bare, bare_suffix = match.groups()
+    if coordinate is None:
+        coordinate, suffix = bare, bare_suffix
     run = len(suffix) + (len(fraction) if fraction else 6)
     return coordinate + "[redacted]" if run >= 32 else match.group(0)
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
