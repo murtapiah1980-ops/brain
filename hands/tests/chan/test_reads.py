@@ -53,6 +53,14 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("see 1.11454321.12, 4543210.87 ok"),
             "see 1.11454321.12, 4543210.87 ok")
+        # Uzbekistan reaches zone 13 in the Fergana Valley, and a
+        # western zone-edge easting starts 2xxxxx; I take both out.
+        self.assertEqual(
+            reads.plain("meet at 13273456.78, 4543210.87 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 11257456.78, 4543210.87 ok"),
+            "meet at [address] ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
