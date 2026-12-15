@@ -54,7 +54,7 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A German Gauss-Kruger decimal coordinate: a zone-prefixed
 #: easting, then a northing of roughly 5200-6100 km. No URL,
 #: email, IP or key-like run matches it, so a location left whole.
-_DE_GK = re.compile(r"(?<![\d.])(?:[2-5]\d{6})\.\d+(?:\s*[,，;]\s*|\s+)(?:5[2-9]\d{5}|6[01]\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_DE_GK = re.compile(r"(?<![\d.])(?:[2-5]\d{6})(?:\.\d+)?(?:\s*[,，;/]\s*|\s+)(?:5[2-9]\d{5}|6[01]\d{5})(?:\.\d+)?(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
