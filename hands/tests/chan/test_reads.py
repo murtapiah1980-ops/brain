@@ -64,6 +64,19 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("meet at 4420123.45, 13501234.56 ok"),
             "meet at [address] ok")
+        # CJK text glued to either end still goes: Chinese text carries
+        # no spaces around a coordinate.
+        self.assertEqual(
+            reads.plain("坐标4420123.45, 38501234.56在这里"),
+            "坐标[address]在这里")
+        # An ASCII identifier glued to the northing refuses my match,
+        # so the key-like prefix reaches scrub and is redacted there.
+        self.assertNotIn(
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+            reads.plain("meet ABCDEFGHIJKLMNOPQRSTUVWXYZ4420123,38501234 ok"))
+        self.assertIn(
+            "[redacted]",
+            reads.plain("meet ABCDEFGHIJKLMNOPQRSTUVWXYZ4420123,38501234 ok"))
         self.assertEqual(
             reads.plain("room 8 on floor 8"),
             "room 8 on floor 8")
