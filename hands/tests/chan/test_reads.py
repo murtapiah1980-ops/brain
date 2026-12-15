@@ -53,6 +53,35 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("see 1.6321543.21, 5598765.43 ok"),
             "see 1.6321543.21, 5598765.43 ok")
+        # At metre precision the fractions are gone and the pair is
+        # still a precise location: I take the integer form out too,
+        # and a fraction on one side only.
+        self.assertEqual(
+            reads.plain("meet at 6321543, 5598765 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6321543\n5598765 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6321543.21, 5598765 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6321543, 5598765.43 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("mail 6321543,5598765@example.com ok"),
+            "mail [address] ok")
+        # Ordinary seven-digit pairs outside the UCS-2000 ranges, and
+        # a lone number inside them, stay.
+        self.assertEqual(
+            reads.plain("ids 1234567, 7654321 ok"),
+            "ids 1234567, 7654321 ok")
+        self.assertEqual(
+            reads.plain("ids 6321543, 1234567 ok"),
+            "ids 6321543, 1234567 ok")
+        self.assertEqual(
+            reads.plain("see 1.6321543, 5598765 ok"),
+            "see 1.6321543, 5598765 ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
