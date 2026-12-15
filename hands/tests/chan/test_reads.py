@@ -53,6 +53,26 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("see 1.582345.67, 6087654.32 ok"),
             "see 1.582345.67, 6087654.32 ok")
+        # LKS94's own axis order is northing first, labelled or not:
+        # I take that spelling out too.
+        self.assertEqual(
+            reads.plain("meet at 6087654.32, 582345.67 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("x=6087654.32 y=582345.67"),
+            "[address]")
+        self.assertEqual(
+            reads.plain("meet at x=6087654.32, y=582345.67 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at y=582345.67 x=6087654.32 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("mail 6087654.32,582345.67@example.com ok"),
+            "mail [address] ok")
+        self.assertEqual(
+            reads.plain("see 1.6087654.32, 582345.67 ok"),
+            "see 1.6087654.32, 582345.67 ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
