@@ -1394,10 +1394,11 @@ text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`). A
 Kazakh Gauss-Kruger coordinate goes too: a zone-12-to-15 easting
 across the whole zone width and a northing of roughly 4400-6199 km,
-split by a comma, fullwidth comma, semicolon or whitespace (a line
-break included, whitespace on either side of the punctuation), an
-attached `@domain` or key-like run with it; ordinary numbers
-outside those ranges and dotted lookalikes stay. Every
+in either order, fractions optional on both sides, split by a
+comma, fullwidth comma, semicolon or whitespace (a line break
+included, whitespace on either side of the punctuation), an
+attached `@domain` or glued run (digits included) with it;
+ordinary numbers outside those ranges and dotted lookalikes stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
