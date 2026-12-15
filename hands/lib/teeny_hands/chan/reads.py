@@ -51,14 +51,16 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
-#: An Irish ITM decimal coordinate: an easting of roughly
-#: 420-770 km, then a northing of roughly 520-970 km. No URL,
-#: email, IP or key-like run matches it, so a location left whole.
-#: A key-like run glued to the easting goes with it: the easting's
-#: six digits are what pushed a 26-31 character run (or a short
-#: named key) over scrub's threshold, so taking the coordinate
-#: alone would leave that run standing. A short glued word stays.
-_IE_ITM = re.compile(r"(?:(?<![A-Za-z0-9_-])(?:[A-Za-z0-9_-]{26,}|(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]*)(?=(?:4[2-9]\d{4}|[5-7]\d{5})\.)|(?<![\d.]))(?:4[2-9]\d{4}|[5-7]\d{5})\.\d+(?:\s*[,，;]\s*|\s+)(?:5[2-9]\d{4}|[6-9]\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+#: An Irish ITM coordinate: an easting of roughly 420-770 km,
+#: then a northing of roughly 520-970 km, in whole metres or
+#: with decimals, on a comma, semicolon, slash or whitespace.
+#: No URL, email, IP or key-like run matches it, so a location
+#: left whole. A key-like run glued to the easting goes with
+#: it: the easting's six digits are what pushed a 26-31
+#: character run (or a short named key) over scrub's threshold,
+#: so taking the coordinate alone would leave that run
+#: standing. A short glued word stays.
+_IE_ITM = re.compile(r"(?:(?<![A-Za-z0-9_-])(?:[A-Za-z0-9_-]{26,}|(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]*)(?=(?:4[2-9]\d{4}|[5-7]\d{5})(?:\.\d+)?(?:\s*[,，;/]\s*|\s+))|(?<![\d.]))(?:4[2-9]\d{4}|[5-7]\d{5})(?:\.\d+)?(?:\s*[,，;/]\s*|\s+)(?:5[2-9]\d{4}|[6-9]\d{5})(?:\.\d+)?(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
