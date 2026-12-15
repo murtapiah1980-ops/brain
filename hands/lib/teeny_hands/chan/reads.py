@@ -117,6 +117,9 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
+    # An email whole first: a coordinate glued to one would otherwise
+    # leave its domain standing behind the taken-out pair.
+    text = _EMAIL.sub("[address]", text)
     text = _MTM.sub("[address]", text)
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
