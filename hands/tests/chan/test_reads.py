@@ -41,6 +41,12 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("room 8 on floor 8"),
             "room 8 on floor 8")
+        self.assertEqual(
+            reads.plain("1748000.45,5428000.45@example.com"),
+            "[address]")
+        self.assertEqual(
+            reads.plain("meet at 1748000.45,<br>5428000.45 ok"),
+            "meet at [address]\n ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
