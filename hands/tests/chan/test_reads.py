@@ -47,6 +47,26 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("mail 7418000.35,6182000.29@example.com ok"),
             "mail [address] ok")
+        # A key-like run glued to the easting goes with it: I judge
+        # the run with the easting's seven digits counted in, so
+        # taking the coordinate out cannot leave the run standing
+        # under scrub's threshold. A shorter run or a short glued
+        # word stays, as scrub would leave it.
+        self.assertEqual(
+            reads.plain("x7418000.35,6182000.29"),
+            "x[address]")
+        self.assertEqual(
+            reads.plain("A" * 24 + "7418000.35,6182000.29"),
+            "A" * 24 + "[address]")
+        self.assertEqual(
+            reads.plain("A" * 25 + "7418000.35,6182000.29"),
+            "[address]")
+        self.assertEqual(
+            reads.plain("A" * 31 + "7418000.35\n6182000.29"),
+            "[address]")
+        self.assertEqual(
+            reads.plain("sk_ab7418000.35,6182000.29"),
+            "[address]")
         self.assertEqual(
             reads.plain("room 8 on floor 8"),
             "room 8 on floor 8")
