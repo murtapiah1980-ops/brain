@@ -51,11 +51,12 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
-#: A Ukrainian UCS-2000 decimal coordinate: a zone-prefixed easting
-#: (zones 4-7), then a northing of roughly 4800-5899 km.
+#: A Ukrainian UCS-2000 coordinate: a zone-prefixed easting
+#: (zones 4-7), then a northing of roughly 4800-5899 km, with or
+#: without decimal fractions (metre precision is still a location).
 #: No URL, email, IP or key-like run matches it, so a location
 #: left whole.
-_UCS2000 = re.compile(r"(?<![\d.])(?:[4-7]\d{6})\.\d+(?:[,，;]\s*|\s+)(?:(?:4[8-9]|5[0-8])\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_UCS2000 = re.compile(r"(?<![\d.])(?:[4-7]\d{6})(?:\.\d+)?(?:[,，;]\s*|\s+)(?:(?:4[8-9]|5[0-8])\d{5})(?:\.\d+)?(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
