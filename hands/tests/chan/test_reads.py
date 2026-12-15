@@ -82,6 +82,20 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("see 1.6321543, 5598765 ok"),
             "see 1.6321543, 5598765 ok")
+        # A blank-rendering character as or inside the separator, or
+        # inside a digit run, renders the same: I take those out too.
+        self.assertEqual(
+            reads.plain("meet at 6321543.21\u200b5598765.43 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6321543.21,\u200b5598765.43 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 63215\u200b43.21, 5598765.43 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6321543.21\ufeff5598765.43 ok"),
+            "meet at [address] ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
