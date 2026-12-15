@@ -53,6 +53,21 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("see 1.8483210.12, 4632109.87 ok"),
             "see 1.8483210.12, 4632109.87 ok")
+        # A key-like run ending in the easting: I redact the whole
+        # run, not just the coordinate, or its prefix would fall
+        # under scrub's threshold and leave my hand.
+        self.assertEqual(
+            reads.plain(
+                "abcdefghijklmnopqrstuvwxy8483210.12 4632109.87"),
+            "[redacted]")
+        self.assertEqual(
+            reads.plain("sk_ab8483210.12, 4632109.87"),
+            "[redacted]")
+        self.assertEqual(
+            reads.plain(
+                "abcdefghijklmnopqrstuvwxyz0123456789 "
+                "8483210.12, 4632109.87 ok"),
+            "[redacted] [address] ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
