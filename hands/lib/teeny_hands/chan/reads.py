@@ -51,10 +51,14 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
-#: A Chinese CGCS2000 3-degree Gauss-Krueger coordinate: a seven-digit
-#: northing, then an eight-digit easting carrying the zone number. No
-#: URL, email, IP or key-like run matches it, so a location left whole.
-_CN_CGCS2000 = re.compile(r"(?<![\d.])[2-6]\d{6}(?:\.\d+)?,\s*(?:2[4-9]|3\d|4[0-5])[1-8]\d{5}(?:\.\d+)?(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+#: A Chinese CGCS2000 Gauss-Krueger coordinate, 3-degree zones 24-45
+#: and 6-degree zones 13-23 alike: a seven-digit northing, then an
+#: eight-digit easting carrying the zone number, split by a comma (the
+#: fullwidth one Chinese text uses included), a semicolon or whitespace.
+#: No URL, email, IP or key-like run matches it, so a location left
+#: whole. Identifier characters glued to the easting refuse the match,
+#: so a key-like token reaches scrub whole.
+_CN_CGCS2000 = re.compile(r"(?<![\d.])[2-6]\d{6}(?:\.\d+)?(?:[,，;]\s*|\s+)(?:1[3-9]|2\d|3\d|4[0-5])[1-8]\d{5}(?:\.\d+)?(?![\w-])(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
