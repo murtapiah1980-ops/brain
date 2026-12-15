@@ -30,6 +30,14 @@ class PlainTextTest(Scratch):
             "mail me at [address] please")
         self.assertEqual(reads.plain("write to a+b@sub.example.co.uk."),
                          "write to [address].")
+
+    def test_a_canadian_mtm_coordinate_is_taken_out(self):
+        self.assertEqual(
+            reads.plain("meet at 313000.45, 4835000.45 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("room 8 on floor 8"),
+            "room 8 on floor 8")
         self.assertEqual(
             reads.plain("mail josé@example.com or jane@exämple.com please"),
             "mail [address] or [address] please")
