@@ -68,6 +68,31 @@ class PlainTextTest(Scratch):
             reads.plain(
                 "see ABCDEFGHIJKLMNOPQRSTUVWX14543210.12,4785432.87 ok"),
             "see [address] ok")
+        # Northing-first is the X,Y order these are conventionally
+        # written in; I take that out too.
+        self.assertEqual(
+            reads.plain("meet at 4785432.87, 14543210.12 ok"),
+            "meet at [address] ok")
+        # Integers still resolve to a 1 m grid cell, and a fraction
+        # on only one side identifies the same place.
+        self.assertEqual(
+            reads.plain("meet at 14543210, 4785432 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 14543210.12,4785432 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 4785432, 14543210.12 ok"),
+            "meet at [address] ok")
+        # A digits-only run glued to the easting does not hide it.
+        self.assertEqual(
+            reads.plain(
+                "see 12345678901234567890123414543210.12,4785432.87 ok"),
+            "see [address] ok")
+        # Ordinary number pairs outside the ranges stay.
+        self.assertEqual(
+            reads.plain("ids 1234567, 7654321 ok"),
+            "ids 1234567, 7654321 ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
