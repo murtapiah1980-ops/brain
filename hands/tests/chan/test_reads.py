@@ -61,6 +61,39 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("see 1.3568000.35, 5640000.29 ok"),
             "see 1.3568000.35, 5640000.29 ok")
+        # At metre precision the fractions are gone and the pair is
+        # still a precise location: I take the integer form out too,
+        # a fraction on one side only, and the slash spelling. A
+        # letter glued to the end does not hide the coordinate.
+        self.assertEqual(
+            reads.plain("meet at 3568000, 5640000 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 3568000\n5640000 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 3568000.35, 5640000 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 3568000, 5640000.29 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 3568000.35/5640000.29 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 3568000.35, 5640000.29x ok"),
+            "meet at [address]x ok")
+        # Ordinary seven-digit pairs outside the Gauss-Kruger ranges
+        # stay.
+        self.assertEqual(
+            reads.plain("ids 1234567, 7654321 ok"),
+            "ids 1234567, 7654321 ok")
+        self.assertEqual(
+            reads.plain("ids 3568000, 1234567 ok"),
+            "ids 3568000, 1234567 ok")
+        self.assertEqual(
+            reads.plain("see 1.3568000, 5640000 ok"),
+            "see 1.3568000, 5640000 ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
