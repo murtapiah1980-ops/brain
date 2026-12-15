@@ -47,6 +47,23 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("mail 4420123.45,38501234.56@example.com ok"),
             "mail [address] ok")
+        # The punctuation Chinese text actually uses, a plain space, and
+        # the 6-degree zones take the same coordinate out.
+        self.assertEqual(
+            reads.plain("meet at 4420123.45，38501234.56 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 4420123.45 38501234.56 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 4420123.45; 38501234.56 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 4420123.45, 19501234.56 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 4420123.45, 13501234.56 ok"),
+            "meet at [address] ok")
         self.assertEqual(
             reads.plain("room 8 on floor 8"),
             "room 8 on floor 8")
