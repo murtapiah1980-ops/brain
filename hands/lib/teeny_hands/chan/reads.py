@@ -122,7 +122,12 @@ def plain(value: Any) -> str:
     parser = _Text()
     parser.feed(value)
     parser.close()
-    text = _RU_GK.sub("[address]", _REPLY_LINK.sub("", "".join(parser.parts)))
+    # I run my coordinate pass before reply links go, too: a pair
+    # behind a >> prefix would lose its easting to the reply-link
+    # pass and leave its fraction and northing standing. The pass
+    # after still catches a pair a reply link splits.
+    text = _RU_GK.sub("[address]", "".join(parser.parts))
+    text = _RU_GK.sub("[address]", _REPLY_LINK.sub("", text))
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
