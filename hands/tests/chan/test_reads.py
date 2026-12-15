@@ -38,6 +38,17 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("meet at 725000.45, 6175000.45 ok"),
             "meet at [address] ok")
+        # However the poster typed it: whole metres, or the space-
+        # separated form GIS text uses, the pair still leaves taken out.
+        self.assertEqual(
+            reads.plain("meet at 725000, 6175000 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 725000.45 6175000.45 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 725000 6175000 ok"),
+            "meet at [address] ok")
         self.assertEqual(
             reads.plain("room 8 on floor 8"),
             "room 8 on floor 8")
