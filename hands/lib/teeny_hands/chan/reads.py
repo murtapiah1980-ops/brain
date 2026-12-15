@@ -56,6 +56,11 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: No URL, email, IP or key-like run matches it, so a location
 #: was left whole.
 _GEORGIAN_GK = re.compile(r"(?<![\d.])(?:(?:7[2-7]|8[2-8])\d{5})\.\d+(?:[,，;]\s*|\s+)(?:4[5-8]\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+#: A key-like run whose tail is a Georgian easting: taking the
+#: coordinate out first would leave the run's prefix under scrub's
+#: 32-character threshold, so I redact the whole run, and the
+#: northing that follows it, before the coordinate pass.
+_KEYISH_GK = re.compile(r"(?<![A-Za-z0-9_-])(?:(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{32,})\.\d+(?:[,，;]\s*|\s+)(?:4[5-8]\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -117,7 +122,7 @@ def plain(value: Any) -> str:
     parser = _Text()
     parser.feed(value)
     parser.close()
-    text = _GEORGIAN_GK.sub("[address]", _REPLY_LINK.sub("", "".join(parser.parts)))
+    text = _GEORGIAN_GK.sub("[address]", _KEYISH_GK.sub("[redacted]", _REPLY_LINK.sub("", "".join(parser.parts))))
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
