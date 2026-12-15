@@ -46,6 +46,11 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("meet at 313000.45, 6654000.45 ok"),
             "meet at [address] ok")
+        # A coordinate glued to an email: the whole address leaves taken
+        # out, its domain not left standing behind the pair.
+        self.assertEqual(
+            reads.plain("meet 313000.45, 4835000.45@example.com ok"),
+            "meet 313000.45, [address] ok")
         self.assertEqual(
             reads.plain("room 8 on floor 8"),
             "room 8 on floor 8")
