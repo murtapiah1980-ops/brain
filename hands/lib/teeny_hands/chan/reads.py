@@ -51,15 +51,19 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
-#: A Kazakh Gauss-Kruger decimal coordinate: a zone-12-to-15
-#: easting (the whole zone width, so its first digit runs 1-8),
-#: then a northing of roughly 4400-6199 km. Whitespace may sit on
-#: either side of the punctuation between them. A key-like run
-#: glued to either end goes with it whole: taken out from its
-#: digits alone, its first 24 characters would stay behind, too
-#: short for scrub's key-like rule to catch. No URL, email or IP
-#: matches it, so a location was left whole.
-_KAZAKH_GK = re.compile(r"(?<![\w.-])(?:(?=[A-Za-z0-9_-]*[A-Za-z_-])[A-Za-z0-9_-]*)?(?:1[2-5][1-8]\d{5})\.\d+(?:\s*[,，;]\s*|\s+)(?:(?:4[4-9]|5\d|6[01])\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,}|[A-Za-z_-][A-Za-z0-9_-]*)?(?!\d|\.\d)")
+#: A Kazakh Gauss-Kruger coordinate: a zone-12-to-15 easting (the
+#: whole zone width, so its first digit runs 1-8) and a northing
+#: of roughly 4400-6199 km, in either order -- northing-first is
+#: the X,Y order these are conventionally written in. Fractions
+#: are optional on both sides: an integer pair still resolves to
+#: a 1 m grid cell. Whitespace may sit on either side of the
+#: punctuation between them. A run glued to either end, digits
+#: included, goes with it whole: taken out from its digits alone,
+#: its first 24 characters would stay behind, too short for
+#: scrub's key-like rule to catch, and a digits-only prefix would
+#: hide it entirely. No URL, email or IP matches it, so a
+#: location was left whole.
+_KAZAKH_GK = re.compile(r"(?<![\w.-])(?:[A-Za-z0-9_-]*[A-Za-z_-]|\d+)?(?:(?:1[2-5][1-8]\d{5})(?:\.\d+)?(?:\s*[,，;]\s*|\s+)(?:(?:4[4-9]|5\d|6[01])\d{5})(?:\.\d+)?|(?:(?:4[4-9]|5\d|6[01])\d{5})(?:\.\d+)?(?:\s*[,，;]\s*|\s+)(?:1[2-5][1-8]\d{5})(?:\.\d+)?)(?:@[\w.-]+\.[^\W\d_]{2,}|[A-Za-z_-][A-Za-z0-9_-]*)?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
