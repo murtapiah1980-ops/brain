@@ -51,10 +51,13 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
-#: An Argentine POSGAR Gauss-Krueger coordinate: a seven-digit northing,
-#: then a seven-digit easting carrying the faja digit. No URL, email, IP
-#: or key-like run matches it, so a poster's location left whole.
-_AR_POSGAR = re.compile(r"(?<![\d.])[5-7]\d{6}(?:\.\d+)?,\s*[1-7][3-7]\d{5}(?:\.\d+)?(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+#: An Argentine POSGAR Gauss-Krueger coordinate: a seven-digit northing
+#: (about 3,890,000 at Ushuaia to 7,590,000 in the north), then a
+#: seven-digit easting carrying the faja digit. No URL, email, IP or
+#: key-like run matches it, so a poster's location left whole. Identifier
+#: characters glued to the easting refuse the match, so a key-like token
+#: reaches scrub whole instead of losing its coordinate-shaped prefix.
+_AR_POSGAR = re.compile(r"(?<![\d.])(?:[4-7]\d{6}|3[89]\d{5})(?:\.\d+)?,\s*[1-7][3-7]\d{5}(?:\.\d+)?(?![\w-])(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
