@@ -102,6 +102,112 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
                          "aa:bb-cc:dd-ee:ff")
 
+    def test_reference_identifiers_are_taken_out_from_one_table(self):
+        # A reference is an address: the shop, hotel or airline
+        # will tell whoever holds it whose order or booking it
+        # is, and none of the family reaches scrub's key-like
+        # screen, so it left my hand whole. I take every order
+        # and booking spelling out from one table; the bare
+        # shape is the one no prose wears, the rest need their
+        # label, and a lookalike -- a delayed order, a pending
+        # booking, a date after a label -- stays standing. The
+        # examples are built, not anyone's real orders.
+        self.assertEqual(
+            reads.plain('my parcel from order 123-1234567-1234567 ok'), 'my parcel from order [address] ok')
+        self.assertEqual(
+            reads.plain('it was 123-1234567-1234567 ok'), 'it was [address] ok')
+        self.assertEqual(
+            reads.plain('order number 12345678 ok'), 'order number [address] ok')
+        self.assertEqual(
+            reads.plain('order #12345678 ok'), 'order #[address] ok')
+        self.assertEqual(
+            reads.plain('order number #12345678 ok'), 'order number #[address] ok')
+        self.assertEqual(
+            reads.plain('my order is ABC123456 ok'), 'my order is [address] ok')
+        self.assertEqual(
+            reads.plain('purchase order number PO-123456 ok'), 'purchase order number [address] ok')
+        self.assertEqual(
+            reads.plain('sales order id SO12345678 ok'), 'sales order id [address] ok')
+        self.assertEqual(
+            reads.plain('"order_number": "12345678" ok'), '"order_number": "[address]" ok')
+        self.assertEqual(
+            reads.plain('invoice number INV-2026-00123 ok'), 'invoice number [address] ok')
+        self.assertEqual(
+            reads.plain('tax invoice no. 123456789 ok'), 'tax invoice no. [address] ok')
+        self.assertEqual(
+            reads.plain('invoice: INV/2026/1234 ok'), 'invoice: [address] ok')
+        self.assertEqual(
+            reads.plain('receipt number 1234 5678 ok'), 'receipt number [address] ok')
+        self.assertEqual(
+            reads.plain('transaction id TXN123456789 ok'), 'transaction id [address] ok')
+        self.assertEqual(
+            reads.plain('transaction reference: 123456789012 ok'), 'transaction reference: [address] ok')
+        self.assertEqual(
+            reads.plain('booking reference ABC123 ok'), 'booking reference [address] ok')
+        self.assertEqual(
+            reads.plain('booking ref: XYZ789 ok'), 'booking ref: [address] ok')
+        self.assertEqual(
+            reads.plain('my booking is ABC123 ok'), 'my booking is [address] ok')
+        self.assertEqual(
+            reads.plain('"booking_reference": "ABC123" ok'), '"booking_reference": "[address]" ok')
+        self.assertEqual(
+            reads.plain('reservation number 1234567890 ok'), 'reservation number [address] ok')
+        self.assertEqual(
+            reads.plain('reservation code HMA1B2C3D4 ok'), 'reservation code [address] ok')
+        self.assertEqual(
+            reads.plain('confirmation code ABC123 ok'), 'confirmation code [address] ok')
+        self.assertEqual(
+            reads.plain('confirmation number 87654321 ok'), 'confirmation number [address] ok')
+        self.assertEqual(
+            reads.plain('PNR ABC123 ok'), 'PNR [address] ok')
+        self.assertEqual(
+            reads.plain('pnr: XY7K2P ok'), 'pnr: [address] ok')
+        self.assertEqual(
+            reads.plain('record locator ABC123 ok'), 'record locator [address] ok')
+        self.assertEqual(
+            reads.plain('ticket number 1761234567890 ok'), 'ticket number [address] ok')
+        self.assertEqual(
+            reads.plain('e-ticket number 176-1234567890 ok'), 'e-ticket number [address] ok')
+        self.assertEqual(
+            reads.plain('itinerary number 123456789012 ok'), 'itinerary number [address] ok')
+        self.assertEqual(
+            reads.plain('rental agreement number RA123456 ok'), 'rental agreement number [address] ok')
+        self.assertEqual(
+            reads.plain('car rental confirmation number CR123456 ok'), 'car rental confirmation number [address] ok')
+        self.assertEqual(
+            reads.plain('reference number ABC123456 ok'), 'reference number [address] ok')
+        self.assertEqual(
+            reads.plain('jane.order12345678@example.com'), '[address]')
+        self.assertEqual(
+            reads.plain('see https://example.com/order/12345678 ok'), 'see [url] ok')
+        self.assertEqual(
+            reads.plain('order number is delayed ok'), 'order number is delayed ok')
+        self.assertEqual(
+            reads.plain('order number 123 ok'), 'order number 123 ok')
+        self.assertEqual(
+            reads.plain('my order is late ok'), 'my order is late ok')
+        self.assertEqual(
+            reads.plain('invoice number is missing ok'), 'invoice number is missing ok')
+        self.assertEqual(
+            reads.plain('booking reference is pending ok'), 'booking reference is pending ok')
+        self.assertEqual(
+            reads.plain('confirmation code is unknown ok'), 'confirmation code is unknown ok')
+        self.assertEqual(
+            reads.plain('PNR is unknown ok'), 'PNR is unknown ok')
+        self.assertEqual(
+            reads.plain('ticket number 42 ok'), 'ticket number 42 ok')
+        self.assertEqual(
+            reads.plain('receipt number is torn ok'), 'receipt number is torn ok')
+        self.assertEqual(
+            reads.plain('order number 2026-12-17 ok'), 'order number 2026-12-17 ok')
+        self.assertEqual(
+            reads.plain('invoice number 12/17/2026 ok'), 'invoice number 12/17/2026 ok')
+        self.assertEqual(
+            reads.plain('the order 12345678 copies shipped ok'), 'the order 12345678 copies shipped ok')
+        self.assertEqual(
+            reads.plain('meet at 12:34:56 on 2026-12-17'), 'meet at 12:34:56 on 2026-12-17')
+        self.assertEqual(
+            reads.plain('ordinary text about orders and bookings'), 'ordinary text about orders and bookings')
 
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):

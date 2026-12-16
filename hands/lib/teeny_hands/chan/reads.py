@@ -77,6 +77,177 @@ _EMBEDDED = re.compile(r"(?:[0-9A-Fa-f]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.
 #: "general" ("general relativity") is a premise, not a hangout.
 _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral(?:\s+thread)?\s*(?:#\d+)?\s*$|\bthread\s+#\d+\s*$)", re.IGNORECASE)
 
+#: Order and booking reference identifiers, one table for the
+#: whole family instead of one pattern per spelling. scrub.py
+#: is frozen, and none of these shapes reaches its key-like
+#: screen: a booking reference or PNR is six characters, an
+#: order, invoice, receipt or ticket number a little longer,
+#: so a poster's reference left my hand whole -- and a
+#: reference is an address, because the shop, hotel or airline
+#: will tell whoever holds it whose order or booking it is.
+#: The one row I can read bare is the shape no prose wears (an
+#: Amazon order number); every other row is labelled, because
+#: a bare run of digits is just a number, and a labelled row
+#: keeps its label ("order number [address]") and takes only
+#: the value. A bare noun with a plain space after it ("the
+#: order 12345678 copies") is prose and stays; the noun needs
+#: its qualifier, a colon, an equals or the word "is", except
+#: a PNR or record locator, which is a label by itself. A
+#: lookalike stays standing: "order number is delayed",
+#: "booking reference is pending" and a date after a label
+#: all read back as themselves.
+
+def _reference_value(shortest: int, longest: int = 32,
+                     mixed: bool = False) -> Any:
+    def check(value: str) -> bool:
+        compact = [ch for ch in value if ch.isalnum()]
+        return (shortest <= len(compact) <= longest
+                and any(ch.isdigit() for ch in compact)
+                and (not mixed
+                     or any(ch.isalpha() for ch in compact))
+                and len(set(compact)) > 1
+                and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+                and not re.fullmatch(r"\d{1,2}/\d{1,2}/\d{2,4}",
+                                     value))
+    return check
+
+
+def _reference_shape_is_enough(value: str) -> bool:
+    return True
+
+
+#: The separator between a label and its value: a colon, an
+#: equals, the word "is", the quotes of a pasted JSON pair, or
+#: plain space. Each alternative holds at most one whitespace
+#: run between mandatory tokens, so a long run of spaces after
+#: a label is read once, never split across quantifiers.
+_REFERENCE_SEP = (
+    r"(?:[\"']\s*[:=]\s*[\"']?"
+    r"|\s+(?i:is)(?:\s+|\s*[:=]\s*)[\"']?"
+    r"|\s*[:=]\s*[\"']?"
+    r"|[\"']\s+[\"']?"
+    r"|\s+[\"']?)"
+)
+
+#: The separator that is a label by itself, with no qualifier:
+#: a colon, an equals, the word "is", or the quotes of a
+#: pasted JSON pair -- never plain space, so "the order
+#: 12345678 copies" stays prose.
+_REFERENCE_STRONG_SEP = (
+    r"(?:[\"']\s*[:=]\s*[\"']?"
+    r"|\s+(?i:is)(?:\s+|\s*[:=]\s*)[\"']?"
+    r"|\s*[:=]\s*[\"']?)"
+)
+
+#: A reference value as it is printed: digit groups with
+#: spaces between them, hyphenated or slashed groups, or one
+#: run of letters and digits. A space only ever joins digit
+#: groups, so the word after the number is never taken with
+#: it.
+_REFERENCE_VALUE = (
+    r"(\d{2,6}(?: \d{2,6}){1,4}"
+    r"|[A-Za-z0-9]{1,12}(?:-[A-Za-z0-9]{1,12})+"
+    r"|[A-Za-z0-9]{2,12}(?:/[A-Za-z0-9]{2,12})+"
+    r"|[A-Za-z0-9]{5,32})(?![A-Za-z0-9-])"
+)
+
+
+def _reference_label(noun: str, bare_space: bool = False) -> str:
+    """The label group for NOUN: the noun with its qualifier
+    ("order number", "booking_ref"), the noun with a hash
+    ("order #"), or the noun alone before a strong separator
+    ("order is", "invoice:"). A PNR or record locator may
+    also stand with plain space, because the noun itself is
+    the label."""
+    label = (
+        r"\b((?i:" + noun + r")"
+        r"(?:[\s_-](?:number|no\.?|id|ref(?:erence)?|code)"
+        r"(?:" + _REFERENCE_SEP + r"|\s*#\s*)"
+        r"|\s*#\s*"
+        r"|" + _REFERENCE_STRONG_SEP
+    )
+    if bare_space:
+        label += r"|\s+[\"']?"
+    return label + r"))"
+
+
+_REFERENCE_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The shortest, most specific labels first, so a PNR
+        # or confirmation row reads its value before the
+        # generic reference row can.
+        ("pnr",
+         _reference_label(
+             r"pnr|record[\s_-]locator|locator[\s_-]code",
+             bare_space=True) + _REFERENCE_VALUE,
+         _reference_value(5, 7, mixed=True)),
+        ("confirmation",
+         _reference_label(r"confirmation") + _REFERENCE_VALUE,
+         _reference_value(6)),
+        ("booking",
+         _reference_label(r"booking") + _REFERENCE_VALUE,
+         _reference_value(6)),
+        ("reservation",
+         _reference_label(r"reservation") + _REFERENCE_VALUE,
+         _reference_value(6)),
+        ("order",
+         _reference_label(
+             r"(?:purchase[\s_-]|sales[\s_-])?order")
+         + _REFERENCE_VALUE,
+         _reference_value(6)),
+        # The bare shape: no label needed, because no prose
+        # wears an Amazon order number. A key-like tail glued
+        # to it goes with it, so a longer spelling cannot hide
+        # the number or leave its remainder standing.
+        ("amazon order",
+         r"()(\d{3}-\d{7}-\d{7}[A-Za-z0-9_-]*)",
+         _reference_shape_is_enough),
+        ("invoice",
+         _reference_label(r"(?:tax[\s_-])?invoice")
+         + _REFERENCE_VALUE,
+         _reference_value(6)),
+        ("receipt",
+         _reference_label(r"receipt") + _REFERENCE_VALUE,
+         _reference_value(6)),
+        ("ticket",
+         _reference_label(r"e-?ticket|ticket")
+         + _REFERENCE_VALUE,
+         _reference_value(6)),
+        ("itinerary",
+         _reference_label(r"itinerary") + _REFERENCE_VALUE,
+         _reference_value(6)),
+        ("rental",
+         _reference_label(
+             r"(?:car[\s_-])?rental(?:[\s_-]agreement)?")
+         + _REFERENCE_VALUE,
+         _reference_value(6)),
+        ("transaction",
+         _reference_label(r"transaction") + _REFERENCE_VALUE,
+         _reference_value(8)),
+        # The generic label last: any shop, hotel or airline
+        # I did not name still leaves its number behind this
+        # label.
+        ("reference",
+         _reference_label(r"reference") + _REFERENCE_VALUE,
+         _reference_value(6)),
+    )
+)
+
+
+def _take_reference_identifiers(line: str) -> str:
+    """LINE with every order and booking reference identifier
+    in _REFERENCE_IDENTIFIERS taken out. I run this after
+    scrub and the address passes, never before: a reference
+    shape inside an email, a URL or a key-like token must not
+    split that span and leave its remainder standing."""
+    for _name, pattern, check in _REFERENCE_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[address]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
+
 Json = dict[str, Any]
 
 
@@ -113,7 +284,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_take_reference_identifiers(_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000))))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
