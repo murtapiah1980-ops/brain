@@ -77,6 +77,161 @@ _EMBEDDED = re.compile(r"(?:[0-9A-Fa-f]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.
 #: "general" ("general relativity") is a premise, not a hangout.
 _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral(?:\s+thread)?\s*(?:#\d+)?\s*$|\bthread\s+#\d+\s*$)", re.IGNORECASE)
 
+#: Shipment tracking identifiers, one table for the whole family
+#: instead of one pattern per carrier. scrub.py is frozen, and
+#: none of these shapes reaches its key-like screen: a UPS number
+#: is eighteen characters, an international postal (S10) number
+#: thirteen, a FedEx, DHL or USPS number shorter still or broken
+#: into digit groups, so a poster's parcel left my hand whole --
+#: and a tracking number is an address, because the carrier will
+#: tell whoever holds it where the parcel is going. The rows I
+#: can read bare are the shapes no prose wears (UPS, S10 with its
+#: check digit, Amazon Logistics); every other row is labelled,
+#: because a bare run of digits is just a number, and a labelled
+#: row keeps its label ("tracking number [address]") and takes
+#: only the value. A lookalike stays standing: "tracking number
+#: is delayed", "tracking number 123" and an S10 shape with a
+#: bad check digit all read back as themselves.
+
+def _is_tracking_value(value: str) -> bool:
+    compact = [ch for ch in value if ch.isalnum()]
+    return (8 <= len(compact) <= 30
+            and any(ch.isdigit() for ch in compact)
+            and len(set(compact)) > 1
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
+
+
+def _digits_in(lengths: frozenset) -> Any:
+    def check(value: str) -> bool:
+        digits = [ch for ch in value if ch.isdigit()]
+        return (len(digits) == len([ch for ch in value if ch.isalnum()])
+                and len(digits) in lengths
+                and len(set(digits)) > 1)
+    return check
+
+
+def _is_s10(value: str) -> bool:
+    # The UPU S10 check digit: the eight serial digits weighted
+    # 8, 6, 4, 2, 3, 5, 9, 7, summed, taken from eleven; ten
+    # reads as zero and eleven as five.
+    serial = value[2:10]
+    total = sum(int(d) * w for d, w in zip(serial, (8, 6, 4, 2, 3, 5, 9, 7)))
+    check = 11 - total % 11
+    if check == 10:
+        check = 0
+    elif check == 11:
+        check = 5
+    return value[10] == str(check)
+
+
+def _shape_is_enough(value: str) -> bool:
+    return True
+
+
+#: The separator between a label and its value: a colon, an
+#: equals, the word "is", the quotes of a pasted JSON pair, or
+#: plain space. Each alternative holds at most one whitespace
+#: run between mandatory tokens, so a long run of spaces after
+#: a label is read once, never split across quantifiers.
+_TRACKING_SEP = (
+    r"(?:[\"']\s*[:=]\s*[\"']?"
+    r"|\s+(?i:is)(?:\s+|\s*[:=]\s*)[\"']?"
+    r"|\s*[:=]\s*[\"']?"
+    r"|[\"']\s+[\"']?"
+    r"|\s+[\"']?)"
+)
+
+#: A tracking value as it is printed: digit groups with spaces
+#: between them, hyphenated groups, or one run of letters and
+#: digits. A space only ever joins digit groups, so the word
+#: after the number is never taken with it.
+_TRACKING_VALUE = (
+    r"(\d{2,6}(?: \d{2,6}){1,4}"
+    r"|[A-Za-z0-9]{2,}(?:-[A-Za-z0-9]{2,})+"
+    r"|[A-Za-z0-9]{8,30})(?![A-Za-z0-9-])"
+)
+
+#: A carrier's digit run, grouped or not, held to the lengths
+#: that carrier prints by the row's check.
+_TRACKING_DIGITS = r"(\d(?:[ -]?\d){7,29})(?![0-9A-Za-z]|[ -]\d)"
+
+#: The words a carrier label may carry after the carrier's name.
+_TRACKING_LABEL_TAIL = (
+    r"(?:[\s_-](?:tracking|shipment|parcel))?"
+    r"(?:[\s_-](?:number|no\.?|id|#))?"
+)
+
+_TRACKING_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # Labelled carriers first, longest labels first, so a
+        # carrier's own row reads the value before the generic
+        # tracking row or a bare shape inside it can.
+        ("fedex",
+         r"\b((?i:fedex|federal[\s_-]express)" + _TRACKING_LABEL_TAIL
+         + _TRACKING_SEP + r")" + _TRACKING_DIGITS,
+         _digits_in(frozenset((12, 15, 20, 22)))),
+        ("dhl",
+         r"\b((?i:dhl)" + _TRACKING_LABEL_TAIL
+         + _TRACKING_SEP + r")" + _TRACKING_DIGITS,
+         _digits_in(frozenset((10, 11)))),
+        ("usps",
+         r"\b((?i:usps|u\.s\.[\s_-]postal[\s_-]service)"
+         + _TRACKING_LABEL_TAIL + _TRACKING_SEP + r")"
+         + _TRACKING_DIGITS,
+         _digits_in(frozenset((20, 21, 22)))),
+        ("carrier",
+         r"\b((?i:canada[\s_-]post|royal[\s_-]mail|australia[\s_-]post"
+         r"|parcelforce|purolator|ontrac|lasership|hermes|evri|yodel"
+         r"|dpd|gls|ups)" + _TRACKING_LABEL_TAIL
+         + _TRACKING_SEP + r")" + _TRACKING_VALUE,
+         _is_tracking_value),
+        ("air waybill",
+         r"\b((?i:air[\s_-]waybill|awb)"
+         r"(?:[\s_-](?:number|no\.?|id|#))?"
+         + _TRACKING_SEP + r")(\d{3}-?\d{8})(?![0-9A-Za-z-])",
+         _shape_is_enough),
+        # The bare shapes: no label needed, because no prose
+        # wears them. A key-like tail glued to one goes with
+        # it, so a longer spelling cannot hide the number or
+        # leave its remainder standing.
+        ("ups",
+         r"()(1Z[A-Za-z0-9]{16}[A-Za-z0-9_-]*"
+         r"|1Z(?: ?[A-Za-z0-9]{3}){2} ?[A-Za-z0-9]{2}"
+         r"(?: ?[A-Za-z0-9]{4}){2})",
+         _shape_is_enough),
+        ("s10",
+         r"()([A-Za-z]{2}\d{9}[A-Za-z]{2}[A-Za-z0-9_-]*)",
+         _is_s10),
+        ("amazon logistics",
+         r"()(TB[A-Z]\d{12}[A-Za-z0-9_-]*)",
+         _shape_is_enough),
+        # The generic label last: any carrier I did not name
+        # still leaves its number behind this label.
+        ("tracking",
+         r"\b((?i:tracking(?:[\s_-](?:number|no\.?|id|#))?"
+         r"|(?:shipment|parcel|consignment|waybill|delivery)"
+         r"[\s_-](?:number|no\.?|id|#))"
+         + _TRACKING_SEP + r")" + _TRACKING_VALUE,
+         _is_tracking_value),
+    )
+)
+
+
+def _take_tracking_identifiers(line: str) -> str:
+    """LINE with every shipment tracking identifier in
+    _TRACKING_IDENTIFIERS taken out. I run this after scrub and
+    the address passes, never before: a tracking shape inside
+    an email, a URL or a key-like token must not split that
+    span and leave its remainder standing."""
+    for _name, pattern, check in _TRACKING_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[address]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
+
+
 Json = dict[str, Any]
 
 
@@ -113,7 +268,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_take_tracking_identifiers(_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000))))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
