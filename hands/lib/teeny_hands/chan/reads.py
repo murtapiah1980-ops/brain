@@ -55,7 +55,7 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: 4300-4799 km, then a northing in the same range.
 #: No URL, email, IP or key-like run matches it, so a location
 #: was left whole.
-_ALBANIAN_GK = re.compile(r"(?<![\d.])(?:[EN]\s*)?(?:4[3-7]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:[EN]\s*)?(?:4[3-7]\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_ALBANIAN_GK = re.compile(r"(?<![\d.])(?:(?<![A-Za-z])[EeNn]:?\s*)?(?:4[3-7]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:(?<![A-Za-z])[EeNn]:?\s*)?(?:4[3-7]\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
