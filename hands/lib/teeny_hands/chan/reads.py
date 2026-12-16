@@ -107,6 +107,19 @@ def _is_stamped(value: str) -> bool:
             and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
 
 
+#: The separator between a label and its value: a colon, an
+#: equals, the word "is", the quotes of a pasted JSON pair, or
+#: plain space. Each alternative holds at most one whitespace
+#: run between mandatory tokens, so a long run of spaces after
+#: a label is read once, never split across quantifiers.
+_VEHICLE_SEP = (
+    r"(?:[\"']\s*[:=]\s*[\"']?"
+    r"|\s+(?i:is)(?:\s+|\s*[:=]\s*)[\"']?"
+    r"|\s*[:=]\s*[\"']?"
+    r"|[\"']\s+[\"']?"
+    r"|\s+[\"']?)"
+)
+
 _VEHICLE_IDENTIFIERS = tuple(
     (name, re.compile(pattern), check)
     for name, pattern, check in (
@@ -115,17 +128,19 @@ _VEHICLE_IDENTIFIERS = tuple(
         # colon, an equals, the word "is", or the quotes of a
         # pasted JSON pair.
         ("VIN",
-         r"\b((?i:VIN|vehicle[\s_-]identification[\s_-]number)"
-         r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         r"\b((?i:VIN(?:[\s_-](?:number|no\.?|#))?"
+         r"|vehicle[\s_-]identification[\s_-]number)"
+         + _VEHICLE_SEP + r")"
          r"([A-HJ-NPR-Za-hj-npr-z0-9]{17})(?![A-Za-z0-9])",
          _is_vin),
         ("plate",
-         r"\b((?i:licen[cs]e[\s_-]plate|number[\s_-]plate"
+         r"\b((?i:licen[cs]e[\s_-]plate(?:[\s_-](?:number|no\.?|#))?"
+         r"|number[\s_-]plate(?:[\s_-](?:number|no\.?|#))?"
          r"|registration[\s_-](?:plate|mark|number|no\.?)"
          r"|vehicle[\s_-]registration"
          r"(?:[\s_-](?:plate|mark|number|no\.?))?"
          r"|plate[\s_-](?:number|no\.?)|reg[\s_-]plate|VRM)"
-         r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         + _VEHICLE_SEP + r")"
          r"([A-Za-z]{2}\d{2}\s?[A-Za-z]{3}"
          r"|[A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,4})+"
          r"|(?:[A-Za-z]{1,4}\d{0,2}|\d{1,2}[A-Za-z]{1,3}) (?:[A-Za-z]{1,3}\d{1,3}|\d{1,4}[A-Za-z]{0,3})"
@@ -134,19 +149,19 @@ _VEHICLE_IDENTIFIERS = tuple(
         ("chassis number",
          r"\b((?i:chassis[\s_-](?:number|no\.?|#)"
          r"|frame[\s_-](?:number|no\.?|#))"
-         r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         + _VEHICLE_SEP + r")"
          r"([A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
          r"(?![A-Za-z0-9-])",
          _is_stamped),
         ("engine number",
          r"\b((?i:engine[\s_-](?:number|no\.?|#))"
-         r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         + _VEHICLE_SEP + r")"
          r"([A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
          r"(?![A-Za-z0-9-])",
          _is_stamped),
         ("vehicle title number",
          r"\b((?i:vehicle[\s_-]title[\s_-](?:number|no\.?|#))"
-         r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         + _VEHICLE_SEP + r")"
          r"([A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
          r"(?![A-Za-z0-9-])",
          _is_stamped),
@@ -164,7 +179,10 @@ _VEHICLE_IDENTIFIERS = tuple(
 
 def _take_vehicle_identifiers(line: str) -> str:
     """LINE with every vehicle identifier in
-    _VEHICLE_IDENTIFIERS taken out, before scrub runs."""
+    _VEHICLE_IDENTIFIERS taken out. I run this after scrub and
+    the address passes, never before: a vehicle shape inside an
+    email, a URL or a key-like token must not split that span
+    and leave its remainder standing."""
     for _name, pattern, check in _VEHICLE_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
             if match.lastindex and match.lastindex >= 2:
@@ -239,7 +257,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_vehicle_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    lines = [_take_vehicle_identifiers(_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000))))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
