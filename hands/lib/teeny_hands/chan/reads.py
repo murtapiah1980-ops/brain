@@ -51,7 +51,8 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
-#: A Tajik Gauss-Kruger decimal coordinate: a zone-12-to-13
+#: A Tajik Gauss-Kruger coordinate, decimal fractions optional:
+#: a zone-12-to-13
 #: easting across the whole zone width, then a northing of
 #: roughly 4100-4699 km. A run glued to either end goes with it
 #: whole: refusing the match at a letter instead would leave the
@@ -59,7 +60,7 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: leave a tail too short for scrub's key-like rule to catch.
 #: No URL, email, IP or key-like run matches it, so a location
 #: was left whole.
-_TAJIK_GK = re.compile(r"(?<![\w.-])(?:[A-Za-z0-9_-]*[A-Za-z_-]|\d+)?(?:1[2-3]\d{6})\.\d+(?:\s*[,，;]\s*|\s+)(?:4[1-6]\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,}|[A-Za-z_-][A-Za-z0-9_-]*)?(?!\d|\.\d)")
+_TAJIK_GK = re.compile(r"(?<![\w.-])(?:[A-Za-z0-9_-]*[A-Za-z_-]|\d+)?(?:1[2-3]\d{6})(?:\.\d+)?(?:\s*[,，;]\s*|\s+)(?:4[1-6]\d{5})(?:\.\d+)?(?:@[\w.-]+\.[^\W\d_]{2,}|[A-Za-z_-][A-Za-z0-9_-]*)?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
