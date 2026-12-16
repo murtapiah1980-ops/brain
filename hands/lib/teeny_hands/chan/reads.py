@@ -52,8 +52,10 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A Ukrainian UCS-2000 coordinate: a zone-prefixed easting
-#: (zones 4-7), then a northing of roughly 4800-5899 km, with or
-#: without decimal fractions (metre precision is still a location).
+#: (zones 4-7) and a northing of roughly 4800-5899 km, in either
+#: order and with an axis label (x= the northing, y= the easting)
+#: before either number or none, with or without decimal
+#: fractions on either axis (metre precision is still a location).
 #: A blank-rendering character (U+200B-U+200D, U+FEFF) inside a
 #: digit run, before a decimal point or in the separator renders
 #: the same and must not hide it; the boundary guards look across
@@ -61,7 +63,7 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: dotted lookalike spelled with them still stays.
 #: No URL, email, IP or key-like run matches it, so a location
 #: left whole.
-_UCS2000 = re.compile(r"(?<![\d.])(?:[4-7](?:[\u200b-\u200d\ufeff]*\d){6})(?:[\u200b-\u200d\ufeff]*\.(?:[\u200b-\u200d\ufeff]*\d)+)?(?:[\u200b-\u200d\ufeff]*[,，;][\s\u200b-\u200d\ufeff]*|[\s\u200b-\u200d\ufeff]+)(?:(?:4[\u200b-\u200d\ufeff]*[8-9]|5[\u200b-\u200d\ufeff]*[0-8])(?:[\u200b-\u200d\ufeff]*\d){5})(?:[\u200b-\u200d\ufeff]*\.(?:[\u200b-\u200d\ufeff]*\d)+)?(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_UCS2000 = re.compile(r"(?<![\d.])(?:(?:[xXyY][\u200b-\u200d\ufeff]*\s*=[\u200b-\u200d\ufeff]*\s*)?(?:[4-7](?:[\u200b-\u200d\ufeff]*\d){6})(?:[\u200b-\u200d\ufeff]*\.(?:[\u200b-\u200d\ufeff]*\d)+)?(?:[\u200b-\u200d\ufeff]*[,，;][\s\u200b-\u200d\ufeff]*|[\s\u200b-\u200d\ufeff]+)(?:[xXyY][\u200b-\u200d\ufeff]*\s*=[\u200b-\u200d\ufeff]*\s*)?(?:(?:4[\u200b-\u200d\ufeff]*[8-9]|5[\u200b-\u200d\ufeff]*[0-8])(?:[\u200b-\u200d\ufeff]*\d){5})(?:[\u200b-\u200d\ufeff]*\.(?:[\u200b-\u200d\ufeff]*\d)+)?|(?:[xXyY][\u200b-\u200d\ufeff]*\s*=[\u200b-\u200d\ufeff]*\s*)?(?:(?:4[\u200b-\u200d\ufeff]*[8-9]|5[\u200b-\u200d\ufeff]*[0-8])(?:[\u200b-\u200d\ufeff]*\d){5})(?:[\u200b-\u200d\ufeff]*\.(?:[\u200b-\u200d\ufeff]*\d)+)?(?:[\u200b-\u200d\ufeff]*[,，;][\s\u200b-\u200d\ufeff]*|[\s\u200b-\u200d\ufeff]+)(?:[xXyY][\u200b-\u200d\ufeff]*\s*=[\u200b-\u200d\ufeff]*\s*)?(?:[4-7](?:[\u200b-\u200d\ufeff]*\d){6})(?:[\u200b-\u200d\ufeff]*\.(?:[\u200b-\u200d\ufeff]*\d)+)?)(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
