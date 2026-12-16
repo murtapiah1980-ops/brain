@@ -102,6 +102,65 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
                          "aa:bb-cc:dd-ee:ff")
 
+    def test_device_identifiers_are_taken_out_from_one_table(self):
+        # A device identifier is an address: an IMEI, an IMSI, an
+        # ICCID grouped in fours, a MEID, an Android ID and a serial
+        # number are all shorter than scrub's key-like screen, and
+        # a hyphenated EUI-64 lost only its first six pairs to my
+        # MAC pattern, so the whole family left my hand verbatim.
+        # I take every spelling out from one table; a check digit
+        # or a label is what tells a real one from a lookalike,
+        # which stays standing. The examples are built, not
+        # anyone's real identifiers.
+        for text, expected in (
+            ("my IMEI is 490154203237518 ok", "my IMEI is [address] ok"),
+            ("IMEI: 49-015420-323751-8 ok", "IMEI: [address] ok"),
+            ("IMEI1 490154203237518 ok", "IMEI1 [address] ok"),
+            ('"imei": "490154203237518" ok', '"imei": "[address]" ok'),
+            # The grouped spelling needs no label.
+            ("the phone 49-015420-323751-8 ok", "the phone [address] ok"),
+            ("IMEISV 4901542032375180 ok", "IMEISV [address] ok"),
+            ("IMSI 310150123456789 ok", "IMSI [address] ok"),
+            ("ICCID 89014103211118510720 ok", "ICCID [address] ok"),
+            ("sim serial 8901410321111851072 ok",
+             "sim serial [address] ok"),
+            # An ICCID's 89 and check digit need no label either,
+            # grouped in fours or not.
+            ("the sim 89014103211118510720 ok", "the sim [address] ok"),
+            ("the sim 8901 4103 2111 1851 0720 ok",
+             "the sim [address] ok"),
+            ("eSIM id 8904 9032 0000 0000 0000 0000 0000 0001 ok",
+             "eSIM id [address] ok"),
+            ("MEID A1000012345678 ok", "MEID [address] ok"),
+            ("ESN 80A1B2C3 ok", "ESN [address] ok"),
+            ("android id 9774d56d682e549c ok", "android id [address] ok"),
+            ("UDID 00008110-000A1B2C3D4E5F60 ok", "UDID [address] ok"),
+            ("serial number C02XL0ABJ1H0 ok",
+             "serial number [address] ok"),
+            ('"serial_number": "C02XL0ABJ1H0" ok',
+             '"serial_number": "[address]" ok'),
+            # All eight pairs go, not the six my MAC pattern took.
+            ("eui-64 aa-bb-cc-dd-ee-ff-00-11 ok", "eui-64 [address] ok"),
+            # Lookalikes: a check digit off, a number with no 89,
+            # a label with no value of the right shape, a date
+            # after the serial label. All stay.
+            ("IMEI 490154203237519 ok", "IMEI 490154203237519 ok"),
+            ("the phone 49-015420-323751-9 ok",
+             "the phone 49-015420-323751-9 ok"),
+            ("ICCID 89014103211118510721 ok",
+             "ICCID 89014103211118510721 ok"),
+            ("the sim 12345678901234567890 ok",
+             "the sim 12345678901234567890 ok"),
+            ("serial number 42 ok", "serial number 42 ok"),
+            ("serial number: 2026-12-16 ok",
+             "serial number: 2026-12-16 ok"),
+            ("the serial killer is funny", "the serial killer is funny"),
+            ("my android idles at night", "my android idles at night"),
+            ("meet at 12:34:56 on 2026-12-16",
+             "meet at 12:34:56 on 2026-12-16"),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
 
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):

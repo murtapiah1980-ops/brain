@@ -48,6 +48,140 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Device identifiers, one table for the whole family instead of one
+#: pattern per spelling. scrub.py is frozen, and none of these
+#: shapes reaches its key-like screen: an IMEI, an IMSI, an ICCID
+#: grouped in fours, a MEID, an Android ID and a serial number are
+#: all shorter than it, and a hyphenated EUI-64 is worse -- my MAC
+#: pattern takes its first six pairs and leaves the last two
+#: standing. A poster's phone, SIM and hardware addresses left my
+#: hand whole. Each row is a name, its pattern and the check its
+#: value must pass; a labelled row keeps its label ("IMEI
+#: [address]") and takes only the value, because the label is the
+#: context a bare shape lacks (a serial is just alphanumerics), and
+#: a check digit is what tells a real IMEI or ICCID from a grouped
+#: number that merely looks like one, so the lookalike stays
+#: standing. A bare row needs no label only where the shape itself
+#: is unmistakable: an ICCID's 89 and check digit, an IMEI's
+#: grouped spelling, an EUI-64's eight pairs. (A UUID-shaped
+#: advertising id needs no row: at 36 characters it already reaches
+#: scrub's screen and leaves as [redacted].)
+
+
+def _is_luhn(value: str) -> bool:
+    digits = [int(ch) for ch in value if ch.isdigit()]
+    total = 0
+    for at, digit in enumerate(reversed(digits)):
+        if at % 2:
+            digit *= 2
+            if digit > 9:
+                digit -= 9
+        total += digit
+    return total % 10 == 0
+
+
+def _is_imei(value: str) -> bool:
+    return sum(ch.isdigit() for ch in value) == 15 and _is_luhn(value)
+
+
+def _is_iccid(value: str) -> bool:
+    compact = "".join(ch for ch in value if ch.isdigit())
+    return (len(compact) in (19, 20) and compact.startswith("89")
+            and _is_luhn(compact))
+
+
+def _is_serial(value: str) -> bool:
+    # A serial carries a digit, and a date after the label is a
+    # date, not a serial.
+    return (any(ch.isdigit() for ch in value)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
+
+
+def _is_eid(value: str) -> bool:
+    return sum(ch.isdigit() for ch in value) == 32
+
+
+_DEVICE_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # Labelled rows first, so a label is never left standing
+        # over a value a bare row took. The separator may be a
+        # colon, an equals, the word "is", or the quotes of a
+        # pasted JSON pair.
+        ("IMEISV",
+         r"\b((?i:IMEISV)\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         r"(\d{16})(?!\d)",
+         lambda value: True),
+        ("IMEI",
+         r"\b((?i:IMEI)(?:\s*[12])?\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         r"(\d{15}|\d{2}-\d{6}-\d{6}-\d|\d{8}-\d{6}-\d)(?!\d)",
+         _is_imei),
+        ("IMSI",
+         r"\b((?i:IMSI)\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         r"([1-9]\d{13,14})(?!\d)",
+         lambda value: True),
+        ("ICCID",
+         r"\b((?i:ICCID|SIM(?:\s+(?i:serial|card))?"
+         r"(?:\s+(?i:number|no\.?))?)\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         r"(89\d{17,18}|89\d{2}(?:[ -]\d{4}){3}[ -]\d{3,4})(?!\d)",
+         _is_iccid),
+        ("EID",
+         r"\b((?i:EID|eSIM\s+(?i:id))\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         r"(\d{32}|\d{4}(?:[ -]\d{4}){7})(?!\d)",
+         _is_eid),
+        ("MEID",
+         r"\b((?i:MEID)\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         r"([0-9A-Fa-f]{14})(?![0-9A-Za-z])",
+         lambda value: True),
+        ("ESN",
+         r"\b((?i:ESN)\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         r"([0-9A-Fa-f]{8}|\d{11})(?![0-9A-Za-z])",
+         lambda value: True),
+        ("Android ID",
+         r"\b((?i:Android[\s_-]?(?i:id)|SSAID)"
+         r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         r"([0-9A-Fa-f]{16})(?![0-9A-Za-z])",
+         lambda value: True),
+        ("UDID",
+         r"\b((?i:UDID)\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         r"([0-9A-Fa-f]{8}-[0-9A-Fa-f]{16})(?![0-9A-Za-z])",
+         lambda value: True),
+        ("serial number",
+         r"\b((?i:serial(?:[\s_-]+(?i:number|no\.?|#))?|S/N)"
+         r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         r"([A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
+         r"(?![A-Za-z0-9-])",
+         _is_serial),
+        # Bare rows: the shape is the label.
+        ("grouped IMEI",
+         r"(?<![\d-])(?:\d{2}-\d{6}-\d{6}-\d|\d{8}-\d{6}-\d)"
+         r"(?![\d-])",
+         _is_imei),
+        ("bare ICCID",
+         r"(?<![\d-])(?:89\d{17,18}"
+         r"|89\d{2}(?:[ -]\d{4}){3}[ -]\d{3,4})(?![\d-])",
+         _is_iccid),
+        ("EUI-64",
+         r"(?<![0-9A-Fa-f-])[0-9A-Fa-f]{2}(?:-[0-9A-Fa-f]{2}){7}"
+         r"(?![0-9A-Fa-f-])",
+         lambda value: True),
+    )
+)
+
+
+def _take_device_identifiers(line: str) -> str:
+    """LINE with every device identifier in _DEVICE_IDENTIFIERS
+    taken out, before scrub runs."""
+    for _name, pattern, check in _DEVICE_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            if match.lastindex and match.lastindex >= 2:
+                return (match.group(1) + "[address]"
+                        if check(match.group(2)) else match.group(0))
+            return "[address]" if check(match.group(0)) else match.group(0)
+        line = pattern.sub(out, line)
+    return line
+
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +247,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_device_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

@@ -1391,7 +1391,12 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a device
+identifier among them: a labelled IMEI or IMEISV, IMSI, ICCID, eSIM EID,
+MEID, ESN, Android ID, UDID and serial number, a grouped IMEI and an
+ICCID with no label, and a hyphenated EUI-64 all leave as `[address]`,
+from one table in `chan/reads.py`; a grouped number whose check digit
+fails is not one and stays. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
