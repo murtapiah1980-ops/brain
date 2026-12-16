@@ -95,7 +95,11 @@ def _is_plate(value: str) -> bool:
     # the label ("number plate is cracked") and a short bare
     # number ("plate number 42") are not one. The bare UK row
     # always holds letters, so digits alone only ever pass
-    # under a label.
+    # under a label. A date after the label is a date, not a
+    # registration ("vehicle registration 2026-12-16"), the
+    # same exclusion _is_stamped makes.
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        return False
     compact = [ch for ch in value if ch.isalnum()]
     if not 4 <= len(compact) <= 10:
         return False
@@ -108,7 +112,17 @@ def _is_plate(value: str) -> bool:
 def _is_stamped(value: str) -> bool:
     # A chassis, engine or title number carries a digit, and a
     # date after the label is a date, not a number stamped on
-    # anything.
+    # anything. A value whose suffix an earlier pass already
+    # took out whole -- a MAC-shaped tail goes as "[address]"
+    # before this table runs -- is still one stamped number:
+    # the short prefix the earlier pass left glued to its
+    # placeholder ("chassis number AB-[address]") is part of
+    # it, not a separate word, so it goes with the placeholder
+    # instead of reaching a reader.
+    suffix = re.search(r"\[(?:address|host|redacted)\]$", value)
+    if suffix:
+        core = value[:suffix.start()].rstrip("-")
+        return any(ch.isalnum() for ch in core)
     return (any(ch.isdigit() for ch in value)
             and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
 
@@ -125,6 +139,12 @@ _VEHICLE_SEP = (
     r"|[\"']\s+[\"']?"
     r"|\s+[\"']?)"
 )
+
+#: The placeholder an earlier pass leaves where a whole span
+#: (a MAC address, a host, a key-like string) stood. A stamped
+#: value can end in one when its suffix was such a span; the
+#: row then takes the prefix and the placeholder together.
+_REDACTED_SUFFIX = r"\[(?:address|host|redacted)\]"
 
 _VEHICLE_IDENTIFIERS = tuple(
     (name, re.compile(pattern), check)
@@ -148,6 +168,7 @@ _VEHICLE_IDENTIFIERS = tuple(
          r"|plate[\s_-](?:number|no\.?)|reg[\s_-]plate|VRM)"
          + _VEHICLE_SEP + r")"
          r"([A-Za-z]{2}\d{2}\s?[A-Za-z]{3}"
+         r"|\d{1,9}(?:-\d{1,9}){1,3}|\d{1,9} \d{1,9}"
          r"|[A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,4})+"
          r"|(?:[A-Za-z]{1,4}\d{0,2}|\d{1,2}[A-Za-z]{1,3}) (?:[A-Za-z]{1,3}\d{1,3}|\d{1,4}[A-Za-z]{0,3})"
          r"|[A-Za-z0-9]{4,10})(?![A-Za-z0-9-])",
@@ -156,20 +177,23 @@ _VEHICLE_IDENTIFIERS = tuple(
          r"\b((?i:chassis[\s_-](?:number|no\.?|#)"
          r"|frame[\s_-](?:number|no\.?|#))"
          + _VEHICLE_SEP + r")"
-         r"([A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
-         r"(?![A-Za-z0-9-])",
+         r"([A-Za-z0-9][A-Za-z0-9-]{0,18}" + _REDACTED_SUFFIX
+         + r"|[A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9]"
+         r"(?![A-Za-z0-9-]))",
          _is_stamped),
         ("engine number",
          r"\b((?i:engine[\s_-](?:number|no\.?|#))"
          + _VEHICLE_SEP + r")"
-         r"([A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
-         r"(?![A-Za-z0-9-])",
+         r"([A-Za-z0-9][A-Za-z0-9-]{0,18}" + _REDACTED_SUFFIX
+         + r"|[A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9]"
+         r"(?![A-Za-z0-9-]))",
          _is_stamped),
         ("vehicle title number",
          r"\b((?i:vehicle[\s_-]title[\s_-](?:number|no\.?|#))"
          + _VEHICLE_SEP + r")"
-         r"([A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
-         r"(?![A-Za-z0-9-])",
+         r"([A-Za-z0-9][A-Za-z0-9-]{0,18}" + _REDACTED_SUFFIX
+         + r"|[A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9]"
+         r"(?![A-Za-z0-9-]))",
          _is_stamped),
         # Bare rows: the shape is the label.
         ("bare VIN",
