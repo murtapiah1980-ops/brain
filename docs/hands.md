@@ -1396,7 +1396,8 @@ tracking identifier among them: a UPS, international postal (S10) or Amazon
 Logistics number bare in whatever case it is printed, and a FedEx, DHL, USPS,
 other-carrier, air-waybill or generic tracking, shipment, parcel,
 consignment or waybill number behind its label in whatever case, grouped
-however the carrier prints it, all leave as `[address]`, from one table in
+however the carrier prints it and whole, prefix and all, all leave as
+`[address]`, from one table in
 `chan/reads.py`; the same words with no number after them are prose and
 stay. Every post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one

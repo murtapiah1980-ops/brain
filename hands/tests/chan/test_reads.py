@@ -173,6 +173,14 @@ class PlainTextTest(Scratch):
             reads.plain('"tracking_number": "123456789012" ok'), '"tracking_number": "[address]" ok')
         self.assertEqual(
             reads.plain('shipment id ABC123456789 ok'), 'shipment id [address] ok')
+        # A labelled value goes whole, prefix and all: the
+        # generic row runs before the bare shapes, so a bare
+        # shape embedded in the value cannot be taken first
+        # and leave its prefix standing.
+        self.assertEqual(
+            reads.plain('shipment id ABtba123456789012 ok'), 'shipment id [address] ok')
+        self.assertEqual(
+            reads.plain('tracking number 1231z999aa10123456784 ok'), 'tracking number [address] ok')
         self.assertEqual(
             reads.plain('parcel id P123456789 ok'), 'parcel id [address] ok')
         self.assertEqual(

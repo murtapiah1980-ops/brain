@@ -198,6 +198,19 @@ _TRACKING_IDENTIFIERS = tuple(
          r"(?:[\s_-](?i:number|no\.?|id|#))?"
          + _TRACKING_SEP + r")(\d{3}-?\d{8})(?![0-9A-Za-z-])",
          _shape_is_enough),
+        # The generic label, after the named carriers and
+        # before the bare shapes: any carrier I did not name
+        # still leaves its number behind this label, and the
+        # labelled value goes whole -- a bare shape embedded
+        # in it must not be taken first and leave its prefix
+        # standing ("shipment id ABtba123456789012" kept "AB"
+        # when the bare Amazon row ran first).
+        ("tracking",
+         r"\b((?i:tracking(?:[\s_-](?:number|no\.?|id|#))?"
+         r"|(?:shipment|parcel|consignment|waybill|delivery)"
+         r"[\s_-](?:number|no\.?|id|#))"
+         + _TRACKING_SEP + r")" + _TRACKING_VALUE,
+         _is_tracking_value),
         # The bare shapes: no label needed, because no prose
         # wears them, and in whatever case they are printed --
         # a carrier reads its number without case, so a
@@ -216,14 +229,6 @@ _TRACKING_IDENTIFIERS = tuple(
         ("amazon logistics",
          r"()((?i:TB)[A-Za-z]\d{12}[A-Za-z0-9_-]*)",
          _shape_is_enough),
-        # The generic label last: any carrier I did not name
-        # still leaves its number behind this label.
-        ("tracking",
-         r"\b((?i:tracking(?:[\s_-](?:number|no\.?|id|#))?"
-         r"|(?:shipment|parcel|consignment|waybill|delivery)"
-         r"[\s_-](?:number|no\.?|id|#))"
-         + _TRACKING_SEP + r")" + _TRACKING_VALUE,
-         _is_tracking_value),
     )
 )
 
