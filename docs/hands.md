@@ -1391,7 +1391,13 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`). A
+Russian Gauss-Kruger coordinate goes too: a zone-6-to-9 easting
+and a northing of roughly 4000-6999 km, the decimal fraction
+optional on either side so the whole-metre spelling goes too,
+an attached `@domain` or glued key-like run with it, split by a
+comma, fullwidth comma, semicolon or whitespace; ordinary numbers
+and dotted lookalikes stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
