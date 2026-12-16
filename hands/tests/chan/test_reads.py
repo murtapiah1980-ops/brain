@@ -47,6 +47,15 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("mail 413210.45,4545678.90@example.com ok"),
             "mail [address] ok")
+        # The integer spelling, as grid references commonly are
+        # written, is the same point and goes too, glued domain and
+        # all.
+        self.assertEqual(
+            reads.plain("meet at 413210, 4545678 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("mail 413210,4545678@example.com ok"),
+            "mail [address] ok")
         self.assertEqual(
             reads.plain(
                 "see 413210.45,4545678.90@foo.bar://example.com/private ok"),
