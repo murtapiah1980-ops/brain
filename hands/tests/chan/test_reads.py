@@ -102,6 +102,51 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
                          "aa:bb-cc:dd-ee:ff")
 
+    def test_document_identifiers_are_taken_out_from_one_table(self):
+        # A travel or identity document number is an address:
+        # a passport number is six to twelve characters, a visa
+        # foil or an identity card number about the same, a
+        # driving licence a little longer, so none of the family
+        # reaches scrub's key-like screen and a poster's papers
+        # left my hand whole. I take every labelled spelling out
+        # from one table; the label is what tells a real one
+        # from a lookalike, which stays standing. The examples
+        # are built, not anyone's real identifiers.
+        for text, expected in (
+            ('my passport number is C12345678 ok', 'my passport number is [address] ok'),
+            ('passport no. 123456789 ok', 'passport no. [address] ok'),
+            ('passport: AB1234567 ok', 'passport: [address] ok'),
+            ('"passport_number": "XUK123456" ok', '"passport_number": "[address]" ok'),
+            ('passport book number 123456789 ok', 'passport book number [address] ok'),
+            ('passport 12 34 567890 ok', 'passport [address] ok'),
+            ('visa number 12345678A ok', 'visa number [address] ok'),
+            ('visa foil number: AB1234567 ok', 'visa foil number: [address] ok'),
+            ('travel document number TD1234567 ok', 'travel document number [address] ok'),
+            ('national identity card number 12345678901 ok', 'national identity card number [address] ok'),
+            ('national ID number AB-123456 ok', 'national ID number [address] ok'),
+            ('identity card no. 987654321 ok', 'identity card no. [address] ok'),
+            ('ID card number 1234-5678-90 ok', 'ID card number [address] ok'),
+            ("driver's licence number MORGA657054SM9IJ ok", "driver's licence number [address] ok"),
+            ('driving license number D123-4567-8901 ok', 'driving license number [address] ok'),
+            ('residence permit number RP12345678 ok', 'residence permit number [address] ok'),
+            ('alien registration number A123456789 ok', 'alien registration number [address] ok'),
+            ('USCIS number 123456789 ok', 'USCIS number [address] ok'),
+            ('A-number: A098765432 ok', 'A-number: [address] ok'),
+            ('green card number ABC1234567890 ok', 'green card number [address] ok'),
+            ('jane.passport123456789@example.com', '[address]'),
+            ('see https://example.com/passport123456789 ok', 'see [url] ok'),
+            ('my passport expires in 2026 ok', 'my passport expires in 2026 ok'),
+            ('passport number 42 ok', 'passport number 42 ok'),
+            ('passport number is expired ok', 'passport number is expired ok'),
+            ('visa number 2026 ok', 'visa number 2026 ok'),
+            ('the identity card is cracked ok', 'the identity card is cracked ok'),
+            ('a number 1234567 people came', 'a number 1234567 people came'),
+            ('meet at 12:34:56 on 2026-12-16', 'meet at 12:34:56 on 2026-12-16'),
+            ('passport number 2026-12-16 ok', 'passport number 2026-12-16 ok'),
+            ('ordinary text about travel and documents', 'ordinary text about travel and documents'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
 
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):

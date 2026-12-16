@@ -1391,7 +1391,12 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a travel
+or identity document number among them: a labelled passport, visa,
+travel document, national identity or identity card, driving licence,
+residence permit, alien registration and green card number all leave
+as `[address]`, from one table in `chan/reads.py`; the same words with
+no number after them are prose and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

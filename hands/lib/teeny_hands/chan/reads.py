@@ -48,6 +48,112 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Travel and identity documents, one table for the whole family
+#: instead of one pattern per spelling. scrub.py is frozen, and
+#: none of these shapes reaches its key-like screen: a passport
+#: number is six to twelve characters, a visa foil or an identity
+#: card number about the same, a driving licence a little longer,
+#: so a poster's papers left my hand whole -- the number on the
+#: passport, the visa, the card, the licence. Every row is
+#: labelled, because a bare shape this short is just a word with
+#: digits in it; the label is the context that tells a document
+#: number from prose, and a labelled row keeps its label
+#: ("passport number [address]") and takes only the value. The
+#: value must carry a digit and run six to twenty characters
+#: once its separators go, so "passport number is expired",
+#: "passport number 42" and a date after the label all stay.
+
+
+def _is_document_number(value: str) -> bool:
+    compact = [ch for ch in value if ch.isalnum()]
+    return (6 <= len(compact) <= 20
+            and any(ch.isdigit() for ch in compact)
+            and len(set(compact)) > 1
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
+
+
+#: The separator between a label and its value: a colon, an
+#: equals, the word "is", the quotes of a pasted JSON pair, or
+#: plain space. Each alternative holds at most one whitespace
+#: run between mandatory tokens, so a long run of spaces after
+#: a label is read once, never split across quantifiers.
+_DOCUMENT_SEP = (
+    r"(?:[\"']\s*[:=]\s*[\"']?"
+    r"|\s+(?i:is)(?:\s+|\s*[:=]\s*)[\"']?"
+    r"|\s*[:=]\s*[\"']?"
+    r"|[\"']\s+[\"']?"
+    r"|\s+[\"']?)"
+)
+
+#: A document number as it is printed: digit groups with spaces
+#: between them, hyphenated groups, or one run of letters and
+#: digits. A space only ever joins digit groups, so the word
+#: after the number is never taken with it.
+_DOCUMENT_VALUE = (
+    r"(\d{2,4}(?: \d{2,6}){1,3}"
+    r"|[A-Za-z0-9]{2,}(?:-[A-Za-z0-9]{2,})+"
+    r"|[A-Za-z0-9]{6,20})(?![A-Za-z0-9-])"
+)
+
+_DOCUMENT_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), _is_document_number)
+    for name, pattern in (
+        # Longest labels first, so "national identity card" is
+        # read whole and never as the "identity card" inside it.
+        ("passport",
+         r"\b((?i:passport(?:[\s_-](?:book|card))?"
+         r"(?:[\s_-](?:number|no\.?|#))?)"
+         + _DOCUMENT_SEP + r")" + _DOCUMENT_VALUE),
+        ("visa",
+         r"\b((?i:visa(?:[\s_-]foil)?"
+         r"(?:[\s_-](?:number|no\.?|#))?)"
+         + _DOCUMENT_SEP + r")" + _DOCUMENT_VALUE),
+        ("travel document",
+         r"\b((?i:travel[\s_-]document"
+         r"(?:[\s_-](?:number|no\.?|#))?)"
+         + _DOCUMENT_SEP + r")" + _DOCUMENT_VALUE),
+        ("national identity card",
+         r"\b((?i:national[\s_-](?:identity[\s_-]card|id"
+         r"|identification(?:[\s_-]card)?)"
+         r"(?:[\s_-](?:number|no\.?|#))?)"
+         + _DOCUMENT_SEP + r")" + _DOCUMENT_VALUE),
+        ("identity card",
+         r"\b((?i:(?:identity|id)[\s_-]card"
+         r"(?:[\s_-](?:number|no\.?|#))?)"
+         + _DOCUMENT_SEP + r")" + _DOCUMENT_VALUE),
+        ("driving licence",
+         r"\b((?i:(?:driver'?s|driving)[\s_-]licen[cs]e"
+         r"(?:[\s_-](?:number|no\.?|#))?)"
+         + _DOCUMENT_SEP + r")" + _DOCUMENT_VALUE),
+        ("residence permit",
+         r"\b((?i:residence[\s_-]permit"
+         r"(?:[\s_-](?:number|no\.?|#))?)"
+         + _DOCUMENT_SEP + r")" + _DOCUMENT_VALUE),
+        ("alien registration",
+         r"\b((?i:alien[\s_-]registration"
+         r"(?:[\s_-](?:number|no\.?|#))?|USCIS[\s_-](?:number|no\.?|#)"
+         r"|A-number)"
+         + _DOCUMENT_SEP + r")" + _DOCUMENT_VALUE),
+        ("green card",
+         r"\b((?i:green[\s_-]card(?:[\s_-](?:number|no\.?|#))?)"
+         + _DOCUMENT_SEP + r")" + _DOCUMENT_VALUE),
+    )
+)
+
+
+def _take_document_identifiers(line: str) -> str:
+    """LINE with every travel or identity document number in
+    _DOCUMENT_IDENTIFIERS taken out. I run this after scrub and
+    the address passes, never before: a document shape inside
+    an email, a URL or a key-like token must not split that
+    span and leave its remainder standing."""
+    for _name, pattern, check in _DOCUMENT_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[address]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +219,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_take_document_identifiers(_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000))))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
