@@ -137,6 +137,12 @@ class PlainTextTest(Scratch):
                  "Cookie: [redacted]"),
                 ("Cookie: auth=https://example.com/path;matrixsecret123"
                  "; theme=dark",
+                 "Cookie: [redacted]"),
+                # A pair name may carry an RFC token character
+                # like "~", first pair or a later one.
+                ("Cookie: auth~v2=abc123def456ghi789; theme=dark",
+                 "Cookie: [redacted]"),
+                ("Cookie: theme=dark; auth~v2=abc123def456ghi789",
                  "Cookie: [redacted]")):
             self.assertEqual(reads.plain(text), expected, text)
         # A named cookie keeps its label and loses only its value,
@@ -182,11 +188,29 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("leaked sessionid=abc123def456ghi789jkl012. here"),
             "leaked sessionid=[redacted]. here")
+        # A named value stops before the next pair, so the pair
+        # after it keeps its label and a second named cookie is
+        # read by its own row.
+        self.assertEqual(
+            reads.plain("sessionid=abc123def456;theme=dark"),
+            "sessionid=[redacted];theme=dark")
+        self.assertEqual(
+            reads.plain("sessionid=abc123def456;sid=abc123def456"),
+            "sessionid=[redacted];sid=[redacted]")
+        # An address pasted as a value is "[address]" before I
+        # read it; the tail after it goes with the placeholder,
+        # however short the placeholder left the value.
+        for text in ("sessionid=alice@example.com!secret123456",
+                     "sessionid=alice@example.com!x"):
+            self.assertEqual(reads.plain("leaked " + text + " here"),
+                             "leaked sessionid=[redacted] here", text)
         # A URL pasted as a named value goes whole, query and
         # fragment with it, so no suffix stands where scrub no
         # longer reads a URL.
         for text in ("session=https://example.com/path?token=abc123secret",
                      "session=https://example.com/path#fragsecret123",
+                     "session=https://example.com/path?token=secret123456"
+                     ";other=secret456789",
                      'session="https://example.com/path?token=abc123secret"'):
             self.assertEqual(reads.plain("leaked " + text + " here"),
                              "leaked session=[redacted] here", text)

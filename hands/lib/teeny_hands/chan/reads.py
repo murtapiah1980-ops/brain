@@ -68,14 +68,42 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: credential carrier, while "Cookie: chocolate chip" and
 #: "Cookie: secure connection" name no pair and stay: a bare
 #: attribute counts only after a pair. A "__Host-"/"__Secure-"
-#: prefix (RFC 6265bis) may stand on any of the names. A value's
-#: characters carry "?" and "#", so a URL pasted as a value goes
-#: whole, query and fragment with it: taken only to the "?", its
-#: suffix would stand where scrub no longer reads a URL at all,
-#: and scrub's whole-URL removal is a promise I keep.
-_SESSION_COOKIE_VALUE = (r"[A-Za-z0-9%_~+.\-!#$*]"
-                         r"[A-Za-z0-9%._~+\-/|:=!#$&'()*@\[\]^{}?`,;\\<>\"]{10,}"
-                         r"[A-Za-z0-9%_~+\-/]={0,2}")
+#: prefix (RFC 6265bis) may stand on any of the names, and a
+#: header pair's name may carry any RFC token character, "~"
+#: included ("auth~v2=" is a name a deployment really emits). A
+#: value's characters carry "?" and "#", so a URL pasted as a
+#: value goes whole, query and fragment with it, ";" segments
+#: inside that query or fragment included: taken only to the
+#: "?", its suffix would stand where scrub no longer reads a
+#: URL at all, and scrub's whole-URL removal is a promise I
+#: keep. A named value that is no URL stops before a ";" that
+#: opens the next pair, so ";theme=dark" and a second named
+#: cookie keep their labels, while a ";" segment that opens no
+#: pair is part of the value and goes with it. An address pasted
+#: as a value has already become "[address]" (or "[host]") by
+#: the time I read it, so a value may open with that bracket
+#: and whatever tail stood after the address goes with it,
+#: however short the placeholder left it.
+_COOKIE_NAME = r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+"
+_COOKIE_SEGMENT = (r"(?:;(?!\s*(?:" + _COOKIE_NAME + r"="
+                   r"|httponly(?![\w-])|secure(?![\w-])"
+                   r"|partitioned(?![\w-])))[^;\s]*[A-Za-z0-9%_~+\-/])*")
+_SESSION_COOKIE_VALUE = (
+    r"(?:\[(?:address|host)\](?:[^;\s]*[A-Za-z0-9%_~+\-/])?"
+    + _COOKIE_SEGMENT
+    + r"|(?=[^\s]{12,})[A-Za-z][A-Za-z0-9+.\-]*://[^;\s]*[?#]"
+      r"[^\s]*[A-Za-z0-9%_~+\-/]"
+    + r"|[A-Za-z0-9%_~+.\-!#$*\[]"
+      r"[A-Za-z0-9%._~+\-/|:=!#$&'()*@\[\]^{}?`,\\<>\"]{10,}"
+      r"(?:[A-Za-z0-9%_~+\-/]={0,2}|\])" + _COOKIE_SEGMENT
+    + r"|(?=(?:[^;\s]|;(?!\s*(?:" + _COOKIE_NAME + r"="
+      r"|httponly(?![\w-])|secure(?![\w-])"
+      r"|partitioned(?![\w-])))){12,})"
+      r"[A-Za-z0-9%_~+.\-!#$*\[]"
+      r"[A-Za-z0-9%._~+\-/|:=!#$&'()*@\[\]^{}?`,\\<>\"]{0,9}"
+      r"[A-Za-z0-9%_~+\-/](?:;(?!\s*(?:" + _COOKIE_NAME + r"="
+      r"|httponly(?![\w-])|secure(?![\w-])"
+      r"|partitioned(?![\w-])))[^;\s]*[A-Za-z0-9%_~+\-/])+)")
 #: One header pair: an Expires date first, whose comma and spaces
 #: no pair pattern would cross, then a name with a quoted, an empty
 #: or a bare value taken whole to the ";" or the space. A value
@@ -83,9 +111,9 @@ _SESSION_COOKIE_VALUE = (r"[A-Za-z0-9%_~+.\-!#$*]"
 #: reads as the next pair or attribute, which the header row then
 #: takes in its turn: either way no query or fragment stands.
 _COOKIE_PAIR = (r"(?:expires=[A-Za-z]{3},\s*\d{1,2}\s+[A-Za-z]{3}\s+\d{4}\s+[\d:]{8}\s+GMT"
-                r"|[A-Za-z0-9_.\-]+=(?:\"[^\"]*\"|'[^']*'"
+                r"|" + _COOKIE_NAME + r"=(?:\"[^\"]*\"|'[^']*'"
                 r"|[A-Za-z][A-Za-z0-9+.\-]*://[^;\s]*"
-                r"(?:;(?!\s*(?:[A-Za-z0-9_.\-]+=|httponly(?![\w-])"
+                r"(?:;(?!\s*(?:" + _COOKIE_NAME + r"=|httponly(?![\w-])"
                 r"|secure(?![\w-])|partitioned(?![\w-])))[^;\s]*)*"
                 r"|[^;\s]*))")
 _SESSION_COOKIES = tuple(
