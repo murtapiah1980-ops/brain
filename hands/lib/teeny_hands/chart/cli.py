@@ -17,9 +17,15 @@ from .. import hand
 from . import candles, render
 
 
+# I refuse a coin name over 100 characters: it becomes my chart
+# filename, and a longer name would crash on the filesystem limit
+# instead of failing here as a clean usage error.
 def _coin(value: str) -> str:
-    if not value or not all(ch.isascii() and (ch.isalnum() or ch in "-_") for ch in value):
-        raise argparse.ArgumentTypeError("--coin is a bare name: ASCII letters, digits, - and _")
+    if not value or len(value) > 100 or not all(ch.isascii() and (ch.isalnum() or ch in "-_") for ch in value):
+        raise argparse.ArgumentTypeError(
+            "--coin is a bare name of at most 100 characters: "
+            "ASCII letters, digits, - and _"
+        )
     return value
 
 

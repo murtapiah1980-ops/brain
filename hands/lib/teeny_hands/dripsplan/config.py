@@ -84,6 +84,8 @@ def _scalar(raw):
         return decoded if isinstance(decoded, str) else text[1:-1]
     if text.startswith(("'", '"')):
         raise ConfigError([f"unterminated quoted scalar: {text!r}"])
+    if re.match(r"^[|>](?:[+-]?[0-9]|[0-9][+-]?|[+-])?\Z", text):
+        raise ConfigError([f"block scalars are not supported: {text!r} (quote it for literal text)"])
     return text
 
 
@@ -102,6 +104,15 @@ def _value(text, _depth=0):
             # not add an empty entry after the last one.
             parts.pop()
         return [_value(part, _depth + 1) for part in parts]
+    # YAML reads an unquoted true/false/null/~ as a value, not as the
+    # word: hand validate the value, so a text field refuses it (quote
+    # the word to keep it as text) instead of echoing it as a name.
+    if text in ("true", "True", "TRUE"):
+        return True
+    if text in ("false", "False", "FALSE"):
+        return False
+    if text in ("null", "Null", "NULL", "~"):
+        return None
     scalar = _scalar(text)
     if _INT.match(scalar):
         try:
@@ -260,15 +271,23 @@ def _read_yaml(text):
                 raise ConfigError(
                     [f"line {lineno}: list items under '{list_key}' must "
                      f"share one indent (the first is at {list_indent})"])
-            current.append(_value(body[2:]))
+            try:
+                current.append(_value(body[2:]))
+            except ConfigError as err:
+                raise ConfigError(
+                    [f"line {lineno}: {err.issues[0]}"]) from None
             continue
         key, rest = _split_key(body, lineno)
         if indent == 0:
             if key in doc:
                 raise ConfigError([f"line {lineno}: '{key}' given twice"])
             if rest:
-                doc[key] = (_text(rest) if key in _TEXT_KEYS
-                            else _value(rest))
+                try:
+                    doc[key] = (_text(rest) if key in _TEXT_KEYS
+                                else _value(rest))
+                except ConfigError as err:
+                    raise ConfigError(
+                        [f"line {lineno}: {err.issues[0]}"]) from None
                 current, list_key, list_indent = None, None, None
             else:
                 doc[key] = []

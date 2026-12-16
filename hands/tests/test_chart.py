@@ -215,6 +215,18 @@ class ChartTest(unittest.TestCase):
         self.assertEqual(out["high"], 1.9)
         self.assertEqual(out["low"], 0.9)
 
+    def test_the_chart_label_keeps_a_tiny_price_real(self) -> None:
+        # Just above the old fixed/exponent threshold the label kept one
+        # significant figure: 1.49e-9 drew as 0.000000001, a different
+        # price. Below three significant figures it is exponent form;
+        # ordinary labels are unchanged.
+        self.assertEqual(render._fmt(1.49e-9), "1.49e-09")
+        self.assertEqual(render._fmt(1.23e-9), "1.23e-09")
+        self.assertEqual(render._fmt(9.99e-8), "9.99e-08")
+        self.assertEqual(render._fmt(1.23e-7), "0.000000123")
+        self.assertEqual(render._fmt(0.0012), "0.00120000")
+        self.assertEqual(render._fmt(123.456), "123.46")
+
     def test_render_refuses_a_change_percent_that_overflows(self) -> None:
         path = render.path_for("tiny", 7)
         with self.assertRaises(hand.Refused):
@@ -421,6 +433,34 @@ class ChartTest(unittest.TestCase):
                     render.path_for("tiny", bad_days)  # type: ignore[arg-type]
                 self.assertIn("bad days", str(caught.exception))
         self.assertFalse(chart_dir.exists())
+
+    def test_i_refuse_a_coin_name_too_long_for_my_chart_file(self) -> None:
+        # A coin name becomes my chart filename: over 100 characters I
+        # refuse it at every door instead of crashing on the filename.
+        too_long = "a" * 101
+        self.fake.requests.clear()
+        with self.assertRaises(hand.HandError) as caught:
+            candles.fetch(too_long, 7)
+        self.assertIn("bad coin", str(caught.exception))
+        with self.assertRaises(hand.HandError):
+            candles.rows(too_long, 7)
+        with self.assertRaises(hand.Refused):
+            render.path_for(too_long, 7)
+        self.assertEqual(self.fake.requests, [])
+        done = subprocess.run(
+            [sys.executable, "-I", "-B", str(CHART), "read", "--coin", too_long],
+            capture_output=True,
+            text=True,
+            env=os.environ,
+            timeout=60,
+            stdin=subprocess.DEVNULL,
+        )
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("bad arguments", done.stdout)
+        # Exactly 100 characters is still a coin I accept.
+        self.assertTrue(
+            render.path_for("a" * 100, 7).name.startswith("a" * 100)
+        )
 
     def test_render_refuses_bool_non_numeric_wrong_arity_and_overflowing_int_candles(self) -> None:
         path = render.path_for("tiny", 7)

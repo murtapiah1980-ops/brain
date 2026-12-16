@@ -121,6 +121,21 @@ class DripsplanTest(unittest.TestCase):
         self.assertEqual(got["recipient"], "O'Brien")
         self.assertEqual(got["note"], 'say "hi" # kept')
 
+    def test_a_yaml_bool_or_null_is_refused_not_echoed(self):
+        # Unquoted true/false/null/~ are YAML values, not words: a text
+        # field refuses them instead of echoing one as a name or note.
+        for word in ("true", "false", "null", "~"):
+            with self.subTest(word=word):
+                with self.assertRaises(config.ConfigError) as ctx:
+                    config.validate(config.read_text(GOOD.replace(
+                        "note: funding my own repos", f"note: {word}")))
+                self.assertIn("note: must be text",
+                              "; ".join(ctx.exception.issues))
+        # Quoted, the same word is text and is kept as written.
+        got = config.validate(config.read_text(GOOD.replace(
+            "note: funding my own repos", 'note: "true"')))
+        self.assertEqual(got["note"], "true")
+
     def test_a_bad_quoted_scalar_is_refused_not_echoed(self):
         for note in ('"bad\\qescape"', '"unterminated', "'unterminated",
                      # '' inside is one escaped apostrophe, so this never
@@ -133,6 +148,30 @@ class DripsplanTest(unittest.TestCase):
             with self.assertRaises(config.ConfigError):
                 config.validate(config.read_text(
                     f"note: {note}\nentries: [a/b]\nweights: [100]\n"))
+
+    def test_a_block_scalar_header_is_refused_not_echoed(self):
+        # `note: |` is an empty literal block in YAML, not the string
+        # "|": the subset refuses the header instead of echoing it.
+        # Quoted, it stays literal text; a greentext note is text too.
+        for note in ("|", ">", ">-", "|+", "|2", ">2-", "|-2"):
+            with self.assertRaises(config.ConfigError, msg=note):
+                config.validate(config.read_text(
+                    f"note: {note}\nentries: [a/b]\nweights: [100]\n"))
+        # The refusal names its line, like every other parse error.
+        with self.assertRaises(config.ConfigError) as caught:
+            config.read_text("entries: [a/b]\nnote: |\nweights: [100]\n")
+        self.assertIn("line 2: block scalars are not supported",
+                      caught.exception.issues[0])
+        # A non-ASCII digit is not a YAML indicator: it stays text.
+        got = config.validate(config.read_text(
+            "note: |\u0662\nentries: [a/b]\nweights: [100]\n"))
+        self.assertEqual(got["note"], "|\u0662")
+        got = config.validate(config.read_text(
+            "note: '>-' # quoted stays literal\n"
+            "recipient: >implying the moon is cheese\n"
+            "entries: [a/b]\nweights: [100]\n"))
+        self.assertEqual(got["note"], ">-")
+        self.assertEqual(got["recipient"], ">implying the moon is cheese")
 
     def test_the_close_error_says_which_case_it_hit(self):
         # 'abc'' never closes, so the error says unterminated; 'a' b'

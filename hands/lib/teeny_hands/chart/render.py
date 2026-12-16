@@ -67,7 +67,7 @@ def _fmt(price: float) -> str:
     if magnitude >= 2:
         return f"{price:.2f}"
     digits = min(9, max(2, 5 - magnitude))
-    if abs(price) >= 10**-digits:
+    if abs(price) >= 10 ** (2 - digits):
         return f"{price:.{digits}f}"
     return f"{price:.2e}"  # smaller than the digits reach: exponent form, never a false zero
 
@@ -94,7 +94,12 @@ _MAX_DAYS = 2**63 - 1
 
 
 def _validate_coin_days(coin: object, days: object) -> tuple[str, int]:
-    if not isinstance(coin, str) or not coin or not all(ch.isascii() and (ch.isalnum() or ch in "-_") for ch in coin):
+    if (
+        not isinstance(coin, str)
+        or not coin
+        or len(coin) > 100
+        or not all(ch.isascii() and (ch.isalnum() or ch in "-_") for ch in coin)
+    ):
         raise hand.Refused("chart: bad coin")
     if not isinstance(days, int) or isinstance(days, bool) or days <= 0 or days > _MAX_DAYS:
         raise hand.Refused("chart: bad days")
