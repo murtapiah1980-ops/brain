@@ -1398,8 +1398,9 @@ optional on either side at any precision, in either axis order
 (LKS94's own labelled `x=` northing / `y=` easting spelling
 included), split by a comma,
 fullwidth comma, semicolon or whitespace (a line break included),
-an attached `@domain` with it; ordinary numbers and dotted or
-malformed lookalikes stay. Every
+an attached `@domain` (punycode top-level domain included) and
+a key-like run glued to either end with it; ordinary numbers and
+dotted or malformed lookalikes stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

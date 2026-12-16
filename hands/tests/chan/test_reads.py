@@ -90,6 +90,19 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("see 1.582345, 6087654 ok"),
             "see 1.582345, 6087654 ok")
+        # A key-like run glued to either end goes whole with the
+        # pair: taking only the digits would leave a fragment too
+        # short for scrub's key pattern to catch.
+        self.assertEqual(
+            reads.plain("abcdefghijklmnopqrstuvwxyz400000 6000000"),
+            "[address]")
+        self.assertEqual(
+            reads.plain("582345 6087654abcdefghijklmnopqrstuvwxyz"),
+            "[address]")
+        # An attached domain goes whole, punycode TLD included:
+        self.assertEqual(
+            reads.plain("mail 582345,6087654@example.xn--p1ai ok"),
+            "mail [address] ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
