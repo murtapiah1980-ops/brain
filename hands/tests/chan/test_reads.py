@@ -142,6 +142,19 @@ class PlainTextTest(Scratch):
             reads.plain('air waybill number 123-12345678 ok'), 'air waybill number [address] ok')
         self.assertEqual(
             reads.plain('AWB number: 12312345678 ok'), 'AWB number: [address] ok')
+        # A label suffix is the same label in whatever case it is
+        # printed: only the lowercase spelling was read, so an
+        # uppercase NUMBER left the number standing whole.
+        self.assertEqual(
+            reads.plain('FedEx NUMBER 123456789012 ok'), 'FedEx NUMBER [address] ok')
+        self.assertEqual(
+            reads.plain('FedEx Tracking Number 123456789012 ok'), 'FedEx Tracking Number [address] ok')
+        self.assertEqual(
+            reads.plain('Canada Post Number 1234567890123456 ok'), 'Canada Post Number [address] ok')
+        self.assertEqual(
+            reads.plain('AWB NUMBER: 12312345678 ok'), 'AWB NUMBER: [address] ok')
+        self.assertEqual(
+            reads.plain('AWB Number: 12312345678 ok'), 'AWB Number: [address] ok')
         self.assertEqual(
             reads.plain('tracking number: ZX-12345678 ok'), 'tracking number: [address] ok')
         self.assertEqual(
@@ -158,6 +171,18 @@ class PlainTextTest(Scratch):
             reads.plain('waybill number WB12345678 ok'), 'waybill number [address] ok')
         self.assertEqual(
             reads.plain('the tracking number is 1234 5678 9012 ok'), 'the tracking number is [address] ok')
+        # A grouped number goes whole however many groups it is
+        # printed in: the pattern stopped at five groups, so the
+        # sixth group of a USPS-shaped number stayed standing
+        # behind the generic label. A grouped value past the
+        # length limit still masks the longest run of whole
+        # groups inside it, never fewer digits than before.
+        self.assertEqual(
+            reads.plain('tracking number 9400 1118 9956 2123 4567 81 ok'), 'tracking number [address] ok')
+        self.assertEqual(
+            reads.plain('tracking number 9400 1118 9956 2123 4567 81 99 ok'), 'tracking number [address] ok')
+        self.assertEqual(
+            reads.plain('tracking number 123456 123456 123456 123456 123456 123456 ok'), 'tracking number [address] 123456 ok')
         self.assertEqual(
             reads.plain('jane.1Z999AA10123456784@example.com'), '[address]')
         self.assertEqual(

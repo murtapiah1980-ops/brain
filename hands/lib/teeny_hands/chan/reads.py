@@ -144,9 +144,13 @@ _TRACKING_SEP = (
 #: A tracking value as it is printed: digit groups with spaces
 #: between them, hyphenated groups, or one run of letters and
 #: digits. A space only ever joins digit groups, so the word
-#: after the number is never taken with it.
+#: after the number is never taken with it. The grouped form
+#: takes every group, however many the carrier printed: a cap
+#: on the group count left the last group of a six-group number
+#: standing, and _take_tracking_identifiers holds the whole
+#: value to the length limit instead.
 _TRACKING_VALUE = (
-    r"(\d{2,6}(?: \d{2,6}){1,4}"
+    r"(\d{2,6}(?: \d{2,6})+"
     r"|[A-Za-z0-9]{2,}(?:-[A-Za-z0-9]{2,})+"
     r"|[A-Za-z0-9]{8,30})(?![A-Za-z0-9-])"
 )
@@ -155,10 +159,13 @@ _TRACKING_VALUE = (
 #: that carrier prints by the row's check.
 _TRACKING_DIGITS = r"(\d(?:[ -]?\d){7,29})(?![0-9A-Za-z]|[ -]\d)"
 
-#: The words a carrier label may carry after the carrier's name.
+#: The words a carrier label may carry after the carrier's name,
+#: in whatever case they are printed: "FedEx NUMBER" is the same
+#: label as "FedEx number", and only the lowercase spelling was
+#: read before.
 _TRACKING_LABEL_TAIL = (
-    r"(?:[\s_-](?:tracking|shipment|parcel))?"
-    r"(?:[\s_-](?:number|no\.?|id|#))?"
+    r"(?:[\s_-](?i:tracking|shipment|parcel))?"
+    r"(?:[\s_-](?i:number|no\.?|id|#))?"
 )
 
 _TRACKING_IDENTIFIERS = tuple(
@@ -188,7 +195,7 @@ _TRACKING_IDENTIFIERS = tuple(
          _is_tracking_value),
         ("air waybill",
          r"\b((?i:air[\s_-]waybill|awb)"
-         r"(?:[\s_-](?:number|no\.?|id|#))?"
+         r"(?:[\s_-](?i:number|no\.?|id|#))?"
          + _TRACKING_SEP + r")(\d{3}-?\d{8})(?![0-9A-Za-z-])",
          _shape_is_enough),
         # The bare shapes: no label needed, because no prose
@@ -226,8 +233,29 @@ def _take_tracking_identifiers(line: str) -> str:
     span and leave its remainder standing."""
     for _name, pattern, check in _TRACKING_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[address]"
-                    if check(match.group(2)) else match.group(0))
+            label, value = match.group(1), match.group(2)
+            if check(value):
+                return label + "[address]"
+            # A grouped value longer than the length limit the
+            # check holds it to: I still take the longest run of
+            # whole groups inside the limit, so widening the
+            # pattern to every group never shows more digits
+            # than the old five-group cap did -- six groups of
+            # six mask the first thirty digits and leave the
+            # last group, exactly as before, while a six-group
+            # number inside the limit goes whole above.
+            if re.fullmatch(r"\d{2,6}(?: \d{2,6})+", value):
+                groups = value.split(" ")
+                taken, digits = 0, 0
+                while (taken < len(groups)
+                       and digits + len(groups[taken]) <= 30):
+                    digits += len(groups[taken])
+                    taken += 1
+                if 1 < taken < len(groups) and check(
+                        " ".join(groups[:taken])):
+                    return (label + "[address] "
+                            + " ".join(groups[taken:]))
+            return match.group(0)
         line = pattern.sub(out, line)
     return line
 
