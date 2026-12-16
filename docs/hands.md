@@ -1392,7 +1392,8 @@ the adult boards cannot be put in.
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`), a vehicle
-identifier among them: a labelled VIN, licence plate, chassis or frame
+identifier among them: a labelled VIN (also "VIN number" or "VIN no."),
+licence plate (also "licence plate number"), chassis or frame
 number, engine number and vehicle title number, a bare VIN whose check
 digit agrees, and a UK plate in its printed uppercase all leave as
 `[address]`, from one table in `chan/reads.py`; a bare VIN whose check
