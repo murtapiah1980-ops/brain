@@ -44,6 +44,14 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("meet at 512345.12\n1612345.12 ok"),
             "meet at [address] ok")
+        # The standard integer-metre spelling, in either order, is the
+        # same location and goes too.
+        self.assertEqual(
+            reads.plain("meet at 512345, 1612345 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 1612345, 512345 ok"),
+            "meet at [address] ok")
         self.assertEqual(
             reads.plain("meet at 512345.1267，1612345.1267 ok"),
             "meet at [address] ok")
