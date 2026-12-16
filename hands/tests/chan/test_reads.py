@@ -50,6 +50,20 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("mail 532456.12,2567890.12@example.com ok"),
             "mail [address] ok")
+        # A space before the separator punctuation is the same
+        # coordinate, in either order.
+        self.assertEqual(
+            reads.plain("meet at 532456.12 , 2567890.12 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 532456.12 ; 2567890.12 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 532456.12 ， 2567890.12 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 2567890.12 , 532456.12 ok"),
+            "meet at [address] ok")
         # A coordinate overlapping a URL, a key-like run or an email
         # takes the whole overlapping span with it: no host, path, query,
         # key prefix or domain is left behind.
