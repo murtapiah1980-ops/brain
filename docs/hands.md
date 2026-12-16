@@ -1395,7 +1395,8 @@ address and key-like string taken out (`teeny_hands/scrub.py`). A
 Bangladesh TM coordinate (a six-digit easting of roughly 300-799
 thousand metres and a seven-digit northing of roughly 2.2-2.89
 million, decimals on both sides, in either order, separated by a
-comma, fullwidth comma, semicolon or space) is replaced with
+comma, fullwidth comma or semicolon (a space may precede the
+punctuation) or by space alone) is replaced with
 `[address]`; where it overlaps a URL, an email or a key-like string,
 the whole overlapping span goes, so no host, path, query, domain or
 key prefix survives. Every
