@@ -120,6 +120,13 @@ class PlainTextTest(Scratch):
             # The grouped spelling needs no label.
             ("the phone 49-015420-323751-8 ok", "the phone [address] ok"),
             ("IMEISV 4901542032375180 ok", "IMEISV [address] ok"),
+            # An IMEISV under the plain IMEI label is still an
+            # IMEISV, so I take its 16 digits there too.
+            ("IMEI 4901542032375180 ok", "IMEI [address] ok"),
+            ("IMEI1 4901542032375180 ok", "IMEI1 [address] ok"),
+            ("IMEI2: 4901542032375180 ok", "IMEI2: [address] ok"),
+            ('"imei": "4901542032375180" ok',
+             '"imei": "[address]" ok'),
             ("IMSI 310150123456789 ok", "IMSI [address] ok"),
             ("ICCID 89014103211118510720 ok", "ICCID [address] ok"),
             ("sim serial 8901410321111851072 ok",

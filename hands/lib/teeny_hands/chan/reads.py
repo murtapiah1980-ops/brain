@@ -109,8 +109,13 @@ _DEVICE_IDENTIFIERS = tuple(
         # over a value a bare row took. The separator may be a
         # colon, an equals, the word "is", or the quotes of a
         # pasted JSON pair.
+        # An IMEISV under the plain IMEI label is still an
+        # IMEISV, so I take its 16 digits there too; left to
+        # the IMEI row below, its (?!\d) guard refuses the
+        # 16th digit and the value stands whole.
         ("IMEISV",
-         r"\b((?i:IMEISV)\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         r"\b((?i:IMEISV|IMEI(?:\s*[12])?)"
+         r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
          r"(\d{16})(?!\d)",
          lambda value: True),
         ("IMEI",
