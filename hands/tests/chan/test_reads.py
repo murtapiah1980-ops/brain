@@ -78,6 +78,12 @@ class PlainTextTest(Scratch):
             reads.plain("sk-5792500,7501234 ok"),
             "[address] ok")
         self.assertEqual(
+            reads.plain(">>5792500, 7501234 ok"),
+            ">>[address] ok")
+        self.assertEqual(
+            reads.plain(">>5792500.35, 7501234.29 ok"),
+            ">>[address] ok")
+        self.assertEqual(
             reads.plain("room 8 on floor 8"),
             "room 8 on floor 8")
         self.assertEqual(
