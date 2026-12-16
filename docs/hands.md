@@ -1396,7 +1396,8 @@ Russian Gauss-Kruger coordinate goes too: a zone-6-to-9 easting
 and a northing of roughly 4000-6999 km, the decimal fraction
 optional on either side so the whole-metre spelling goes too,
 an attached `@domain` or glued key-like run with it, split by a
-comma, fullwidth comma, semicolon or whitespace; ordinary numbers
+comma, fullwidth comma or semicolon (whitespace before the
+separator counts too) or whitespace alone; ordinary numbers
 and dotted lookalikes stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
