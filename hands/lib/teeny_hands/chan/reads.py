@@ -48,6 +48,61 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+#: Secret tokens, one table for the whole family I used to send a pull
+#: request at a time. scrub.py is frozen, and its key-like screen only
+#: takes a run of 32 characters or more (or a short list of prefixes),
+#: so every shape below either left the hand whole or left a telling
+#: head behind -- a SendGrid key's "SG.<22>", a Telegram bot's id. I
+#: take them out here, before scrub runs, from this one table: each
+#: row is a name, its pattern and what stands in its place. A fixed
+#: shape carries any key-like tail glued to it, so a longer spelling
+#: cannot hide the token or leave its remainder; the labelled row
+#: keeps its label and takes only the value. Ordinary lookalikes --
+#: a short prefix, three dotted words, "token count: 42" -- match no
+#: row and stay standing.
+_SECRET_TOKENS = tuple(
+    (name, re.compile(pattern), replacement)
+    for name, pattern, replacement in (
+        # Dotted and coloned shapes first: left to scrub, a segment
+        # or a tail goes and the rest stands.
+        ("sendgrid", r"SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}[A-Za-z0-9_-]*", "[redacted]"),
+        ("telegram bot", r"(?<![-_])[0-9]{8,10}:[A-Za-z0-9_-]{35}[A-Za-z0-9_-]*", "[redacted]"),
+        ("jwt", r"eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{3,}\.[A-Za-z0-9_-]{3,}(?:\.[A-Za-z0-9_-]+)*", "[redacted]"),
+        ("discord", r"(?:mfa\.[A-Za-z0-9_-]{20,}|[A-Za-z0-9_-]{24,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{27,})", "[redacted]"),
+        ("vault", r"hv[sbr]\.[A-Za-z0-9_-]{24,}", "[redacted]"),
+        ("twitch oauth", r"oauth:[a-z0-9]{30}[A-Za-z0-9_-]*", "[redacted]"),
+        # Prefixed shapes under scrub's 32-character floor.
+        ("octopus", r"API-[A-Z0-9]{26}[A-Za-z0-9_-]*", "[redacted]"),
+        ("gitlab", r"glpat[-_][A-Za-z0-9_-]{6,}", "[redacted]"),
+        ("square", r"sq0atp[-_][A-Za-z0-9_-]{6,}", "[redacted]"),
+        ("aws temporary", r"ASIA[A-Z0-9]{16}[A-Za-z0-9_-]*", "[redacted]"),
+        ("alibaba", r"LTAI[A-Za-z0-9]{12,}", "[redacted]"),
+        ("razorpay", r"rzp_(?:test|live)_[A-Za-z0-9]{14}[A-Za-z0-9_-]*", "[redacted]"),
+        ("scaleway", r"SCW[A-Z0-9]{17,}", "[redacted]"),
+        ("alpaca", r"[AP]K[A-Z0-9]{18}[A-Za-z0-9_-]*", "[redacted]"),
+        ("plivo", r"[MS]A[A-Z0-9]{18}[A-Za-z0-9_-]*", "[redacted]"),
+        # A labelled secret of any shape: I keep the label a reader
+        # needs ("password: [redacted]") and take the value, quoted
+        # or bare. The label must stand right before its separator,
+        # so "token count: 42" and "the secret recipe is mine" stay.
+        ("labelled secret",
+         r"(?i)\b((?:password|passwd|pwd|api[_-]?key|access[_-]?token|auth[_-]?token"
+         r"|client[_-]?secret|private[_-]?key|secret|token|credentials?)[\"']?\s*(?:[:=]|\bis\b)\s*)"
+         r"(?:\"[^\"]*\"|'[^']*'|[^\s\"',;]+)",
+         r"\1[redacted]"),
+    )
+)
+
+
+def _take_secret_tokens(line: str) -> str:
+    """LINE with every secret token in _SECRET_TOKENS taken out whole,
+    before scrub's key-like screen can take a segment and leave the
+    rest standing."""
+    for _name, pattern, replacement in _SECRET_TOKENS:
+        line = pattern.sub(replacement, line)
+    return line
+
+
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +168,10 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    # An email goes before the secret tokens: a token glued to
+    # "@example.com" would otherwise break the address pattern and
+    # leave the domain standing.
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_secret_tokens(_EMAIL.sub("[address]", _EMBEDDED.sub("[host]", line))), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

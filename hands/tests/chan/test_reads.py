@@ -42,6 +42,83 @@ class PlainTextTest(Scratch):
             self.assertEqual(reads.plain("write " + text + " now"),
                              "write [address] now", text)
 
+    def test_i_take_secret_tokens_out_from_one_table(self):
+        # scrub.py is frozen and its key-like screen needs a run of
+        # 32 characters, so each of these shapes -- built here, none
+        # of them a real credential -- left the hand whole, or left
+        # a telling head behind. I take the family out whole now.
+        tokens = (
+            # A JWT's short segments, and a Discord token's.
+            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl",
+            "a" * 26 + "." + "b" * 6 + "." + "c" * 27,
+            "mfa." + "d" * 30,
+            # Prefixed shapes under the 32-character floor.
+            "glpat-" + "a" * 20,
+            "sq0atp-" + "a" * 22,
+            "ASIA" + "A" * 16,
+            "LTAI" + "A" * 16,
+            "rzp_live_" + "A" * 14,
+            "rzp_test_" + "A" * 14,
+            "SCW" + "A" * 17,
+            "PK7Q2M9X4K8D3F6H1J5S0",
+            "AK7Q2M9X4K8D3F6H1J5S0",
+            "hvs." + "1" * 24,
+            "hvb." + "1" * 24,
+            "hvr." + "1" * 24,
+            "MA1234567890ABCDEFGH",
+            "SA1234567890ABCDEFGH",
+            "API-" + "A" * 26,
+            "oauth:" + "a1" * 15,
+            # Dotted and coloned shapes whose tail scrub took,
+            # leaving the head standing.
+            "SG." + "a" * 22 + "." + "b" * 43,
+            "123456789:" + "a" * 35,
+        )
+        for token in tokens:
+            self.assertEqual(reads.plain("leaked " + token + " here"),
+                             "leaked [redacted] here", token)
+        # A key-like tail glued to a fixed shape goes with it, and a
+        # letter glued in front does not hide the token.
+        self.assertEqual(
+            reads.plain("key PK7Q2M9X4K8D3F6H1J5S0abcdefghij ok"),
+            "key [redacted] ok")
+        self.assertEqual(
+            reads.plain("bot" + "123456789:" + "a" * 35 + " here"),
+            "bot[redacted] here")
+        # A token inside a URL or glued to an address leaves nothing
+        # of either behind.
+        self.assertEqual(
+            reads.plain("see https://example.com/x?t=glpat-" + "a" * 20),
+            "see [url]")
+        self.assertEqual(
+            reads.plain("glpat-" + "a" * 20 + "@example.com"),
+            "[address]")
+        # A labelled secret keeps its label and loses its value,
+        # quoted or bare, however short the value is.
+        self.assertEqual(reads.plain("password: hunter2"),
+                         "password: [redacted]")
+        self.assertEqual(reads.plain("api_key=short1 ok"),
+                         "api_key=[redacted] ok")
+        self.assertEqual(reads.plain('{"password": "hunter2"}'),
+                         '{"password": [redacted]}')
+        self.assertEqual(reads.plain("the secret is hunter2 today"),
+                         "the secret is [redacted] today")
+        # Lookalikes stay standing: short prefixes, three dotted
+        # words, a clock, ordinary text, an address and a URL.
+        for text in ("the glpat prefix", "the sq0atp prefix",
+                     "the ASIA prefix", "see aaa.bbb.ccc here",
+                     "see example.com today", "SG.short.short stayed",
+                     "hvs.short stayed", "oauth:example is short",
+                     "the API-EXAMPLE is short", "plivo MAshort stayed",
+                     "12345678:short stayed", "meet at 12:34:56 today",
+                     "use std::vector v", "my token count: 42",
+                     "the secret recipe is mine",
+                     "mail jane.doe@example.com please",
+                     "see https://example.com/a?b=1 ok"):
+            expected = text.replace("jane.doe@example.com", "[address]") \
+                .replace("https://example.com/a?b=1", "[url]")
+            self.assertEqual(reads.plain(text), expected, text)
+
     def test_an_ipv6_address_is_taken_out(self):
         # scrub takes out a dotted-quad host, but an IPv6 literal sailed
         # through plain() verbatim: an address is an address.

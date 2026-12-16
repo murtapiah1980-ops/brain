@@ -1398,7 +1398,14 @@ the guard would pass to its judge, is dropped and only counted
 (`dropped.screened`). A premise is dropped only for a slur
 (`teeny_hands/slurs.py`). Pinned and closed threads (`dropped.pinned`), a
 board's standing "General" threads (`dropped.general`) and premises under 24
-characters (`dropped.empty`) are dropped too. No name, tripcode, poster id,
+characters (`dropped.empty`) are dropped too. A secret token goes
+whole too, as `[redacted]`: one table in `chan/reads.py` names the
+family (a JWT, a Discord, GitLab, Square, temporary-AWS, Alibaba,
+Razorpay, Scaleway, Alpaca, Vault, Plivo, SendGrid, Telegram-bot,
+Octopus and Twitch-OAuth shape, and a labelled secret, whose label
+stays and whose value goes), because `scrub.py` is frozen and its
+key-like screen misses every shape under 32 characters or leaves a
+dotted token's head behind. No name, tripcode, poster id,
 country or picture is ever read out. Every answer is `untrusted`.
 
 | Verb | | Does |
