@@ -52,10 +52,12 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A Turkmen Gauss-Kruger decimal coordinate: a zone-9-to-12
-#: easting, then a northing of roughly 3800-4799 km.
-#: No URL, email, IP or key-like run matches it, so a location
-#: was left whole.
-_TURKMEN_GK = re.compile(r"(?<![\d.])(?:(?:9|1[0-2])[3-7]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:(?:3[8-9]|4[0-7])\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+#: easting and a northing of roughly 3800-4799 km, in either
+#: order. A run glued to either end goes with it whole: taking
+#: the digits alone would leave a tail too short for scrub's
+#: key-like rule to catch. No URL, email, IP or key-like run
+#: matches it, so a location was left whole.
+_TURKMEN_GK = re.compile(r"(?<![\w.-])(?:[A-Za-z0-9_-]*[A-Za-z_-]|\d+)?(?:(?:(?:9|1[0-2])[3-7]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:(?:3[8-9]|4[0-7])\d{5})\.\d+|(?:(?:3[8-9]|4[0-7])\d{5})\.\d+(?:[,，;]\s*|\s+)(?:(?:9|1[0-2])[3-7]\d{5})\.\d+)(?:@[\w.-]+\.[^\W\d_]{2,}|[A-Za-z_-][A-Za-z0-9_-]*)?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
