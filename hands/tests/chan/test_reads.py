@@ -136,6 +136,12 @@ class PlainTextTest(Scratch):
             "see www.example.com/a/b please",
             "see https://www.example.com./reset?token=shortsecret please",
             "see www.example.com./reset?token=shortsecret please",
+            # A root dot with a port after it goes whole too, and
+            # a Unicode hostname is not matched by its ASCII
+            # prefix only.
+            "see https://www.example.com.:8443/reset?token=shortsecret please",
+            "see www.example.com.:8443/reset?token=shortsecret please",
+            "see https://www.example.cöm/reset?token=shortsecret please",
             # A fragment after the token goes with the webhook,
             # scheme or not, Discord and Mattermost alike.
             "hook https://discord.com/api/webhooks/123/abc#frag-secret end",
@@ -162,6 +168,15 @@ class PlainTextTest(Scratch):
         # address: the whole address goes, local part and all.
         self.assertEqual(reads.plain("mail alice@www.example.com now"),
                          "mail [address] now")
+        # An address that overlaps a URL goes whole with it: the
+        # www in the local part, and a webhook path after the @,
+        # leave neither the local part nor the secret standing.
+        self.assertEqual(
+            reads.plain("mail www.example.com@example.org now"),
+            "mail [address] now")
+        self.assertEqual(
+            reads.plain("mail alice@discord.com/api/webhooks/123/abc now"),
+            "mail [address] now")
         # Ordinary bare addresses and prose match no row and stay:
         # a short /hooks/ path, a Discord channel link, a webhook
         # host with no secret path, and plain words.
