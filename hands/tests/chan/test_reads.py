@@ -144,7 +144,7 @@ class PlainTextTest(Scratch):
                          'tip [address] wow')
         self.assertEqual(reads.plain('tip addr1vx2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3n0d3vllmyqwsx5wktcd8cc3sq835lu7drv2xwl2wywfgse35a3x wow'),
                          'tip [address] wow')
-        self.assertEqual(reads.plain('pay lnbc2500uqpzry9x8gf2tvdw0s3jn54khce6mua7lqqqsyqcyq5rqwzqfpg9scrgwpugp34xse now'),
+        self.assertEqual(reads.plain('pay lnbc2500u1pvjluezqpzry9x8gf2tvdw0s3jn54khce6mua7lqqqsyqcyq5rqwzqfpg9scrgwpugp34xse now'),
                          'pay [address] now')
         self.assertEqual(reads.plain('donate 3J98 t1Wp EZ73 CNmQ viec rnyi Wrnq RhWJ 98 thanks'),
                          'donate [address] thanks')
@@ -159,7 +159,7 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain('tip 4AdU ndXH HZ6c fufT Mvpp Y6Jw XNou MBzS kbLY fpAV 5Usx 3skx NgYe YTRj 5Uzq tReo S44q o9mt SCqj N2sB y2p2 k2Ad UndX HHZ wow'),
                          'tip [address] wow')
         self.assertEqual(reads.plain('solana wallet: 7xKz 9mPq R4vN 8cF3 hJ6s T1wZ 5aB9 dE2g H4jK 7mN3 pQ6r ok'),
-                         'solana wallet: [address]')
+                         'solana wallet: [address] ok')
         self.assertEqual(reads.plain('send it to janedoe.eth please'),
                          'send it to [address] please')
         self.assertEqual(reads.plain('send it to vault.janedoe.eth please'),
@@ -192,6 +192,37 @@ class PlainTextTest(Scratch):
                          'mail [address] please')
         self.assertEqual(reads.plain('see https://example.com/3J98t1WpEZ73CNmQviecrnyiWrnqRhWJ98 ok'),
                          'see [url] ok')
+        # A name standing as a URI scheme takes the whole URL
+        # with it, and a spelling glued into a longer key-like
+        # token takes the whole token: replacing only the
+        # address would leave what scrub used to take.
+        self.assertEqual(reads.plain('see janedoe.eth://example.com/path?token=abc123 ok'),
+                         'see [url] ok')
+        self.assertEqual(reads.plain('see foo+janedoe.eth://example.com/path?token=abc123 ok'),
+                         'see [url] ok')
+        self.assertEqual(reads.plain('key abc123-3J98t1WpEZ73CNmQviecrnyiWrnqRhWJ98 end'),
+                         'key [redacted] end')
+        self.assertEqual(reads.plain('key sk-3J98t1WpEZ73CNmQviecrnyiWrnqRhWJ end'),
+                         'key [redacted] end')
+        # Grouped in fours means every family: a BOLT 11
+        # invoice with its separator, an LNURL and an
+        # Algorand address with its two-character final group.
+        self.assertEqual(reads.plain('pay lnbc 2500 u1pv jlue zqpz ry9x 8gf2 tvdw 0s3j n54k hce6 mua7 lqqq syqc yq5r qwzq fpg9 scrg wpug p34x se now'),
+                         'pay [address] now')
+        self.assertEqual(reads.plain('pay lnur l1dp qpzr y9x8 gf2t vdw0 s3jn 54kh ce6m ua7l qqqs yqcy q5rq wzqf pg9s crgw pugp 34xs e now'),
+                         'pay [address] now')
+        self.assertEqual(reads.plain('tip AAAA AAAA AAAA AAAA AAAA AAAA AAAA AAAA AAAA AAAA AAAA AAAA AAAA Y5HF KQ wow'),
+                         'tip [address] wow')
+        # A resolving name in whatever case, with a short
+        # subname too.
+        self.assertEqual(reads.plain('send it to JANEDOE.ETH please'),
+                         'send it to [address] please')
+        self.assertEqual(reads.plain('send it to a.janedoe.eth please'),
+                         'send it to [address] please')
+        self.assertEqual(reads.plain('send it to ab.janedoe.eth please'),
+                         'send it to [address] please')
+        self.assertEqual(reads.plain('solana name: JANEDOE.SOL ok'),
+                         'solana name: [address] ok')
         self.assertEqual(reads.plain('it costs $50.00 today'),
                          'it costs $50.00 today')
         self.assertEqual(reads.plain('the price is $1,250.99 now'),
@@ -208,6 +239,8 @@ class PlainTextTest(Scratch):
                          'wallet address unknown')
         self.assertEqual(reads.plain('send to the store for milk'),
                          'send to the store for milk')
+        self.assertEqual(reads.plain('send to room 1234 when they come back home'),
+                         'send to room 1234 when they come back home')
         self.assertEqual(reads.plain('my address is 123 Main Street'),
                          'my address is 123 Main Street')
         self.assertEqual(reads.plain('the colour is 0x1234 in the file'),

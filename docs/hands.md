@@ -1394,7 +1394,8 @@ text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`), a crypto
 wallet address among them: an EVM, bech32, base58 legacy, base32 or
 Lightning spelling bare or grouped in fours, a name that resolves to a
-wallet (`janedoe.eth`), and a prefixless spelling behind its label
+wallet (`janedoe.eth`, in whatever case, short subnames too), and a
+prefixless spelling behind its label
 ("wallet address", "solana wallet", "tip jar"), all leave as
 `[address]`, from one table in `chan/reads.py`; a price, a date, a
 Solidity file and the same words with no address after them are prose
