@@ -1402,13 +1402,18 @@ among them, while a short bare number after the label ("plate
 number 42") and a date after it ("vehicle registration
 2026-12-16", spaced groups and all) are not one and stay; a
 stamped number an earlier pass took a MAC-shaped stretch out
-of goes whole with it, head and tail fragments included; a
+of goes whole with it, head and tail fragments included, the
+complete attached suffix however it is grouped; a
 bare VIN whose check digit disagrees is not one and stays. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
 (`dropped.screened`). A premise is dropped only for a slur
-(`teeny_hands/slurs.py`). Pinned and closed threads (`dropped.pinned`), a
+(`teeny_hands/slurs.py`). Both screens read the text before
+the vehicle table masks it, so masking an identifier can
+never hide a lexicon group inside it from the screen that
+would have dropped the whole item; only the masked text
+leaves. Pinned and closed threads (`dropped.pinned`), a
 board's standing "General" threads (`dropped.general`) and premises under 24
 characters (`dropped.empty`) are dropped too. No name, tripcode, poster id,
 country or picture is ever read out. Every answer is `untrusted`.
