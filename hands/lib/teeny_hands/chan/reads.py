@@ -48,6 +48,82 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+#: A session cookie is a credential, whichever spelling a poster
+#: pastes: a Cookie or Set-Cookie header, or one named cookie on its
+#: own (PHPSESSID=, connect.sid=, sessionid=, a *_session=, a
+#: wordpress_logged_in_...=). scrub.py is frozen, and its key-like
+#: screen only takes a run of 32 characters or more, so a shorter
+#: value left the hand whole and a dotted or percent-encoded one
+#: (connect.sid=s%3A..., laravel_session=eyJ...%3D) lost a segment
+#: to the screen and left a telling head standing. I take the whole
+#: family out here, before scrub runs, from this one table: each row
+#: is a name, its pattern and what stands in its place. I keep the
+#: label a reader needs ("PHPSESSID=[redacted]") and take only the
+#: value. A named value must run to twelve characters, so
+#: "session=closed" and a cookie recipe stay prose; a header I take
+#: whole, every pair in it, because the header itself is the
+#: credential carrier, while "Cookie: chocolate chip" names no pair
+#: and stays.
+_SESSION_COOKIE_VALUE = r"[A-Za-z0-9%][A-Za-z0-9%._~+\-/|:=]{10,}[A-Za-z0-9%]={0,2}"
+_SESSION_COOKIES = tuple(
+    (name, re.compile(pattern), replacement)
+    for name, pattern, replacement in (
+        # A header first, whole: every name=value pair in it, the
+        # bare attributes a Set-Cookie carries, and its Expires
+        # date, whose comma and spaces no pair pattern would cross.
+        ("cookie header",
+         r"(?i)\b((?:set-)?cookie\s*:\s*)"
+         r"(?:expires=[A-Za-z]{3},\s*\d{1,2}\s+[A-Za-z]{3}\s+\d{4}\s+[\d:]{8}\s+GMT"
+         r"|[A-Za-z0-9_.\-]+=[A-Za-z0-9%/\[][A-Za-z0-9%._~+\-/|:=\[\]]*"
+         r"|httponly|secure|partitioned)"
+         r"(?:\s*;\s*(?:expires=[A-Za-z]{3},\s*\d{1,2}\s+[A-Za-z]{3}\s+\d{4}\s+[\d:]{8}\s+GMT"
+         r"|[A-Za-z0-9_.\-]+=[A-Za-z0-9%/\[][A-Za-z0-9%._~+\-/|:=\[\]]*"
+         r"|httponly|secure|partitioned))*",
+         r"\1[redacted]"),
+        # The framework spellings, and the *_session suffix a Rails,
+        # Laravel or CodeIgniter app names its cookie with.
+        ("framework session cookie",
+         r"(?i)(?<![\w.\-])((?:phpsessid|jsessionid|asp\.net_sessionid"
+         r"|\.?aspnetcore\.(?:session|cookies)|connect\.sid|sessionid"
+         r"|session_id|_session_id)\s*=\s*)"
+         r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
+         r"\1[redacted]"),
+        ("suffixed session cookie",
+         r"(?i)(?<![\w.\-])((?:[a-z0-9][a-z0-9_.\-]*[_\-.]session"
+         r"|__session|_session)\s*=\s*)"
+         r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
+         r"\1[redacted]"),
+        ("wordpress auth cookie",
+         r"(?i)(?<![\w.\-])((?:wordpress_(?:logged_in|sec)_[a-f0-9]+)\s*=\s*)"
+         r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
+         r"\1[redacted]"),
+        ("remember-me cookie",
+         r"(?i)(?<![\w.\-])((?:remember(?:_user|_me)?_token|remember_me)\s*=\s*)"
+         r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
+         r"\1[redacted]"),
+        ("session-token cookie",
+         r"(?i)(?<![\w.\-])((?:[a-z0-9][a-z0-9_.\-]*session[-_.]token"
+         r"|sb-[a-z0-9\-]+-auth-token)\s*=\s*)"
+         r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
+         r"\1[redacted]"),
+        # The bare names last, so a suffixed spelling is read by its
+        # own row first.
+        ("bare session cookie",
+         r"(?i)(?<![\w.\-])((?:session|sid)\s*=\s*)"
+         r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
+         r"\1[redacted]"),
+    )
+)
+
+
+def _take_session_cookies(line: str) -> str:
+    """LINE with every session cookie in _SESSION_COOKIES taken out
+    whole, before scrub's key-like screen can take a segment and
+    leave the rest standing."""
+    for _name, pattern, replacement in _SESSION_COOKIES:
+        line = pattern.sub(replacement, line)
+    return line
+
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +189,10 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    # An email goes before the session cookies: one inside a header
+    # pair would otherwise break the pair pattern and leave its
+    # domain standing.
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_session_cookies(_EMAIL.sub("[address]", _EMBEDDED.sub("[host]", line))), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

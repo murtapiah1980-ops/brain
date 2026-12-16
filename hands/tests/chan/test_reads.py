@@ -103,6 +103,72 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_i_take_session_cookies_out_from_one_table(self):
+        # A session cookie is a credential, and scrub's key-like
+        # screen only takes a run of 32 characters or more: a
+        # shorter value left the hand whole, and a dotted or
+        # percent-encoded one left a telling head behind. I take
+        # the family out whole now, from one table; every example
+        # here is built, none of them a real credential.
+        # A header goes whole, every pair and attribute in it.
+        for text, expected in (
+                ("Cookie: theme=dark; session=abc123def456ghi789jkl012; lang=en",
+                 "Cookie: [redacted]"),
+                ("Set-Cookie: sid=abc123def456; Path=/; HttpOnly; Secure; SameSite=Lax",
+                 "Set-Cookie: [redacted]"),
+                ("Set-Cookie: sessionid=abc123def456ghi789; "
+                 "Expires=Wed, 21 Oct 2015 07:28:00 GMT; Path=/; HttpOnly",
+                 "Set-Cookie: [redacted]"),
+                ("cookie: PHPSESSID=abc123def456ghi789jkl012mno345",
+                 "cookie: [redacted]")):
+            self.assertEqual(reads.plain(text), expected, text)
+        # A named cookie keeps its label and loses only its value,
+        # whichever spelling a poster pastes.
+        for text in (
+                "PHPSESSID=abc123def456ghi789jkl012mno345",
+                "JSESSIONID=ABC123DEF456GHI789JKL012MNO345PQR",
+                "ASP.NET_SessionId=abc123def456ghi789jkl012",
+                ".AspNetCore.Session=abc123def456ghi789jkl012",
+                "connect.sid=s%3Aabc123.def456ghi789jkl012mno345pqr678stu",
+                "sessionid=9f8e7d6c5b4a3210fedcba98",
+                "_session_id=abc123def456ghi789jkl012mno345",
+                "laravel_session=eyJpdiI6ImFiYyIsInZhbHVlIjoiZGVmIn0%3D",
+                "ci_session=abc123def456ghi789jkl012",
+                "user_session=abc123def456ghi789jkl012",
+                "__session=abc123def456ghi789jkl012",
+                "wordpress_logged_in_a1b2c3=jane%7C1893456000%7Cabc123def456%7C789",
+                "remember_user_token=abc123def456ghi789jkl012",
+                "next-auth.session-token=abc123def456ghi789jkl012",
+                "sb-abcdefgh-auth-token=abc123def456ghi789jkl012",
+                "session=abc123def456ghi789jkl012",
+                "sid=abc123def456ghi789",
+                'sessionid="abc123def456ghi789jkl012"'):
+            name = text.split("=", 1)[0]
+            self.assertEqual(reads.plain("leaked " + text + " here"),
+                             "leaked " + name + "=[redacted] here", text)
+        # A jsessionid glued to a path with ";" does not hide, and a
+        # sentence's full stop after a value stays standing.
+        self.assertEqual(
+            reads.plain("path /app;jsessionid=ABC123DEF456GHI789JKL012MNO345 ok"),
+            "path /app;jsessionid=[redacted] ok")
+        self.assertEqual(
+            reads.plain("leaked sessionid=abc123def456ghi789jkl012. here"),
+            "leaked sessionid=[redacted]. here")
+        # Lookalikes stay standing: a recipe, a header naming no
+        # pair, an ordinary pair, a short value, a clock, an address
+        # and a URL read as they always did.
+        for text in ("the cookie recipe is mine",
+                     "Cookie: chocolate chip cookies",
+                     "theme=dark and lang=en stay",
+                     "the session=closed today, sid=42",
+                     "my session count: 42, meet at 12:34:56"):
+            self.assertEqual(reads.plain(text), text, text)
+        self.assertEqual(reads.plain("mail jane.doe@example.com please"),
+                         "mail [address] please")
+        self.assertEqual(reads.plain("see https://example.com/a?b=1 ok"),
+                         "see [url] ok")
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
