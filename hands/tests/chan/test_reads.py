@@ -142,12 +142,25 @@ class PlainTextTest(Scratch):
             "see https://www.example.com.:8443/reset?token=shortsecret please",
             "see www.example.com.:8443/reset?token=shortsecret please",
             "see https://www.example.cöm/reset?token=shortsecret please",
+            # A percent escape in the host, and a punycode label's
+            # consecutive hyphens, are part of the host too: the
+            # row must not stop at the prefix before them.
+            "see https://www.example.c%6fm/reset?token=shortsecret please",
+            "see www.example.c%6fm/reset?token=shortsecret please",
+            "see https://www.example.xn--p1ai/reset?token=shortsecret please",
+            "see www.example.xn--p1ai/reset?token=shortsecret please",
             # A fragment after the token goes with the webhook,
             # scheme or not, Discord and Mattermost alike.
             "hook https://discord.com/api/webhooks/123/abc#frag-secret end",
             "hook discord.com/api/webhooks/123/abc#frag-secret end",
             "hook https://chat.example.com/hooks/kw6h3f9d2s8a1b4c7e0g5j2m9p#frag-secret please",
             "hook chat.example.com/hooks/kw6h3f9d2s8a1b4c7e0g5j2m9p#frag-secret please",
+            # An apostrophe inside the fragment is part of the
+            # URL: what follows it must not be left standing.
+            "hook https://discord.com/api/webhooks/123/abc#frag'secret-tail end",
+            "hook discord.com/api/webhooks/123/abc#frag'secret-tail end",
+            "hook https://chat.example.com/hooks/kw6h3f9d2s8a1b4c7e0g5j2m9p#frag'secret-tail please",
+            "hook chat.example.com/hooks/kw6h3f9d2s8a1b4c7e0g5j2m9p#frag'secret-tail please",
         )
         for example in examples:
             words = example.split(" ")
@@ -160,6 +173,9 @@ class PlainTextTest(Scratch):
             "post to [url].")
         self.assertEqual(reads.plain("see www.example.com/a, then rest"),
                          "see [url], then rest")
+        # An apostrophe quoting a URL is not part of it.
+        self.assertEqual(reads.plain("see 'www.example.com/a' then rest"),
+                         "see '[url]' then rest")
         # A root dot with no path after it is the sentence's full
         # stop, and stays.
         self.assertEqual(reads.plain("see www.example.com. Next sentence"),

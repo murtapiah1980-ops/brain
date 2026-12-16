@@ -93,12 +93,18 @@ _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral(?:\s+thread)?\s*(?:#\d+)?\s*$|\bth
 #: eats the sentence punctuation after the URL. An ordinary bare
 #: address (example.com/about, discord.com/channels/123/456, a short
 #: /hooks/ path) matches no row and stays.
-_URL_TAIL = r"[^\s\"'<>]*[^\s\"'<>.,;:!?)\]}]"
-# A host label may carry Unicode letters (www.example.cöm): an
-# ASCII-only label would match only the prefix of a schemeful URL
-# and leave the rest of the host and its query standing, scheme
-# already gone before scrub runs.
-_LABEL = r"[^\W_]+(?:-[^\W_]+)*"
+# An apostrophe inside the tail (a fragment like #frag'secret) is
+# part of the URL and goes with it; one that quotes the URL
+# ('www.example.com/a') has whitespace or punctuation after it
+# and stays.
+_URL_TAIL = r"(?:[^\s\"'<>]|'(?=[^\s\"'<>]))*[^\s\"'<>.,;:!?)\]}]"
+# A host label may carry Unicode letters (www.example.cöm), a
+# percent escape (www.example.c%6fm) and consecutive internal
+# hyphens (a punycode label, www.example.xn--p1ai): a narrower
+# label would match only the prefix of a schemeful URL and leave
+# the rest of the host and its query standing, scheme already
+# gone before scrub runs.
+_LABEL = r"(?:[^\W_]|%[0-9A-Fa-f]{2})(?:-*(?:[^\W_]|%[0-9A-Fa-f]{2}))*"
 _WEBHOOK_URLS = (
     ("Slack", rf"(?:{_LABEL}\.)*hooks\.slack\.com",
      rf"/(?:services|triggers|workflows)/{_URL_TAIL}"),

@@ -1395,8 +1395,10 @@ address and key-like string taken out (`teeny_hands/scrub.py`). A
 webhook URL goes whole too, as `[url]`, scheme or not: one table in
 `chan/reads.py` names each service's host and secret path (Slack,
 Zapier, IFTTT, Discord, a Mattermost `/hooks/<token>` on any host
-or subpath, fragment included) and a schemeless `www.` address with
-its path and query (a `www.` domain inside an email address goes
+or subpath, fragment included, an apostrophe inside it and all) and
+a schemeless `www.` address with its path and query, a percent
+escape or a punycode label in its host included (a `www.` domain
+inside an email address goes
 with the address, as `[address]`, and so does an address that
 overlaps a webhook URL),
 since scrub's URL pass needs a scheme and a bare webhook's secret
