@@ -164,16 +164,35 @@ class PlainTextTest(Scratch):
             # five-and-one grouping is the same six digits.
             ("licence plate 12345-6 ok", "licence plate [address] ok"),
             ("plate number 123 456 ok", "plate number [address] ok"),
+            # Every space-separated group is read before the
+            # value is judged, so no trailing group is left
+            # standing and a short first pair does not hide
+            # the rest of the plate.
+            ("plate number 123 456 789 ok",
+             "plate number [address] ok"),
+            ("plate number 12 34 567 ok",
+             "plate number [address] ok"),
+            ("plate number 12 34 ok", "plate number 12 34 ok"),
             ("licence plate 1234 ok", "licence plate 1234 ok"),
             # A date after the label is a date, not a
             # registration, as with a stamped number.
             ("vehicle registration 2026-12-16 ok",
              "vehicle registration 2026-12-16 ok"),
-            # A stamped value whose MAC-shaped suffix an
-            # earlier pass took out whole goes whole too: the
-            # short prefix left glued to "[address]" is part
-            # of the number, not a word of its own.
+            ("vehicle registration 2026 12 16 ok",
+             "vehicle registration 2026 12 16 ok"),
+            # A stamped value an earlier pass took a MAC-shaped
+            # stretch out of goes whole too, wherever that
+            # stretch sat: the fragments left glued to
+            # "[address]" -- a short prefix, a hyphenated tail,
+            # or both -- are part of the number, not words of
+            # their own.
             ("chassis number AB-aa:bb:cc:dd:ee:ff ok",
+             "chassis number [address] ok"),
+            ("chassis number Z11-22-33-44-55-66-7 ok",
+             "chassis number [address] ok"),
+            ("chassis number AB-aa:bb:cc:dd:ee:ff-7 ok",
+             "chassis number [address] ok"),
+            ("chassis number aa:bb:cc:dd:ee:ff-7 ok",
              "chassis number [address] ok"),
             ("engine number XYZaa:bb:cc:dd:ee:ff ok",
              "engine number [address] ok"),

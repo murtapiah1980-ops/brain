@@ -1400,8 +1400,9 @@ digit agrees, and a UK plate in its printed uppercase all leave as
 plate under its label ("licence plate 123456", grouped or not)
 among them, while a short bare number after the label ("plate
 number 42") and a date after it ("vehicle registration
-2026-12-16") are not one and stay; a stamped number whose
-MAC-shaped suffix an earlier pass took out goes whole with it; a
+2026-12-16", spaced groups and all) are not one and stay; a
+stamped number an earlier pass took a MAC-shaped stretch out
+of goes whole with it, head and tail fragments included; a
 bare VIN whose check digit disagrees is not one and stays. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
