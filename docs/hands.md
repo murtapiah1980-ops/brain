@@ -1391,7 +1391,14 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`). A
+Bangladesh TM coordinate (a six-digit easting of roughly 300-799
+thousand metres and a seven-digit northing of roughly 2.2-2.89
+million, decimals on both sides, in either order, separated by a
+comma, fullwidth comma, semicolon or space) is replaced with
+`[address]`; where it overlaps a URL, an email or a key-like string,
+the whole overlapping span goes, so no host, path, query, domain or
+key prefix survives. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
