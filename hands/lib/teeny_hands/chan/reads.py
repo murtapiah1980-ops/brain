@@ -77,6 +77,84 @@ _EMBEDDED = re.compile(r"(?:[0-9A-Fa-f]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.
 #: "general" ("general relativity") is a premise, not a hangout.
 _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral(?:\s+thread)?\s*(?:#\d+)?\s*$|\bthread\s+#\d+\s*$)", re.IGNORECASE)
 
+
+#: A location identifier is an address too, whichever spelling a poster
+#: uses: a GPS pair, a what3words triple, a plus code, or a UK, Canadian
+#: or Japanese postal code. scrub.py is frozen (evals/frozen.txt), so I
+#: take the whole family out here, where plain() already takes out an
+#: email, a MAC and an IPv6 literal locally, from one table: each row is
+#: a name, its pattern, its flags and the label it leaves. The patterns
+#: are the ones from my small per-format pull requests, unchanged: a GPS
+#: pair is precise to four decimal places or more and in range, so a
+#: short or out-of-range decimal pair stands; a what3words triple is
+#: three dictionary words joined by dots, with or without its "///" or
+#: "what3words.com/" prefix; a plus code is drawn from its 20-character
+#: alphabet, the short form only in the uppercase it is printed in; a UK
+#: inward code never holds C, I, K, M, O or V and GIR 0AA is its one
+#: special outward code; Canada Post never uses D, F, I, O, Q or U and W
+#: and Z never lead; a Japanese code is three digits, a hyphen and four
+#: digits, with or without the postal mark.
+_LOCATION_IDENTIFIERS = (
+    ("GPS coordinates",
+     r"(?<![\d.])[-+]?(?:90(?:\.0{4,})?|[0-8]?\d\.\d{4,})"
+     r"\s*,\s*"
+     r"[-+]?(?:180(?:\.0{4,})?|1[0-7]\d\.\d{4,}|\d{1,2}\.\d{4,})(?![\d.])",
+     0, "[coordinates]"),
+    ("what3words",
+     r"(?<![\w.])(?:///|what3words\.com/)?[^\W\d_]{2,}"
+     r"(?:\.[^\W\d_]{2,}){2}(?!\w)(?!\.[^\W\d_])",
+     re.IGNORECASE, "[address]"),
+    ("plus code",
+     r"(?<![0-9A-Za-z+_])(?:[23456789CFGHJMPQRVWX]{8}\+[23456789CFGHJMPQRVWX]{2,3}"
+     r"|[23456789cfghjmpqrvwx]{8}\+[23456789cfghjmpqrvwx]{2,3}"
+     r"|[23456789CFGHJMPQRVWX]{4}(?:[23456789CFGHJMPQRVWX]{2})?\+[23456789CFGHJMPQRVWX]{2,3})"
+     r"(?![0-9A-Za-z+_])",
+     0, "[address]"),
+    ("UK postcode",
+     r"(?<![A-Za-z0-9])(?:GIR ?0AA|"
+     r"[A-PR-UWYZ](?:\d[A-Za-z]?|\d{2}|[A-HK-Y](?:\d[A-Za-z]?|\d{2}))"
+     r" ?\d[ABDEFGHJLNPQRSTUWXYZ]{2})(?![A-Za-z0-9])",
+     re.IGNORECASE, "[address]"),
+    ("Canadian postal code",
+     r"(?<![A-Za-z0-9])[ABCEGHJKLMNPRSTVXY]\d[ABCEGHJKLMNPRSTVWXYZ]"
+     r"[ -]?\d[ABCEGHJKLMNPRSTVWXYZ]\d(?![A-Za-z0-9])",
+     re.IGNORECASE, "[address]"),
+    ("Japanese postal code",
+     r"〒\s*\d{3}[-－]?\d{4}(?!\d)|(?<![\d-])\d{3}[-－]\d{4}(?!\d|[-－])",
+     0, "[address]"),
+)
+_LOCATION_PATTERNS = tuple(
+    (re.compile(pattern, flags), label)
+    for _name, pattern, flags, label in _LOCATION_IDENTIFIERS)
+
+
+def _take_out_location_identifiers(text: str) -> str:
+    """TEXT with every location identifier in the table taken out in one
+    pass over the original text, so overlapping spellings go whole and
+    keep the label of the span that starts first."""
+    spans = sorted(
+        ((match.start(), match.end(), label)
+         for pattern, label in _LOCATION_PATTERNS
+         for match in pattern.finditer(text)),
+        key=lambda span: (span[0], -span[1]))
+    if not spans:
+        return text
+    merged: list[list[Any]] = []
+    for start, end, label in spans:
+        if merged and start < merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end, label])
+    out: list[str] = []
+    at = 0
+    for start, end, label in merged:
+        out.append(text[at:start])
+        out.append(label)
+        at = end
+    out.append(text[at:])
+    return "".join(out)
+
+
 Json = dict[str, Any]
 
 
@@ -113,7 +191,10 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    # Location identifiers go last, after scrub and the email pattern
+    # have taken a URL or an email whole, so a dotted triple inside
+    # an address is never taken out piecemeal and its domain left.
+    lines = [_take_out_location_identifiers(_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000))))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

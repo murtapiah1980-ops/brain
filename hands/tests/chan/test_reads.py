@@ -103,6 +103,76 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_a_location_identifier_is_taken_out_from_one_table(self):
+        # One family, every spelling: a GPS pair, a what3words triple, a
+        # plus code and a UK, Canadian and Japanese postal code are each
+        # an address, and none of them may leave the hand verbatim.
+        cases = (
+            ("i am at -6.2088, 106.8456 now", "i am at [coordinates] now"),
+            ("pin 51.5074,-0.1278 dropped", "pin [coordinates] dropped"),
+            ("meet at ///filled.count.soap at noon",
+             "meet at [address] at noon"),
+            ("meet at filled.count.soap.", "meet at [address]."),
+            ("see what3words.com/filled.count.soap", "see [address]"),
+            ("meet at 849VCWC8+R9 today", "meet at [address] today"),
+            ("meet at 849vcwc8+r9 today", "meet at [address] today"),
+            ("meet at CWC8+R9, Mountain View",
+             "meet at [address], Mountain View"),
+            ("meet at 9VCWC8+R9, Mountain View",
+             "meet at [address], Mountain View"),
+            ("meet at SW1A 1AA today", "meet at [address] today"),
+            ("postcode sw1a1aa please", "postcode [address] please"),
+            ("10 Downing Street, London SW1A 2AA",
+             "10 Downing Street, London [address]"),
+            ("send it to GIR 0AA", "send it to [address]"),
+            ("write to K1A 0B1 please", "write to [address] please"),
+            ("write to h0h0h0 please", "write to [address] please"),
+            ("write to M5V-3L9 please", "write to [address] please"),
+            ("send it to \u3012100-0001 Tokyo", "send it to [address] Tokyo"),
+            ("send it to 100-0001 Tokyo", "send it to [address] Tokyo"),
+            ("send it to \u30121000001 Tokyo", "send it to [address] Tokyo"),
+            ("send it to \u3012\uff11\uff10\uff10\uff0d\uff10\uff10\uff10\uff11 Tokyo",
+             "send it to [address] Tokyo"),
+            # An email or a URL holding one goes whole, domain and all.
+            ("write to a+b@sub.example.co.uk.", "write to [address]."),
+            ("see https://example.com/?q=51.5074,-0.1278 ok",
+             "see [url] ok"),
+        )
+        for text, expected in cases:
+            self.assertEqual(reads.plain(text), expected, text)
+
+    def test_location_lookalikes_survive(self):
+        # Ordinary numbers, dates, prices and dotted text are not an
+        # address: a short or out-of-range decimal pair, a version, a
+        # sum, a room, a part number and each format's own lookalikes
+        # all stay standing.
+        for text in (
+                "room 6.20, floor 106.84",
+                "91.1234, 181.1234",
+                "paid 12.3456, then 7.8901 more",
+                "on 2026-12-16 at 12:34:56 it cost 1,299.99",
+                "version 1.2.3 of scrub.py",
+                "hands.lib.teeny_hands",
+                "one.two.three.four",
+                "the ratio is 2+2 today",
+                "code ABCDEFGH+IJ here",
+                "code 849VCWC8+R here",
+                "room A1 2IO is free",
+                "order SW1A 1A pending",
+                "gate SW1A 111 open",
+                "section B2B sales",
+                "code D1A 1A1 here",
+                "code W1A 1A1 here",
+                "code K1D 0B1 here",
+                "b2b sales",
+                "the \u3012 mark alone stays",
+                "part 123-45678 stays",
+                "range 1234-5678 stays",
+                "short 100-001 stays",
+        ):
+            self.assertEqual(reads.plain(text), text, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
