@@ -199,19 +199,22 @@ _TRACKING_IDENTIFIERS = tuple(
          + _TRACKING_SEP + r")(\d{3}-?\d{8})(?![0-9A-Za-z-])",
          _shape_is_enough),
         # The bare shapes: no label needed, because no prose
-        # wears them. A key-like tail glued to one goes with
-        # it, so a longer spelling cannot hide the number or
-        # leave its remainder standing.
+        # wears them, and in whatever case they are printed --
+        # a carrier reads its number without case, so a
+        # lowercase spelling is the same address. A key-like
+        # tail glued to one goes with it, so a longer spelling
+        # cannot hide the number or leave its remainder
+        # standing.
         ("ups",
-         r"()(1Z[A-Za-z0-9]{16}[A-Za-z0-9_-]*"
-         r"|1Z(?: ?[A-Za-z0-9]{3}){2} ?[A-Za-z0-9]{2}"
+         r"()((?i:1Z)[A-Za-z0-9]{16}[A-Za-z0-9_-]*"
+         r"|(?i:1Z)(?: ?[A-Za-z0-9]{3}){2} ?[A-Za-z0-9]{2}"
          r"(?: ?[A-Za-z0-9]{4}){2})",
          _shape_is_enough),
         ("s10",
          r"()([A-Za-z]{2}\d{9}[A-Za-z]{2}[A-Za-z0-9_-]*)",
          _is_s10),
         ("amazon logistics",
-         r"()(TB[A-Z]\d{12}[A-Za-z0-9_-]*)",
+         r"()((?i:TB)[A-Za-z]\d{12}[A-Za-z0-9_-]*)",
          _shape_is_enough),
         # The generic label last: any carrier I did not name
         # still leaves its number behind this label.

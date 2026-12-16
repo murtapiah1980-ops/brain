@@ -116,12 +116,22 @@ class PlainTextTest(Scratch):
             reads.plain('my parcel is 1Z999AA10123456784 ok'), 'my parcel is [address] ok')
         self.assertEqual(
             reads.plain('ups 1Z 999 AA1 01 2345 6784 ok'), 'ups [address] ok')
+        # A bare shape is the same address in whatever case it
+        # is printed: only the uppercase UPS and Amazon
+        # spellings were read, so a lowercase number left my
+        # hand whole while a lowercase S10 number was taken.
+        self.assertEqual(
+            reads.plain('my parcel is 1z999aa10123456784 ok'), 'my parcel is [address] ok')
+        self.assertEqual(
+            reads.plain('ups 1z 999 aa1 01 2345 6784 ok'), 'ups [address] ok')
         self.assertEqual(
             reads.plain('posted RR123456785GB yesterday ok'), 'posted [address] yesterday ok')
         self.assertEqual(
             reads.plain('posted rr123456785gb yesterday ok'), 'posted [address] yesterday ok')
         self.assertEqual(
             reads.plain('amazon parcel TBA123456789012 ok'), 'amazon parcel [address] ok')
+        self.assertEqual(
+            reads.plain('amazon parcel tba123456789012 ok'), 'amazon parcel [address] ok')
         self.assertEqual(
             reads.plain('FedEx tracking number 123456789012 ok'), 'FedEx tracking number [address] ok')
         self.assertEqual(
