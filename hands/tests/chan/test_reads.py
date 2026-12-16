@@ -160,7 +160,25 @@ class PlainTextTest(Scratch):
             ("license plate: 1234567 ok",
              "license plate: [address] ok"),
             ("plate number 123-456 ok", "plate number [address] ok"),
+            # The grouping agrees with the validator: a
+            # five-and-one grouping is the same six digits.
+            ("licence plate 12345-6 ok", "licence plate [address] ok"),
+            ("plate number 123 456 ok", "plate number [address] ok"),
             ("licence plate 1234 ok", "licence plate 1234 ok"),
+            # A date after the label is a date, not a
+            # registration, as with a stamped number.
+            ("vehicle registration 2026-12-16 ok",
+             "vehicle registration 2026-12-16 ok"),
+            # A stamped value whose MAC-shaped suffix an
+            # earlier pass took out whole goes whole too: the
+            # short prefix left glued to "[address]" is part
+            # of the number, not a word of its own.
+            ("chassis number AB-aa:bb:cc:dd:ee:ff ok",
+             "chassis number [address] ok"),
+            ("engine number XYZaa:bb:cc:dd:ee:ff ok",
+             "engine number [address] ok"),
+            ("vehicle title number AB-aa:bb:cc:dd:ee:ff ok",
+             "vehicle title number [address] ok"),
             # A vehicle shape inside a larger sensitive span
             # never splits it: the email and the key-like token
             # go whole, as they did before this table.
