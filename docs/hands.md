@@ -1397,9 +1397,12 @@ Lightning spelling bare or grouped in fours, a name that resolves to a
 wallet (`janedoe.eth`, in whatever case, short subnames too), and a
 prefixless spelling behind its label
 ("wallet address", "solana wallet", "tip jar"), all leave as
-`[address]`, from one table in `chan/reads.py`; a price, a date, a
-Solidity file and the same words with no address after them are prose
-and stay. Every
+`[address]`, from one table in `chan/reads.py`; a whole URL leaves
+as `[url]` even when its scheme is a wallet name or stands after an
+email local part, and grouped prose in fours that merely fits a
+legacy shape stays prose unless its checksum or its label says
+address. A price, a date, a Solidity file and the same words with
+no address after them are prose and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

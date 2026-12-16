@@ -16,6 +16,7 @@ picture is ever read out: on 4chan they are anonymous, and they stay so.
 
 from __future__ import annotations
 
+import hashlib
 import html.parser
 import math
 import random
@@ -51,6 +52,16 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
+#: A whole URL, taken out before the email pass: a scheme
+#: that is itself a wallet name (janedoe.eth://host/path)
+#: or any dotted scheme standing after an email local part
+#: (x@janedoe.eth://host/path) would otherwise be eaten
+#: piecemeal -- the email pass takes x@janedoe.eth and the
+#: path and query are left standing, where scrub's URL
+#: rule, seeing the intact scheme, took the lot.
+_URL_FIRST = re.compile(
+    r"(?i)(?<![A-Za-z0-9+._-])(?:[\w.%+-]+@)?[_+.-]*"
+    r"[a-z0-9][a-z0-9+._-]*://\S+")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -160,6 +171,60 @@ _SOLANA_SHAPES = (r"[" + _B58 + r"]{43,44}",)
 _BITCOIN_CASH_SHAPES = (r"[qp][" + _B32 + r"]{41}",)
 
 
+_AMBIGUOUS_SHAPES = tuple(
+    re.compile(shape) for shape in _BASE58_SHAPES + _SOLANA_SHAPES)
+_CLEAR_SHAPES = tuple(
+    re.compile(shape)
+    for shape in (_EVM_SHAPES + _BECH32_SHAPES + _LIGHTNING_SHAPES
+                  + _BASE32_SHAPES + _BITCOIN_CASH_SHAPES
+                  + _LABELLED_NAME_SHAPES))
+_XRP_ALPHABET = "rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz"
+
+
+def _base58check(value: str) -> bool:
+    """True when VALUE carries a base58check checksum, in
+    the Bitcoin alphabet or XRP's ordering of it. Prose in
+    fours can fit a legacy shape's alphabet and length,
+    and one capital letter makes it mixed case; it cannot
+    fit the checksum."""
+    for alphabet in (_B58, _XRP_ALPHABET):
+        try:
+            number = 0
+            for char in value:
+                number = number * 58 + alphabet.index(char)
+        except ValueError:
+            continue
+        raw = number.to_bytes((number.bit_length() + 7) // 8, "big")
+        raw = b"\0" * (len(value) - len(value.lstrip(alphabet[0]))) + raw
+        if len(raw) > 4 and hashlib.sha256(
+                hashlib.sha256(raw[:-4]).digest()).digest()[:4] == raw[-4:]:
+            return True
+    return False
+
+
+def _grouped_ambiguous_ok(value: str) -> bool:
+    """The stronger evidence a grouped value must carry,
+    bare or behind a weak label ("send to", "donate to"),
+    when its shape is one prose can wear: a base58check checksum,
+    or, for the checksumless lengths (Solana, Monero),
+    groups that read as an address rather than words --
+    a fair share of them holding a digit and a fair share
+    an uppercase letter. A chain-specific label, a plain
+    spelling and every prefixed shape need none of this."""
+    bare = value.replace(" ", "").replace("-", "")
+    if any(p.fullmatch(bare) for p in _CLEAR_SHAPES):
+        return True
+    if not any(p.fullmatch(bare) for p in _AMBIGUOUS_SHAPES):
+        return True
+    if _base58check(bare):
+        return True
+    groups = re.split(r"[ -]", value)
+    share = max(4, len(groups) // 4)
+    return (len(bare) in (43, 44, 95, 106)
+            and sum(any(c.isdigit() for c in g) for g in groups) >= share
+            and sum(any(c.isupper() for c in g) for g in groups) >= share)
+
+
 _WALLET_ADDRESSES = (
     # A labelled spelling first, while its label still stands
     # next to it: the label is kept, only the value goes. The
@@ -198,7 +263,9 @@ _WALLET_ADDRESSES = (
                 r"|ltc1[" + _B32 + r"]{39}|ltc1[" + _B32 + r"]{59}"
                 r"|addr1[" + _B32 + r"]{98}|stake1[" + _B32 + r"]{53}"
                 r"|zs1[" + _B32 + r"]{76}"
-                r"|(?:(?:bc1|tb1|ltc1|zs1)[" + _B32 + r"]|addr|stak|bcrt)"
+                r"|(?:(?:bc1|tb1|ltc1|zs1)[" + _B32 + r"]"
+                r"|addr[ -]1[" + _B32 + r"]{3}|stak[ -]e1[" + _B32 + r"]{2}"
+                r"|bcrt[ -]1[" + _B32 + r"]{3})"
                 r"(?:[ -][" + _B32 + r"]{4}){2,30}(?:[ -][" + _B32 + r"]{1,4})?)"
                 r"(?![A-Za-z0-9])"),
      _wallet_shape(*_BECH32_SHAPES)),
@@ -259,61 +326,113 @@ def _take_wallet_addresses(line: str) -> str:
     (janedoe.eth://host/path) takes the whole URL with it
     as [url], because replacing the name alone would break
     the scheme scrub needs and leave the path standing; and
-    a wallet spelling glued by a hyphen or underscore into
-    a longer key-like token (abc123-<address>, sk-<address>)
+    a wallet spelling glued by hyphens or underscores into
+    a longer key-like token (abc-def-<address>, sk-<address>)
     takes the whole token as [redacted], because replacing
-    only the address would leave the fragment scrub would
+    only the address would leave a fragment scrub would
     have taken. A grouped candidate that has taken a
     following group too many gives groups back from the end
     until its value passes its check, so the word after the
-    address stays."""
+    address stays, and the search resumes where the accepted
+    value ends, so a second address in the groups the first
+    candidate swallowed is still read."""
     for _name, pattern, check in _WALLET_ADDRESSES:
         out: list[str] = []
         pos = 0
-        for match in pattern.finditer(line):
-            if match.start() < pos:
-                continue
+        search = 0
+        while search <= len(line):
+            match = pattern.search(line, search)
+            if not match:
+                break
+            label = match.group(1)
+            # A chain-specific label, a tip jar or a wallet
+            # label is evidence enough for a grouped value;
+            # bare, or behind "send to", grouped prose in
+            # fours can wear the same shape, capital letter
+            # and all, so it must carry more (see
+            # _grouped_ambiguous_ok).
+            strong = bool(label) and bool(re.search(
+                r"(?i)btc|bitcoin|eth|ethereum|sol|solana|ltc|litecoin|"
+                r"doge|dogecoin|xrp|tron|monero|cardano|bitcoincash|bch|"
+                r"tip jar|wallet[_ ]?address|deposit|my wallet", label))
+
+            def accepted(value: str) -> bool:
+                return bool(value) and check(value) and (
+                    strong or " " not in value and "-" not in value
+                    or _grouped_ambiguous_ok(value))
+
             value = match.group(2)
-            while value and not check(value):
+            while value and not accepted(value):
                 cut = max(value.rfind(" "), value.rfind("-"))
                 if cut < 0:
                     break
                 value = value[:cut]
-            if not value or not check(value):
+            if not accepted(value):
+                # Resume inside the rejected candidate, past
+                # its first group, so an address standing in
+                # the groups it swallowed is still read.
+                candidate = match.group(2)
+                cuts = [i for i in (candidate.find(" "),
+                                    candidate.find("-")) if i >= 0]
+                search = (match.start(2) + min(cuts) + 1 if cuts
+                          else match.start() + 1)
                 continue
             start = match.start(2)
             end = start + len(value)
-            label = match.group(1)
             span_start, span_end, taken = match.start(), end, "[address]"
             scheme = re.match(r"[A-Za-z0-9+.-]*://\S*", line[end:])
             if scheme and "://" in scheme.group(0):
-                span_start = start
-                while (span_start > pos and not label
-                       and line[span_start - 1] in
-                       "abcdefghijklmnopqrstuvwxyz"
-                       "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-"):
-                    span_start -= 1
+                if not label:
+                    span_start = start
+                    while (span_start > pos
+                           and line[span_start - 1] in
+                           "abcdefghijklmnopqrstuvwxyz"
+                           "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-"):
+                        span_start -= 1
                 span_end = end + len(scheme.group(0))
                 taken = "[url]"
             else:
-                left = re.search(r"([A-Za-z0-9]+)[-_]$", line[pos:start])
-                right = re.match(r"[-_]([A-Za-z0-9]+)", line[end:])
-                left_len = len(left.group(1)) + 1 if left and not label else 0
-                right_len = len(right.group(1)) + 1 if right else 0
-                key_prefix = bool(left and not label and re.fullmatch(
-                    r"(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)",
-                    left.group(1)))
+                # The whole glued token, every component of
+                # it, scanned outward from the candidate --
+                # never a search over the prefix, which a
+                # long word before the address made quadratic.
+                left_start = start
+                if not label:
+                    while (left_start >= 2
+                           and line[left_start - 1] in "-_"
+                           and line[left_start - 2].isalnum()):
+                        edge = left_start - 2
+                        while edge >= pos and line[edge].isalnum():
+                            edge -= 1
+                        if edge + 1 < pos:
+                            break
+                        left_start = edge + 1
+                right_end = end
+                while (right_end + 1 < len(line)
+                       and line[right_end] in "-_"
+                       and line[right_end + 1].isalnum()):
+                    edge = right_end + 1
+                    while edge < len(line) and line[edge].isalnum():
+                        edge += 1
+                    right_end = edge
+                left_len = start - left_start
+                right_len = right_end - end
+                first = re.split(r"[-_]", line[left_start:start])[0]
+                key_prefix = bool(left_len) and first in (
+                    "sk", "pk", "ghp", "gho", "github_pat", "AKIA")
                 if (left_len or right_len) and (
-                        key_prefix
+                        key_prefix or first.startswith("xox")
+                        and left_len
                         or left_len + len(value) + right_len >= 32):
                     if left_len:
-                        span_start = start - left_len
+                        span_start = left_start
                     if right_len:
-                        span_end = end + right_len
+                        span_end = right_end
                     taken = "[redacted]"
             out.append(line[pos:span_start])
             out.append(label + taken)
             pos = span_end
+            search = span_end
         out.append(line[pos:])
         line = "".join(out)
     return line
@@ -354,7 +473,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_wallet_addresses(_EMAIL.sub("[address]", _EMBEDDED.sub("[host]", line))), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_wallet_addresses(_EMAIL.sub("[address]", _EMBEDDED.sub("[host]", _URL_FIRST.sub("[url]", line)))), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

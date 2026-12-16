@@ -146,7 +146,7 @@ class PlainTextTest(Scratch):
                          'tip [address] wow')
         self.assertEqual(reads.plain('pay lnbc2500u1pvjluezqpzry9x8gf2tvdw0s3jn54khce6mua7lqqqsyqcyq5rqwzqfpg9scrgwpugp34xse now'),
                          'pay [address] now')
-        self.assertEqual(reads.plain('donate 3J98 t1Wp EZ73 CNmQ viec rnyi Wrnq RhWJ 98 thanks'),
+        self.assertEqual(reads.plain('donate 16L5 yRNP Tuci SgXG HqYw n9N6 NeoK qopA u thanks'),
                          'donate [address] thanks')
         self.assertEqual(reads.plain('donate bc1q w508 d6qe jxtd g4y5 r3za rvar y0c5 xw7k qw50 8d thanks'),
                          'donate [address] thanks')
@@ -154,7 +154,7 @@ class PlainTextTest(Scratch):
                          'send [address] please')
         self.assertEqual(reads.plain('send 0xde-0B29-5669-a9FD-93d5-F28D-9Ec8-5E40-f4cb-697B-Ad please'),
                          'send [address] please')
-        self.assertEqual(reads.plain('tip rEb8 TK3g Bgk5 auZk wc6s Hnwr GVJH 8 wow'),
+        self.assertEqual(reads.plain('tip rpvV etND TqUW Tynu GQJn xi3K z9pS ZYDZ xM wow'),
                          'tip [address] wow')
         self.assertEqual(reads.plain('tip 4AdU ndXH HZ6c fufT Mvpp Y6Jw XNou MBzS kbLY fpAV 5Usx 3skx NgYe YTRj 5Uzq tReo S44q o9mt SCqj N2sB y2p2 k2Ad UndX HHZ wow'),
                          'tip [address] wow')
@@ -204,6 +204,41 @@ class PlainTextTest(Scratch):
                          'key [redacted] end')
         self.assertEqual(reads.plain('key sk-3J98t1WpEZ73CNmQviecrnyiWrnqRhWJ end'),
                          'key [redacted] end')
+        # The whole URL wins over the email pass too: a
+        # wallet-shaped scheme after an email local part
+        # takes its path and query with it, and a label in
+        # front of such a URL is kept once, not twice. A
+        # token glued together from several components
+        # goes whole, not component by component.
+        self.assertEqual(reads.plain('see x@janedoe.eth://example.com/path?token=abc ok'),
+                         'see [url] ok')
+        self.assertEqual(reads.plain('wallet address: janedoe.eth://example.com/path ok'),
+                         'wallet address: [url] ok')
+        self.assertEqual(reads.plain('key abc-def-3J98t1WpEZ73CNmQviecrnyiWrnqRhWJ98 end'),
+                         'key [redacted] end')
+        # Two grouped spellings side by side both go: the
+        # search resumes where the first accepted value
+        # ends, not where its candidate swallowed to.
+        self.assertEqual(reads.plain('donate 16L5 yRNP Tuci SgXG HqYw n9N6 NeoK qopA u 16L5 yRNP Tuci SgXG HqYw n9N6 NeoK qopA u thanks'),
+                         'donate [address] [address] thanks')
+        # A bech32 prefix split by the grouping still
+        # reads: the separator belongs to the prefix, not
+        # to the data alphabet.
+        self.assertEqual(reads.plain('tip addr 1vx2 fxv2 umyh ttkx yxp8 x0dl pdt3 k6cw ng5p xj3j hsyd zer3 n0d3 vllm yqws x5wk tcd8 cc3s q835 lu7d rv2x wl2w ywfg se35 a3x wow'),
+                         'tip [address] wow')
+        self.assertEqual(reads.plain('tip stak e1qq qqqq qqqq qqqq qqqq qqqq qqqq qqqq qqqq qqqq qqqq qqqq qqqq qqq wow'),
+                         'tip [address] wow')
+        self.assertEqual(reads.plain('tip bcrt 1qqq qqqq qqqq qqqq qqqq qqqq qqqq qqqq qqqq qqqq wow'),
+                         'tip [address] wow')
+        # Grouped prose in fours can fit a legacy shape,
+        # one capital letter and all; mixed case alone is
+        # not evidence. Behind "send to" a grouped legacy
+        # spelling must carry its checksum, and a grouped
+        # Solana spelling groups that read as an address.
+        self.assertEqual(reads.plain('send to 16L5 yRNP Tuci SgXG HqYw n9N6 NeoK qopA u please'),
+                         'send to [address] please')
+        self.assertEqual(reads.plain('send to 7xKz 9mPq R4vN 8cF3 hJ6s T1wZ 5aB9 dE2g H4jK 7mN3 pQ6r ok'),
+                         'send to [address] ok')
         # Grouped in fours means every family: a BOLT 11
         # invoice with its separator, an LNURL and an
         # Algorand address with its two-character final group.
@@ -241,6 +276,12 @@ class PlainTextTest(Scratch):
                          'send to the store for milk')
         self.assertEqual(reads.plain('send to room 1234 when they come back home'),
                          'send to room 1234 when they come back home')
+        self.assertEqual(reads.plain('send to room 1234 when they come back Home'),
+                         'send to room 1234 when they come back Home')
+        self.assertEqual(reads.plain('room 1234 when they come back Home today'),
+                         'room 1234 when they come back Home today')
+        self.assertEqual(reads.plain('send to Room 1234 When They Come Back Home With Your Best Friend'),
+                         'send to Room 1234 When They Come Back Home With Your Best Friend')
         self.assertEqual(reads.plain('my address is 123 Main Street'),
                          'my address is 123 Main Street')
         self.assertEqual(reads.plain('the colour is 0x1234 in the file'),
