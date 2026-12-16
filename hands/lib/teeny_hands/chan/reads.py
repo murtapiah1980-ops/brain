@@ -48,6 +48,151 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Bank identifiers, one table for the whole family instead of one
+#: pattern per country's spelling. scrub.py is frozen, and none of
+#: these shapes reaches its key-like screen: an IBAN spaced in fours
+#: breaks into pieces too short for it and unspaced is shorter than
+#: it, a BIC, a sort code, a routing number and the rest are shorter
+#: still, so a poster's account address left my hand whole. Each row
+#: is a name, its pattern and the check its value must pass; a
+#: labelled row keeps its label ("BIC [address]") and takes only the
+#: value, and a check is what tells a real identifier from a grouped
+#: number that merely looks like one, so the lookalike stays standing.
+#: An IBAN candidate is read longest-first and trimmed a group at a
+#: time, so a short word after one that ends in a full group
+#: ("...7034 EUR") cannot hide it.
+_IBAN_LENGTHS = {
+    "AD": 24, "AE": 23, "AL": 28, "AT": 20, "AZ": 28, "BA": 20,
+    "BE": 16, "BG": 22, "BH": 22, "BR": 29, "BY": 28, "CH": 21,
+    "CR": 22, "CY": 28, "CZ": 24, "DE": 22, "DK": 18, "DO": 28,
+    "EE": 20, "EG": 29, "ES": 24, "FI": 18, "FO": 18, "FR": 27,
+    "GB": 22, "GE": 22, "GI": 23, "GL": 18, "GR": 27, "GT": 28,
+    "HR": 21, "HU": 28, "IE": 22, "IL": 23, "IQ": 23, "IS": 26,
+    "IT": 27, "JO": 30, "KW": 30, "KZ": 20, "LB": 28, "LC": 32,
+    "LI": 21, "LT": 20, "LU": 20, "LV": 21, "MC": 27, "MD": 24,
+    "ME": 22, "MK": 19, "MR": 27, "MT": 31, "MU": 30, "NL": 18,
+    "NO": 15, "PK": 24, "PL": 28, "PS": 29, "PT": 25, "QA": 29,
+    "RO": 24, "RS": 22, "SA": 24, "SE": 24, "SI": 19, "SK": 24,
+    "SM": 27, "ST": 25, "SV": 28, "TL": 23, "TN": 24, "TR": 26,
+    "UA": 29, "VA": 22, "VG": 24, "XK": 20,
+}
+_IBAN = re.compile(
+    r"(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}(?: ?[A-Za-z0-9]{4}){2,7}"
+    r"(?: ?[A-Za-z0-9]{1,3})?(?![A-Za-z0-9])")
+
+
+def _is_iban(value: str) -> bool:
+    compact = value.replace(" ", "").upper()
+    if not 15 <= len(compact) <= 34:
+        return False
+    if _IBAN_LENGTHS.get(compact[:2], len(compact)) != len(compact):
+        return False
+    digits = "".join(str(int(ch, 36)) for ch in compact[4:] + compact[:4])
+    return int(digits) % 97 == 1
+
+
+def _is_aba(value: str) -> bool:
+    # The routing number's own check: weights 3-7-1, sum a multiple
+    # of ten, and a prefix a Federal Reserve district or a thrift or
+    # electronic range actually uses.
+    if not (1 <= int(value[:2]) <= 12 or 21 <= int(value[:2]) <= 32
+            or 61 <= int(value[:2]) <= 72 or int(value[:2]) == 80):
+        return False
+    return sum(int(d) * w for d, w in zip(value, (3, 7, 1) * 3)) % 10 == 0
+
+
+def _is_clabe(value: str) -> bool:
+    # Weights 3-7-1 over the first seventeen digits, each product
+    # taken mod 10; the eighteenth digit closes the sum to a ten.
+    total = sum((int(d) * w) % 10
+                for d, w in zip(value[:17], (3, 7, 1) * 6))
+    return (10 - total % 10) % 10 == int(value[17])
+
+
+def _is_account(value: str) -> bool:
+    return 7 <= sum(ch.isdigit() for ch in value) <= 17
+
+
+_BANK_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # A sort code with the account it routes to, written as the
+        # pair people post: the hyphenated six digits are what tell
+        # it from a date or a score, and the pair goes whole.
+        ("sort code and account",
+         r"(?<![\d-])\d{2}-\d{2}-\d{2}"
+         r"(?:\s*[/,]\s*|\s+(?:account\s+)?)\d{8}(?!\d)",
+         lambda value: True),
+        # Labelled rows: the label is the context a bare shape
+        # lacks (a BIC is eight capitals, a BSB six digits), so the
+        # label stays and only the value goes.
+        ("BIC",
+         r"\b((?i:BIC|SWIFT(?:\s+code)?)\s*[:=]?\s*)"
+         r"([A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)"
+         r"(?![A-Za-z0-9])",
+         lambda value: True),
+        ("ABA routing number",
+         r"\b((?i:ABA|routing|RTN)(?:\s+(?i:number|no\.?|#))?"
+         r"\s*[:=]?\s*)(\d{9})(?!\d)",
+         _is_aba),
+        ("sort code",
+         r"\b((?i:sort\s*code)\s*[:=]?\s*)(\d{2}-?\d{2}-?\d{2})"
+         r"(?!\d)",
+         lambda value: True),
+        ("IFSC",
+         r"\b((?i:IFSC)(?:\s+(?i:code))?\s*[:=]?\s*)"
+         r"([A-Z]{4}0[A-Z0-9]{6})(?![A-Za-z0-9])",
+         lambda value: True),
+        ("BSB",
+         r"\b((?i:BSB)(?:\s+(?i:number|no\.?))?\s*[:=]?\s*)"
+         r"(\d{3}-?\d{3})(?!\d)",
+         lambda value: True),
+        ("CLABE",
+         r"\b((?i:CLABE)\s*[:=]?\s*)(\d{18})(?!\d)",
+         _is_clabe),
+        ("account number",
+         r"\b((?i:account|acct\.?|a/c)"
+         r"(?:\s+(?i:number|no\.?|#))?\s*[:=]?\s*)"
+         r"(\d[\d-]{5,}\d)(?![\d-])",
+         _is_account),
+    )
+)
+
+
+def _take_ibans(line: str) -> str:
+    out: list[str] = []
+    at = 0
+    for match in _IBAN.finditer(line):
+        text = match.group(0)
+        # Longest first, a trailing group (or, unspaced, a trailing
+        # character) at a time: the word after the IBAN may have
+        # been read as one more group of it.
+        cut = len(text)
+        while cut >= 15 and not _is_iban(text[:cut]):
+            cut = text.rfind(" ", 0, cut) if " " in text[:cut] else cut - 1
+        if cut < 15:
+            continue
+        out.append(line[at:match.start()])
+        out.append("[address]")
+        at = match.start() + cut
+    out.append(line[at:])
+    return "".join(out)
+
+
+def _take_bank_identifiers(line: str) -> str:
+    """LINE with every bank identifier in _BANK_IDENTIFIERS and
+    every IBAN taken out, before scrub runs."""
+    line = _take_ibans(line)
+    for _name, pattern, check in _BANK_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            if match.lastindex and match.lastindex >= 2:
+                return (match.group(1) + "[address]"
+                        if check(match.group(2)) else match.group(0))
+            return "[address]" if check(match.group(0)) else match.group(0)
+        line = pattern.sub(out, line)
+    return line
+
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +258,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_bank_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

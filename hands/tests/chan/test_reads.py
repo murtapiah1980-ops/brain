@@ -102,6 +102,58 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
                          "aa:bb-cc:dd-ee:ff")
 
+    def test_bank_identifiers_are_taken_out_from_one_table(self):
+        # An account address is an address: spaced in fours an IBAN
+        # breaks into pieces too short for scrub's key-like screen,
+        # and a BIC, a sort code or a routing number is shorter
+        # still, so the whole family left my hand verbatim. I take
+        # every spelling out from one table; a check digit or a
+        # label is what tells a real one from a lookalike, which
+        # stays standing.
+        for text, expected in (
+            ("pay GB29 NWBK 6016 1331 9268 19 please",
+             "pay [address] please"),
+            ("pay DE89370400440532013000 please", "pay [address] please"),
+            ("pay de89 3704 0044 0532 0130 00 please",
+             "pay [address] please"),
+            ("pay NO93 8601 1117 947 please", "pay [address] please"),
+            ("pay FR14 2004 1010 0505 0001 3M02 606 please",
+             "pay [address] please"),
+            # A short word after an IBAN that ends in a full group
+            # is not one more group of it.
+            ("pay BE68 5390 0754 7034 EUR please",
+             "pay [address] EUR please"),
+            ("BIC DEUTDEFF500 please", "BIC [address] please"),
+            ("swift code: NWBKGB2L please", "swift code: [address] please"),
+            ("routing number 021000021 please",
+             "routing number [address] please"),
+            ("ABA: 011401533 please", "ABA: [address] please"),
+            ("sort code 60-16-13 please", "sort code [address] please"),
+            ("pay 60-16-13 31926819 please", "pay [address] please"),
+            ("sort code 60-16-13 account 31926819 please",
+             "sort code [address] please"),
+            ("IFSC SBIN0123456 please", "IFSC [address] please"),
+            ("BSB 062-001 please", "BSB [address] please"),
+            ("CLABE 002010077777777771 please", "CLABE [address] please"),
+            ("account number 31926819 please",
+             "account number [address] please"),
+            # Lookalikes: a check digit off, a label with no value
+            # of the right shape, a date, a score. All stay.
+            ("ref GB29 NWBK 6016 1331 9268 18 please",
+             "ref GB29 NWBK 6016 1331 9268 18 please"),
+            ("routing number 021000022 please",
+             "routing number 021000022 please"),
+            ("CLABE 002010077777777772 please",
+             "CLABE 002010077777777772 please"),
+            ("the swift fox jumps over", "the swift fox jumps over"),
+            ("my BIC pen is blue", "my BIC pen is blue"),
+            ("my account 42 is new", "my account 42 is new"),
+            ("score 60-16-13 in the final", "score 60-16-13 in the final"),
+            ("meet at 12:34:56 on 2026-12-16",
+             "meet at 12:34:56 on 2026-12-16"),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
 
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):

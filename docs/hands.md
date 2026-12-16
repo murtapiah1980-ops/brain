@@ -1391,7 +1391,13 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a bank
+identifier among them: an IBAN (spaced or not, its mod-97 check digits
+and its country's length read first), a labelled BIC or SWIFT code, an
+ABA routing number, a sort code with or without the account it routes
+to, a labelled IFSC, BSB or CLABE, and a labelled account number all
+leave as `[address]`, from one table in `chan/reads.py`; a grouped
+number whose check digits fail is not one and stays. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
