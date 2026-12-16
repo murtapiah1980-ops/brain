@@ -25,7 +25,7 @@ from typing import Any, Mapping
 from .. import hand
 from ..readcache import ReadCache
 from ..rest import RestApi
-from ..scrub import _KEYISH, scrub
+from ..scrub import _KEYISH, _URL, scrub
 from . import client
 
 MINUTE = 60.0
@@ -64,14 +64,16 @@ _EGYPTIAN_TAIL = re.compile(r"(?:\.\d+)?(?:\s*[,，;/]\s*|\s+)(?:2[4-9]\d{5}|3[0
 
 
 def _redact_spans(text: str) -> str:
-    """I take out my coordinate, every email and anything key-like in
-    one pass over the original text: I collect each span first, then
+    """I take out my coordinate, every email, URL and embedded-IPv6
+    address and anything key-like in one pass over the original text:
+    I collect each span first, then
     merge the ones that overlap through their furthest end, so an
     early replacement can never break a later match and leave its
     suffix behind. The merged span keeps the label of the span that
     starts first."""
     spans: list[tuple[int, int, str]] = []
-    for pattern, label in ((_EGYPTIAN_TM, "[address]"), (_EMAIL, "[address]")):
+    for pattern, label in ((_EGYPTIAN_TM, "[address]"), (_EMAIL, "[address]"),
+                           (_EMBEDDED, "[host]"), (_URL, "[url]")):
         spans += [(m.start(), m.end(), label) for m in pattern.finditer(text)]
     for match in _KEYISH.finditer(text):
         end = match.end()

@@ -72,6 +72,12 @@ class PlainTextTest(Scratch):
             reads.plain("meet at 654321." + "0" * 32 + ", 3321098.12 ok"),
             "meet at [address] ok")
         self.assertEqual(
+            reads.plain("x" * 32 + "https://example.com/private please"),
+            "[url] please")
+        self.assertEqual(
+            reads.plain("server pkabcdef2001:db8:0:0:0:0:192.0.2.1 down"),
+            "server [redacted] down")
+        self.assertEqual(
             reads.plain("room 14 on floor 4"),
             "room 14 on floor 4")
         self.assertEqual(
