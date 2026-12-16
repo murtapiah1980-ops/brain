@@ -97,7 +97,7 @@ _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral(?:\s+thread)?\s*(?:#\d+)?\s*$|\bth
 #: a date after a label, an ISBN, a score and a seven-digit
 #: local number with no label all read back as themselves.
 
-def _phone_value(shortest: int = 7, longest: int = 20,
+def _phone_value(shortest: int = 7, longest: int = 45,
                  access: bool = False) -> Any:
     """The check a row's value must pass: between SHORTEST
     and LONGEST digits once any extension is set aside, and
@@ -106,9 +106,12 @@ def _phone_value(shortest: int = 7, longest: int = 20,
     that after a plus or a label is a number with something
     glued to it (a year, a second group), and taking the
     whole run is safer than failing the check and leaving
-    the number itself standing. With ACCESS, the 00 or 011
-    in front is not part of the number and what follows it
-    may not start with a trunk zero."""
+    the number itself standing. My longest is past every
+    run my patterns can consume, on purpose: a trailing
+    group or two glued to a number must never fail this
+    check and restore the whole number. With ACCESS, the
+    00 or 011 in front is not part of the number and what
+    follows it may not start with a trunk zero."""
     def check(value: str) -> bool:
         main = re.split(r"(?i)(?:;ext=|\bext\.?\b|\bextension\b"
                         r"|\bx(?=[ ]?\d))", value)[0]
@@ -121,10 +124,17 @@ def _phone_value(shortest: int = 7, longest: int = 20,
         if any(ch.isalpha() for ch in main):
             # A vanity spelling: the letters are the number.
             return len(digits) >= 4
+        # A date stays standing, and so does a date with its
+        # time after it: my grouped pattern eats the date
+        # and the hour together, so I ask after the whole
+        # candidate, not the date alone.
+        date = (r"(?:\d{4}-\d{2}-\d{2}"
+                r"|\d{1,2}/\d{1,2}/\d{2,4})")
         return (shortest <= len(digits) <= longest
-                and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", main)
-                and not re.fullmatch(r"\d{1,2}/\d{1,2}/\d{2,4}",
-                                     main))
+                and not re.fullmatch(
+                    date + r"(?:[ ]\d{1,2}(?::\d{2}){0,2}"
+                    r"|[ ]\d{1,2}[ ]\d{2}(?:[ ]\d{2})?)?",
+                    main))
     return check
 
 
@@ -146,13 +156,15 @@ _PHONE_EXT = r"(?:[ ]*(?:ext\.?|extension|x)[ ]?\d{1,6})?"
 #: is printed. A space only ever joins digit groups, so the
 #: word after the number is never taken with it.
 _PHONE_VALUE = (
-    r"((?:\+\d{1,3}" + _PHONE_SEP + r")?\(\d{2,5}\)"
+    r"((?:\+\d{1,3}[ ]?)?\(0\)[ ]?\d{1,7}(?:"
+    + _PHONE_SEP + r"\d{1,7}){0,4}"
+    r"|(?:\+\d{1,3}" + _PHONE_SEP + r")?\(\d{2,5}\)"
     + _PHONE_SEP + r"\d{2,6}(?:"
     + _PHONE_SEP + r"\d{2,6}){0,3}"
     r"|(?:\+\d{1,3})?\(\d{2,5}\)\d{4,10}"
-    r"|\+\d{7,20}"
+    r"|\+\d{7,45}"
     r"|\+?\d{1,7}(?:" + _PHONE_SEP + r"\d{1,7}){1,4}"
-    r"|\d{7,20}"
+    r"|\d{7,45}"
     r"|(?:1" + _PHONE_SEP + r")?"
     r"(?:800|888|877|866|855|844|833)" + _PHONE_SEP
     + r"(?:[A-Za-z]{5,7}|[A-Za-z]{3,4}" + _PHONE_SEP + r"[A-Za-z]{3,4}))"
@@ -187,8 +199,12 @@ def _phone_label() -> str:
             + _PHONE_LABEL_SEP + r")")
 
 
+#: I compile every row case-insensitive: a label, a
+#: qualifier, a scheme and an extension marker are the
+#: same words shouted ("PHONE NUMBER", "EXT 42",
+#: "TEL:...;EXT=123") as whispered.
 _PHONE_NUMBERS = tuple(
-    (name, re.compile(pattern), check)
+    (name, re.compile(pattern, re.IGNORECASE), check)
     for name, pattern, check in (
         # A phone URI or WhatsApp link: the scheme is the
         # label, and I keep it ("tel:[address]").
@@ -199,22 +215,31 @@ _PHONE_NUMBERS = tuple(
          _phone_value()),
         # International: a plus, a country code that never
         # starts with zero, then the number grouped or
-        # compact, extension included.
+        # compact, extension included. A parenthesised
+        # trunk zero after the country code ("+44 (0)20
+        # ...") is part of the number and goes with it:
+        # masking an earlier number can pull a later one
+        # inside my preview clip, and it must already be
+        # taken out when it arrives there.
         ("international",
-         r"(?<![\d+])()(\+[1-9]\d{0,2}(?:"
+         r"(?<![\d+])()(\+[1-9]\d{0,2}[ ]?\(0\)[ ]?\d{1,7}"
+         r"(?:" + _PHONE_SEP + r"\d{1,7}){0,5}"
+         r"|\+[1-9]\d{0,2}(?:"
          + _PHONE_SEP + r"\(\d{2,5}\))?(?:"
          + _PHONE_SEP + r"\d{1,7}){1,5}"
          r"|\+[1-9]\d{0,2}\(\d{2,5}\)\d{4,10}"
-         r"|\+[1-9]\d{6,19})"
+         r"|\+[1-9]\d{6,44})"
          + _PHONE_EXT + r"(?!\d|[ ]?[-.][ ]?\d)",
          _phone_value()),
         # The same number behind its access code, 00 or
         # 011, written against the country code or apart
         # from it.
         ("access code",
-         r"(?<![\d+])()((?:00|011)(?:\d{1,3})?(?:"
+         r"(?<![\d+])()((?:00|011)[ ]?\d{1,3}[ ]?\(0\)[ ]?"
+         r"\d{1,7}(?:" + _PHONE_SEP + r"\d{1,7}){0,5}"
+         r"|(?:00|011)(?:\d{1,3})?(?:"
          + _PHONE_SEP + r"\d{1,7}){1,5}"
-         r"|(?:00|011)\d{7,18})"
+         r"|(?:00|011)\d{7,42})"
          + _PHONE_EXT + r"(?!\d|[ ]?[-.][ ]?\d)",
          _phone_value(access=True)),
         # Labelled: a national, compact or vanity spelling
@@ -283,21 +308,31 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(data)
 
 
-def plain(value: Any) -> str:
-    """A comment as plain text: no reply links, no addresses, nothing
-    key-like; lines kept, blank runs folded. "" for a non-string."""
+def _plain(value: Any, phone_numbers: bool = True) -> str:
     if not isinstance(value, str):
         return ""
     parser = _Text()
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_take_phone_numbers(_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000))))) for line in text.split("\n")]
+    lines = []
+    for line in text.split("\n"):
+        line = _MAC.sub("[address]", _IPV6.sub(
+            "[host]", _EMAIL.sub("[address]", scrub(
+                _EMBEDDED.sub("[host]", line), 10_000))))
+        lines.append(_take_phone_numbers(line)
+                     if phone_numbers else line)
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
             out.append(line)
     return "\n".join(out).strip()
+
+
+def plain(value: Any) -> str:
+    """A comment as plain text: no reply links, no addresses, nothing
+    key-like; lines kept, blank runs folded. "" for a non-string."""
+    return _plain(value)
 
 
 def _clip(text: str, chars: int) -> str:
@@ -387,7 +422,13 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
     if thread.get("sticky") or thread.get("closed"):
         dropped.pinned += 1
         return None
-    if _GENERAL.search(plain(thread.get("sub"))):
+    # I classify a standing thread on the subject before
+    # my phone table runs: an issue number that happens
+    # to read as an access-code number ("General
+    # #011442079460958") must not mask itself out of the
+    # exclusion. The subject I show still goes masked.
+    if _GENERAL.search(_plain(thread.get("sub"),
+                              phone_numbers=False)):
         dropped.general += 1
         return None
     text = premise(thread)

@@ -239,6 +239,46 @@ class PlainTextTest(Scratch):
             reads.plain('text HELP to 12345 ok'), 'text HELP to 12345 ok')
         self.assertEqual(
             reads.plain('ordinary text about phones and calls'), 'ordinary text about phones and calls')
+        # A label, a qualifier, a scheme and an extension marker
+        # are the same words shouted as whispered.
+        self.assertEqual(
+            reads.plain('PHONE NUMBER 02079460958 ok'), 'PHONE NUMBER [address] ok')
+        self.assertEqual(
+            reads.plain('phone number 02079460958 EXT 42 ok'), 'phone number [address] ok')
+        self.assertEqual(
+            reads.plain('see TEL:+1-415-555-0132;EXT=123 ok'), 'see TEL:[address] ok')
+        # A date with its time after it stays standing whole.
+        self.assertEqual(
+            reads.plain('phone number 2026-12-17 09:30 ok'),
+            'phone number 2026-12-17 09:30 ok')
+        self.assertEqual(
+            reads.plain('phone number 2026-12-17 09 30 ok'),
+            'phone number 2026-12-17 09 30 ok')
+        # A trailing group or two glued to a number never
+        # restores the whole number.
+        self.assertEqual(
+            reads.plain('call +44 7700 900461 2026 12345 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call 0044 20 7946 0958 2026 12345 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('phone number 020 7946 0958 2026 123456 ok'),
+            'phone number [address] ok')
+        self.assertEqual(
+            reads.plain('call +447700900461202612345 ok'), 'call [address] ok')
+        # A parenthesised trunk zero after the country code is
+        # part of the number, so a later number pulled inside
+        # my preview clip by an earlier masking arrives taken
+        # out already.
+        self.assertEqual(
+            reads.plain('call +44 (0)20 7946 0958 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call 011 44 (0)20 7946 0958 ok'), 'call [address] ok')
+        premise = reads.premise({
+            'sub': 'topic here ok',
+            'com': ('call +44 7700 900461 ' + 'word ' * 40
+                    + 'call +44 (0)20 7946 0958 end')})
+        self.assertNotIn('(0)20', premise)
+        self.assertIn('call [address] end', premise)
 
 
 class BoardFenceTest(Scratch):
@@ -347,10 +387,14 @@ class CatalogTest(Scratch):
                      op(2, sub="Nobody General", com="greetings traveller, the consoles flicker"),
                      op(3, sub="Comfy thread #42", com="post what you are watching tonight"),
                      op(4, sub="the sitcom", com="every laugh track is the same eleven people and they are tired"),
-                           op(5, sub="general relativity", com="every clock runs slower the deeper it sits in a gravity well"))
+                           op(5, sub="general relativity", com="every clock runs slower the deeper it sits in a gravity well"),
+                     # An issue number that reads as an access-code
+                     # phone number must not mask itself out of the
+                     # standing-thread exclusion.
+                     op(6, sub="Horror General #011442079460958", com="T-Virus edition again"))
         got = reads.catalog("tv", 10)
         self.assertEqual([t["no"] for t in got["threads"]], [4, 5])
-        self.assertEqual(got["dropped"]["general"], 3)
+        self.assertEqual(got["dropped"]["general"], 4)
 
     def test_a_thread_listed_twice_in_the_catalog_comes_once(self):
         # The same thread on two catalog pages is one thread: a spark draw
