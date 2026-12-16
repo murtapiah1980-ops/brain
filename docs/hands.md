@@ -1392,7 +1392,8 @@ the adult boards cannot be put in.
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`), an opaque
-URI with no `//` (`mailto:`, `bitcoin:`, `magnet:`, `matrix:`, `geo:` and
+URI with no `//` (`mailto:`, `bitcoin:`, `magnet:`, `matrix:`, `data:`,
+`geo:` and
 the rest of the one scheme table in `chan/reads.py`) taken out whole with
 its query, since scrub's URL pattern needs the `//`. Every
 post is screened by the guard's lexicon at its strictest
