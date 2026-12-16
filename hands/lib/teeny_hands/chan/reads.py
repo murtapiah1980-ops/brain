@@ -94,29 +94,31 @@ _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral(?:\s+thread)?\s*(?:#\d+)?\s*$|\bth
 #: address (example.com/about, discord.com/channels/123/456, a short
 #: /hooks/ path) matches no row and stays.
 _URL_TAIL = r"[^\s\"'<>]*[^\s\"'<>.,;:!?)\]}]"
+# A host label may carry Unicode letters (www.example.cöm): an
+# ASCII-only label would match only the prefix of a schemeful URL
+# and leave the rest of the host and its query standing, scheme
+# already gone before scrub runs.
+_LABEL = r"[^\W_]+(?:-[^\W_]+)*"
 _WEBHOOK_URLS = (
-    ("Slack", r"(?:[a-z0-9-]+\.)*hooks\.slack\.com",
+    ("Slack", rf"(?:{_LABEL}\.)*hooks\.slack\.com",
      rf"/(?:services|triggers|workflows)/{_URL_TAIL}"),
-    ("Zapier", r"(?:[a-z0-9-]+\.)*hooks\.zapier\.com",
+    ("Zapier", rf"(?:{_LABEL}\.)*hooks\.zapier\.com",
      rf"/hooks/catch/{_URL_TAIL}"),
-    ("IFTTT", r"(?:[a-z0-9-]+\.)*maker\.ifttt\.com",
+    ("IFTTT", rf"(?:{_LABEL}\.)*maker\.ifttt\.com",
      rf"/(?:trigger|use)/{_URL_TAIL}"),
-    ("Discord", r"(?:[a-z0-9-]+\.)?discord(?:app)?\.com",
+    ("Discord", rf"(?:{_LABEL}\.)?discord(?:app)?\.com",
      rf"/api/(?:v\d+/)?webhooks/\d+/[a-z0-9_-]+"
      rf"(?:/(?:{_URL_TAIL})?|[?#]{_URL_TAIL})?"),
     # Mattermost: I cannot name the host, so the row is any dotted
     # host, an optional subpath, then /hooks/ and a token long enough
     # to be one (16 or more); a short /hooks/ path stays prose.
-    ("Mattermost", r"[a-z0-9-]+(?:\.[a-z0-9-]+)+",
+    ("Mattermost", rf"{_LABEL}(?:\.{_LABEL})+",
      rf"(?:/[a-z0-9._~-]+)*/hooks/[a-z0-9_-]{{16,}}"
      rf"(?:/(?:{_URL_TAIL})?|[?#]{_URL_TAIL})?"),
     # A schemeless www. address goes whole too, path and query and
-    # all, the way a schemeful one already does in scrub. A root
-    # dot on the host (www.example.com./reset) goes with it, but
-    # only when a path, query or fragment follows, so the full
-    # stop ending a sentence stays.
-    ("www", r"www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+",
-     rf"(?:\.(?=/|[?#]))?(?:/(?:{_URL_TAIL})?|\?{_URL_TAIL}|#{_URL_TAIL})?"),
+    # all, the way a schemeful one already does in scrub.
+    ("www", rf"www\.{_LABEL}(?:\.{_LABEL})+",
+     rf"(?:/(?:{_URL_TAIL})?|\?{_URL_TAIL}|#{_URL_TAIL})?"),
 )
 
 
@@ -124,11 +126,16 @@ def _webhook_pattern() -> re.Pattern[str]:
     # The www row never starts right after an @: that www is the
     # domain of an email address, and matching it would leave the
     # local part standing where the whole address went before.
-    rows = "|".join(rf"{'(?<!@)' if name == 'www' else ''}(?:{host})(?::\d+)?(?:{path})"
+    # A root dot on the host (www.example.com./reset, or with a
+    # port www.example.com.:8443/reset) goes with the URL, but
+    # only when a port, path, query or fragment follows it, so
+    # the full stop ending a sentence stays.
+    rows = "|".join(rf"{'(?<!@)' if name == 'www' else ''}(?:{host})"
+                    rf"(?:\.(?=/|[?#]|:\d))?(?::\d+)?(?:{path})"
                     for name, host, path in _WEBHOOK_URLS)
-    # No letter, digit, dot or hyphen in front, so the tail of a
+    # No word character, dot or hyphen in front, so the tail of a
     # longer host or word never starts a match of its own.
-    return re.compile(rf"(?<![A-Za-z0-9_.-])(?:https?://)?(?:{rows})",
+    return re.compile(rf"(?<![\w.-])(?:https?://)?(?:{rows})",
                       re.IGNORECASE)
 
 
@@ -138,8 +145,35 @@ _WEBHOOK_URL = _webhook_pattern()
 def _take_out_webhook_urls(text: str) -> str:
     """I take each webhook URL (and each schemeless www. address) out
     whole, scheme or not, before scrub runs: left to scrub, a bare
-    one keeps the secret in its path."""
-    return _WEBHOOK_URL.sub("[url]", text)
+    one keeps the secret in its path. An email address that
+    overlaps a URL (www.example.com@example.org, or
+    alice@discord.com/api/webhooks/123/abc) goes whole with it:
+    replacing only the URL half would leave the local part
+    standing where the whole address went before, and the email
+    passes after me cannot repair a damaged address."""
+    spans = [(m.start(), m.end(), "[url]")
+             for m in _WEBHOOK_URL.finditer(text)]
+    spans += [(m.start(), m.end(), "[address]")
+              for m in _EMAIL.finditer(text)]
+    if not spans:
+        return text
+    # The span that starts first names the merged whole; at the
+    # same start the longer span (the address) names it.
+    spans.sort(key=lambda span: (span[0], -span[1]))
+    merged: list[list] = []
+    for start, end, label in spans:
+        if merged and start < merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end, label])
+    out: list[str] = []
+    at = 0
+    for start, end, label in merged:
+        out.append(text[at:start])
+        out.append(label)
+        at = end
+    out.append(text[at:])
+    return "".join(out)
 
 Json = dict[str, Any]
 
