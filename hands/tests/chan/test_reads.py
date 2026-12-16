@@ -73,6 +73,23 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("see 1.6087654.32, 582345.67 ok"),
             "see 1.6087654.32, 582345.67 ok")
+        # The integer spelling is the same point with no decimals:
+        # I take that out too, in either axis order, labelled or not.
+        self.assertEqual(
+            reads.plain("meet at 582345, 6087654 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6087654, 582345 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("x=6087654 y=582345"),
+            "[address]")
+        self.assertEqual(
+            reads.plain("mail 582345,6087654@example.com ok"),
+            "mail [address] ok")
+        self.assertEqual(
+            reads.plain("see 1.582345, 6087654 ok"),
+            "see 1.582345, 6087654 ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
