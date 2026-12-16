@@ -154,6 +154,13 @@ class PlainTextTest(Scratch):
              "VIN no. [address] ok"),
             ("licence plate number ab12 cde ok",
              "licence plate number [address] ok"),
+            # A numeric-only plate under its label goes too,
+            # hyphenated or not; a short bare number stays.
+            ("licence plate 123456 ok", "licence plate [address] ok"),
+            ("license plate: 1234567 ok",
+             "license plate: [address] ok"),
+            ("plate number 123-456 ok", "plate number [address] ok"),
+            ("licence plate 1234 ok", "licence plate 1234 ok"),
             # A vehicle shape inside a larger sensitive span
             # never splits it: the email and the key-like token
             # go whole, as they did before this table.

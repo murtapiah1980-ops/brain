@@ -1396,7 +1396,10 @@ identifier among them: a labelled VIN (also "VIN number" or "VIN no."),
 licence plate (also "licence plate number"), chassis or frame
 number, engine number and vehicle title number, a bare VIN whose check
 digit agrees, and a UK plate in its printed uppercase all leave as
-`[address]`, from one table in `chan/reads.py`; a bare VIN whose check
+`[address]`, from one table in `chan/reads.py` -- a numeric-only
+plate under its label ("licence plate 123456") among them, while a
+short bare number after the label ("plate number 42") is not one
+and stays; a bare VIN whose check
 digit disagrees is not one and stays. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one

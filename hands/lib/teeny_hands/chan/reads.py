@@ -90,12 +90,18 @@ def _is_checked_vin(value: str) -> bool:
 
 
 def _is_plate(value: str) -> bool:
-    # A plate mixes letters and digits; a word after the label
-    # ("number plate is cracked") and a bare number ("plate
-    # number 42") are not one.
+    # A plate mixes letters and digits, or is digits alone long
+    # enough to be one ("licence plate 123456"); a word after
+    # the label ("number plate is cracked") and a short bare
+    # number ("plate number 42") are not one. The bare UK row
+    # always holds letters, so digits alone only ever pass
+    # under a label.
     compact = [ch for ch in value if ch.isalnum()]
-    return (4 <= len(compact) <= 10
-            and any(ch.isdigit() for ch in compact)
+    if not 4 <= len(compact) <= 10:
+        return False
+    if all(ch.isdigit() for ch in compact):
+        return len(compact) >= 5
+    return (any(ch.isdigit() for ch in compact)
             and any(ch.isalpha() for ch in compact))
 
 
