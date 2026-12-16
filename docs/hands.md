@@ -1397,7 +1397,8 @@ webhook URL goes whole too, as `[url]`, scheme or not: one table in
 Zapier, IFTTT, Discord, a Mattermost `/hooks/<token>` on any host
 or subpath, fragment included) and a schemeless `www.` address with
 its path and query (a `www.` domain inside an email address goes
-with the address, as `[address]`),
+with the address, as `[address]`, and so does an address that
+overlaps a webhook URL),
 since scrub's URL pass needs a scheme and a bare webhook's secret
 is too short for its key-like pass. An ordinary bare address
 (`example.com/about`, a short `/hooks/` path) stays. Every
