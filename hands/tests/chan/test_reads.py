@@ -120,7 +120,24 @@ class PlainTextTest(Scratch):
                  "Expires=Wed, 21 Oct 2015 07:28:00 GMT; Path=/; HttpOnly",
                  "Set-Cookie: [redacted]"),
                 ("cookie: PHPSESSID=abc123def456ghi789jkl012mno345",
-                 "cookie: [redacted]")):
+                 "cookie: [redacted]"),
+                # A quoted, an empty and a "!"-carrying pair value
+                # are pairs all the same, and the header still
+                # goes whole.
+                ('Cookie: auth="abc123def456ghi789"; theme=dark',
+                 "Cookie: [redacted]"),
+                ("Cookie: theme=; auth=abc123def456ghi789",
+                 "Cookie: [redacted]"),
+                ("Cookie: auth=abc123def456!ghi789",
+                 "Cookie: [redacted]"),
+                # A URL pasted as a pair value goes whole, query
+                # and fragment with it, and the pair after it too.
+                ("Cookie: auth=https://example.com/path?token=abc123secret"
+                 "; theme=dark",
+                 "Cookie: [redacted]"),
+                ("Cookie: auth=https://example.com/path;matrixsecret123"
+                 "; theme=dark",
+                 "Cookie: [redacted]")):
             self.assertEqual(reads.plain(text), expected, text)
         # A named cookie keeps its label and loses only its value,
         # whichever spelling a poster pastes.
@@ -142,6 +159,17 @@ class PlainTextTest(Scratch):
                 "sb-abcdefgh-auth-token=abc123def456ghi789jkl012",
                 "session=abc123def456ghi789jkl012",
                 "sid=abc123def456ghi789",
+                # A leading underscore on the suffixed family, a
+                # "__Host-"/"__Secure-" prefix standing alone, and
+                # a value opening or closing with an underscore or
+                # carrying a "!" inside it.
+                "_app_session=abc123def456",
+                "__Host-sessionid=abc123def456ghi789jkl012",
+                "__Secure-session=abc123def456ghi789jkl012",
+                "__Host-sid=abc123def456ghi789jkl012",
+                "__Secure-app_session=abc123def456ghi789",
+                "sessionid=_abc123def456_",
+                "sessionid=abc123def456!ghi789",
                 'sessionid="abc123def456ghi789jkl012"'):
             name = text.split("=", 1)[0]
             self.assertEqual(reads.plain("leaked " + text + " here"),
@@ -154,11 +182,23 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("leaked sessionid=abc123def456ghi789jkl012. here"),
             "leaked sessionid=[redacted]. here")
+        # A URL pasted as a named value goes whole, query and
+        # fragment with it, so no suffix stands where scrub no
+        # longer reads a URL.
+        for text in ("session=https://example.com/path?token=abc123secret",
+                     "session=https://example.com/path#fragsecret123",
+                     'session="https://example.com/path?token=abc123secret"'):
+            self.assertEqual(reads.plain("leaked " + text + " here"),
+                             "leaked session=[redacted] here", text)
         # Lookalikes stay standing: a recipe, a header naming no
         # pair, an ordinary pair, a short value, a clock, an address
         # and a URL read as they always did.
         for text in ("the cookie recipe is mine",
                      "Cookie: chocolate chip cookies",
+                     # A bare attribute with no pair before it is
+                     # prose, not a header.
+                     "Cookie: secure connection",
+                     "Cookie: HttpOnly cookies are great",
                      "theme=dark and lang=en stay",
                      "the session=closed today, sid=42",
                      "my session count: 42, meet at 12:34:56"):

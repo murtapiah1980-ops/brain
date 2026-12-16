@@ -59,57 +59,76 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: family out here, before scrub runs, from this one table: each row
 #: is a name, its pattern and what stands in its place. I keep the
 #: label a reader needs ("PHPSESSID=[redacted]") and take only the
-#: value. A named value must run to twelve characters, so
-#: "session=closed" and a cookie recipe stay prose; a header I take
-#: whole, every pair in it, because the header itself is the
-#: credential carrier, while "Cookie: chocolate chip" names no pair
-#: and stays.
-_SESSION_COOKIE_VALUE = r"[A-Za-z0-9%][A-Za-z0-9%._~+\-/|:=]{10,}[A-Za-z0-9%]={0,2}"
+#: value, whole: a value may open or close with an underscore and
+#: carry a "!", "?" or "#" inside it, and only a sentence's own
+#: closing punctuation stays standing. A named value must run to
+#: twelve characters, so "session=closed" and a cookie recipe stay
+#: prose; a header I take whole, every pair in it (a quoted or an
+#: empty value included), because the header itself is the
+#: credential carrier, while "Cookie: chocolate chip" and
+#: "Cookie: secure connection" name no pair and stay: a bare
+#: attribute counts only after a pair. A "__Host-"/"__Secure-"
+#: prefix (RFC 6265bis) may stand on any of the names. A value's
+#: characters carry "?" and "#", so a URL pasted as a value goes
+#: whole, query and fragment with it: taken only to the "?", its
+#: suffix would stand where scrub no longer reads a URL at all,
+#: and scrub's whole-URL removal is a promise I keep.
+_SESSION_COOKIE_VALUE = (r"[A-Za-z0-9%_~+.\-!#$*]"
+                         r"[A-Za-z0-9%._~+\-/|:=!#$&'()*@\[\]^{}?`,;\\<>\"]{10,}"
+                         r"[A-Za-z0-9%_~+\-/]={0,2}")
+#: One header pair: an Expires date first, whose comma and spaces
+#: no pair pattern would cross, then a name with a quoted, an empty
+#: or a bare value taken whole to the ";" or the space. A value
+#: that is a URL keeps its ";" segments too, unless the segment
+#: reads as the next pair or attribute, which the header row then
+#: takes in its turn: either way no query or fragment stands.
+_COOKIE_PAIR = (r"(?:expires=[A-Za-z]{3},\s*\d{1,2}\s+[A-Za-z]{3}\s+\d{4}\s+[\d:]{8}\s+GMT"
+                r"|[A-Za-z0-9_.\-]+=(?:\"[^\"]*\"|'[^']*'"
+                r"|[A-Za-z][A-Za-z0-9+.\-]*://[^;\s]*"
+                r"(?:;(?!\s*(?:[A-Za-z0-9_.\-]+=|httponly(?![\w-])"
+                r"|secure(?![\w-])|partitioned(?![\w-])))[^;\s]*)*"
+                r"|[^;\s]*))")
 _SESSION_COOKIES = tuple(
     (name, re.compile(pattern), replacement)
     for name, pattern, replacement in (
-        # A header first, whole: every name=value pair in it, the
-        # bare attributes a Set-Cookie carries, and its Expires
-        # date, whose comma and spaces no pair pattern would cross.
+        # A header first, whole: a pair must open it, and only
+        # after a pair do the bare attributes a Set-Cookie carries
+        # count as part of it.
         ("cookie header",
-         r"(?i)\b((?:set-)?cookie\s*:\s*)"
-         r"(?:expires=[A-Za-z]{3},\s*\d{1,2}\s+[A-Za-z]{3}\s+\d{4}\s+[\d:]{8}\s+GMT"
-         r"|[A-Za-z0-9_.\-]+=[A-Za-z0-9%/\[][A-Za-z0-9%._~+\-/|:=\[\]]*"
-         r"|httponly|secure|partitioned)"
-         r"(?:\s*;\s*(?:expires=[A-Za-z]{3},\s*\d{1,2}\s+[A-Za-z]{3}\s+\d{4}\s+[\d:]{8}\s+GMT"
-         r"|[A-Za-z0-9_.\-]+=[A-Za-z0-9%/\[][A-Za-z0-9%._~+\-/|:=\[\]]*"
-         r"|httponly|secure|partitioned))*",
+         r"(?i)\b((?:set-)?cookie\s*:\s*)" + _COOKIE_PAIR
+         + r"(?:\s*;\s*(?:" + _COOKIE_PAIR
+         + r"|httponly(?![\w-])|secure(?![\w-])|partitioned(?![\w-])))*",
          r"\1[redacted]"),
         # The framework spellings, and the *_session suffix a Rails,
         # Laravel or CodeIgniter app names its cookie with.
         ("framework session cookie",
-         r"(?i)(?<![\w.\-])((?:phpsessid|jsessionid|asp\.net_sessionid"
+         r"(?i)(?<![\w.\-])((?:__(?:host|secure)-)?(?:phpsessid|jsessionid|asp\.net_sessionid"
          r"|\.?aspnetcore\.(?:session|cookies)|connect\.sid|sessionid"
          r"|session_id|_session_id)\s*=\s*)"
          r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
          r"\1[redacted]"),
         ("suffixed session cookie",
-         r"(?i)(?<![\w.\-])((?:[a-z0-9][a-z0-9_.\-]*[_\-.]session"
+         r"(?i)(?<![\w.\-])((?:__(?:host|secure)-)?(?:[a-z0-9_][a-z0-9_.\-]*[_\-.]session"
          r"|__session|_session)\s*=\s*)"
          r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
          r"\1[redacted]"),
         ("wordpress auth cookie",
-         r"(?i)(?<![\w.\-])((?:wordpress_(?:logged_in|sec)_[a-f0-9]+)\s*=\s*)"
+         r"(?i)(?<![\w.\-])((?:__(?:host|secure)-)?(?:wordpress_(?:logged_in|sec)_[a-f0-9]+)\s*=\s*)"
          r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
          r"\1[redacted]"),
         ("remember-me cookie",
-         r"(?i)(?<![\w.\-])((?:remember(?:_user|_me)?_token|remember_me)\s*=\s*)"
+         r"(?i)(?<![\w.\-])((?:__(?:host|secure)-)?(?:remember(?:_user|_me)?_token|remember_me)\s*=\s*)"
          r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
          r"\1[redacted]"),
         ("session-token cookie",
-         r"(?i)(?<![\w.\-])((?:[a-z0-9][a-z0-9_.\-]*session[-_.]token"
+         r"(?i)(?<![\w.\-])((?:__(?:host|secure)-)?(?:[a-z0-9_][a-z0-9_.\-]*session[-_.]token"
          r"|sb-[a-z0-9\-]+-auth-token)\s*=\s*)"
          r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
          r"\1[redacted]"),
         # The bare names last, so a suffixed spelling is read by its
         # own row first.
         ("bare session cookie",
-         r"(?i)(?<![\w.\-])((?:session|sid)\s*=\s*)"
+         r"(?i)(?<![\w.\-])((?:__(?:host|secure)-)?(?:session|sid)\s*=\s*)"
          r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
          r"\1[redacted]"),
     )

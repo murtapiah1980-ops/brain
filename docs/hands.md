@@ -1393,12 +1393,16 @@ the adult boards cannot be put in.
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`). I also
 take a session cookie out from one table in `chan/reads.py`, whichever
-spelling it uses: a `Cookie:` or `Set-Cookie:` header whole, or a named
-session cookie (`PHPSESSID=`, `connect.sid=`, `sessionid=`, a
-`*_session=`, a `wordpress_logged_in_...=`) with only its value gone,
-leaving `[redacted]`; a cookie recipe, a header naming no pair and
-`theme=dark` stay prose. Every post is screened by the guard's lexicon at its strictest
-reading (outbound, as if Teeny said it) and a post with any match, even one
+spelling it uses: a `Cookie:` or `Set-Cookie:` header whole (a quoted
+or an empty pair value included, a bare attribute counting only after
+a pair), or a named session cookie (`PHPSESSID=`, `connect.sid=`,
+`sessionid=`, a `*_session=` even with a leading underscore, a
+`wordpress_logged_in_...=`, any of them under a `__Host-`/`__Secure-`
+prefix) with only its value gone, whole, leaving `[redacted]`; a URL
+pasted as a value goes whole with its query and fragment, and a
+cookie recipe, a header naming no pair (`Cookie: secure connection`)
+and `theme=dark` stay prose. Every post is screened by the guard's
+lexicon at its strictest reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
 (`dropped.screened`). A premise is dropped only for a slur
 (`teeny_hands/slurs.py`). Pinned and closed threads (`dropped.pinned`), a
