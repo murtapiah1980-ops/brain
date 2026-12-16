@@ -1392,7 +1392,8 @@ the adult boards cannot be put in.
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`). A
-Tajik Gauss-Kruger coordinate goes too: a zone-12-to-13 easting across the whole zone width and a northing of roughly 4100-4699 km, an attached `@domain` or glued run with it,
+Tajik Gauss-Kruger coordinate goes too, with or without decimal
+fractions: a zone-12-to-13 easting across the whole zone width and a northing of roughly 4100-4699 km, an attached `@domain` or glued run with it,
 split by a comma, fullwidth comma, semicolon or whitespace (a line
 break included); ordinary numbers outside those ranges and dotted
 lookalikes stay. Every
