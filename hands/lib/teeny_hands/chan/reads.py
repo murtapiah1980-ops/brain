@@ -51,13 +51,14 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
-#: A Nepalese UTM decimal coordinate: a
+#: A Nepalese UTM coordinate: a
 #: six-digit easting of roughly 200-799 thousand metres
 #: and a seven-digit northing of roughly 2.9-3.39 million,
-#: in either order.
+#: in either order, at metre precision or with decimals,
+#: each number optionally carrying its E/N suffix.
 #: No URL, email, IP or key-like run matches it, so a location
 #: was left whole.
-_NEPALESE_UTM = re.compile(r"(?<![\d.])(?:(?:[2-7]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:29\d{5}|3[0-3]\d{5})\.\d+|(?:29\d{5}|3[0-3]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:[2-7]\d{5})\.\d+)(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_NEPALESE_UTM = re.compile(r"(?<![\d.])(?:(?:[2-7]\d{5})(?:\.\d+)?(?: ?[Ee](?![A-Za-z0-9]))?(?:[,，;]\s*|\s+)(?:29\d{5}|3[0-3]\d{5})(?:\.\d+)?(?: ?[Nn](?![A-Za-z0-9]))?|(?:29\d{5}|3[0-3]\d{5})(?:\.\d+)?(?: ?[Nn](?![A-Za-z0-9]))?(?:[,，;]\s*|\s+)(?:[2-7]\d{5})(?:\.\d+)?(?: ?[Ee](?![A-Za-z0-9]))?)(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
