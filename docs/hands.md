@@ -1393,9 +1393,10 @@ the adult boards cannot be put in.
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`). A
 Ukrainian UCS-2000 coordinate goes too: a zone-prefixed easting
-(zones 4-7) and a northing of roughly 4800-5899 km, with or without
-decimal fractions, split by a comma, fullwidth comma, semicolon or
-whitespace (a line break included; a blank-rendering character in
+(zones 4-7) and a northing of roughly 4800-5899 km, in either order
+and labelled (`x=` the northing, `y=` the easting) or not, with or
+without decimal fractions, split by a comma, fullwidth comma,
+semicolon or whitespace (a line break included; a blank-rendering character in
 or between the numbers does not hide it), an attached `@domain` with
 it; ordinary numbers outside those ranges and dotted lookalikes
 stay. Every
