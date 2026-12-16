@@ -1400,8 +1400,8 @@ the guard would pass to its judge, is dropped and only counted
 board's standing "General" threads (`dropped.general`) and premises under 24
 characters (`dropped.empty`) are dropped too. An Albanian
 Gauss-Kruger decimal coordinate pair (easting and northing each
-roughly 4300-4799 km) is taken out too; ordinary numbers and dotted
-lookalikes stay. No name, tripcode, poster id,
+roughly 4300-4799 km, with or without E/N axis labels) is taken out too;
+ordinary numbers and dotted lookalikes stay. No name, tripcode, poster id,
 country or picture is ever read out. Every answer is `untrusted`.
 
 | Verb | | Does |
