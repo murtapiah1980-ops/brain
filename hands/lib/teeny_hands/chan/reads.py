@@ -71,6 +71,34 @@ _IPV6 = re.compile(r"\b(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}\b"
 #: the boundary refuses only a longer digit or a dot followed by a digit,
 #: so "...192.0.2.1." and "[...]:80" still go.
 _EMBEDDED = re.compile(r"(?:[0-9A-Fa-f]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)")
+#: An opaque URI: a scheme and a colon, with no "//" for scrub's URL
+#: pattern to hold on to. I take every one of these out whole from this
+#: one table, grouped by what the scheme carries -- a contact, a payment
+#: target, a piece of content, a place -- instead of one pattern per
+#: scheme. Left to scrub, the address inside was redacted at best and
+#: the rest stood: a mailto subject, a payment label or memo, a magnet
+#: display name, a matrix or geo address whole. The shared tail policy
+#: is the webhook one: it stops at whitespace or a quote, an apostrophe
+#: inside the URI goes with it while one quoting the URI stays, and the
+#: sentence punctuation after the URI is never eaten. A scheme followed
+#: by a space is prose ("matrix: the film"), not a URI, and stays.
+_OPAQUE_URI_SCHEMES = (
+    ("contact", ("mailto", "xmpp", "sip", "sips", "tel", "sms", "callto",
+                 "matrix")),
+    ("payment", ("bitcoin", "bitcoincash", "litecoin", "dogecoin",
+                 "zcash", "monero", "ethereum", "solana", "ripple",
+                 "cardano", "tezos", "algorand", "stellar", "lightning",
+                 "payto")),
+    ("content", ("magnet", "ipfs", "ipns", "nostr", "ssb", "dat",
+                 "hyper")),
+    ("place", ("geo",)),
+)
+_OPAQUE_URI = re.compile(
+    r"(?<![A-Za-z0-9+.-])(?:"
+    + "|".join(scheme for _kind, schemes in _OPAQUE_URI_SCHEMES
+               for scheme in schemes)
+    + r"):(?=\S)(?:(?:[^\s<>\"']|'(?=\S))*[^\s<>\"'.,;:!?)\]}])",
+    re.IGNORECASE)
 #: A board's standing threads ("/hor/ - Horror General", "/ng/ - Nobody
 #: General"): a hangout reposted every few days, never a premise.
 #: Only those standing shapes count: a subject that merely says
@@ -113,7 +141,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", _OPAQUE_URI.sub("[url]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

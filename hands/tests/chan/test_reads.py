@@ -102,6 +102,53 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
                          "aa:bb-cc:dd-ee:ff")
 
+    def test_an_opaque_uri_is_taken_out_whole_from_one_table(self):
+        # A scheme with a colon and no "//" gave scrub's URL pattern
+        # nothing to hold on to: the address inside was redacted at best
+        # and the subject, label, memo or display name after it stood,
+        # and a matrix or geo address left whole. I take every scheme
+        # in my table out whole, query and all, as one [url].
+        for scheme in ("mailto", "xmpp", "sip", "sips", "tel", "sms",
+                       "callto", "matrix", "bitcoin", "bitcoincash",
+                       "litecoin", "dogecoin", "zcash", "monero",
+                       "ethereum", "solana", "ripple", "cardano", "tezos",
+                       "algorand", "stellar", "lightning", "payto",
+                       "magnet", "ipfs", "ipns", "nostr", "ssb", "dat",
+                       "hyper", "geo"):
+            self.assertEqual(
+                reads.plain(f"x {scheme}:someone?note=secret y"),
+                "x [url] y", scheme)
+            self.assertEqual(
+                reads.plain(f"x {scheme.upper()}:abc123 y"),
+                "x [url] y", scheme)
+        for text, expected in (
+                ("mail mailto:jane.doe@example.com?subject=secret please",
+                 "mail [url] please"),
+                ("pay bitcoin:1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
+                 "?amount=0.5&label=rent.", "pay [url]."),
+                ("send ethereum:0xde0B295669a9FD93d5F28D9Ec85E40f4cb697BAe"
+                 "@1/transfer?address=0x1111111111111111111111111111111111111111"
+                 "&uint256=5 please", "send [url] please"),
+                ("get magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef"
+                 "01234567&dn=secret-file, ok", "get [url], ok"),
+                ("chat matrix:u/jane:matrix.org please", "chat [url] please"),
+                ("at geo:37.7749,-122.4194;u=35?q=home please",
+                 "at [url] please"),
+                ("text sms:+15550101234?body=secret please",
+                 "text [url] please"),
+                ("see (bitcoin:abc123) ok", "see ([url]) ok"),
+                ("see 'bitcoin:abc123' ok", "see '[url]' ok"),
+                ("see bitcoin:abc123?label=it's-mine ok", "see [url] ok")):
+            self.assertEqual(reads.plain(text), expected, text)
+        # Prose with a colon is not a URI and stays: a clock, a scope
+        # separator, a scheme followed by a space, an unknown scheme.
+        for text in ("meet at 12:34:56 today", "use std::vector v",
+                     "note: hello there", "matrix: the film",
+                     "bitcoin: is a coin", "ratio 3:2 today",
+                     "custom:thing stays",
+                     "paper doi:10.1000/xyz123 please"):
+            self.assertEqual(reads.plain(text), text, text)
+
 
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
