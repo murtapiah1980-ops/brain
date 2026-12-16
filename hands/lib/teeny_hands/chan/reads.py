@@ -55,13 +55,13 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: rule runs per line afterwards, and a coordinate first could eat
 #: the scheme and leave the host and path standing.
 _URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
-#: A Kyrgyz Gauss-Kruger decimal coordinate: a zone-12-to-13
-#: easting, then a northing of roughly 4400-4999 km. A run glued
+#: A Kyrgyz Gauss-Kruger decimal coordinate: a zone-12-to-14
+#: easting, then a northing of roughly 4300-4999 km. A run glued
 #: to either end goes with it whole: taking the digits alone would
 #: leave a tail too short for scrub's key-like rule to catch.
 #: No URL, email, IP or key-like run matches it, so a location
 #: was left whole.
-_KYRGYZ_GK = re.compile(r"(?<![\w.-])(?:[A-Za-z0-9_-]*[A-Za-z_-]|\d+)?(?:(?:1[2-3])[3-7]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:(?:4[4-9])\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,}|[A-Za-z_-][A-Za-z0-9_-]*)?(?!\d|\.\d)")
+_KYRGYZ_GK = re.compile(r"(?<![\w.-])(?:[A-Za-z0-9_-]*[A-Za-z_-]|\d+)?(?:(?:1[2-4])[3-7]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:(?:4[3-9])\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,}|[A-Za-z_-][A-Za-z0-9_-]*)?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
