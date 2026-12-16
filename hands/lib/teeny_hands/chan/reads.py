@@ -120,6 +120,12 @@ _PRIVATE_KEY_FOOTER = re.compile(
 #: inside a block ends my walk before it, never joins the body.
 _ARMOR_DELIMITER = re.compile(r"(?<!-)-{3,}[ \t]*(?:BEGIN|END)\b",
                               re.IGNORECASE)
+#: A new block's opener: the segment of a header's own line I
+#: examine ends here, so several incomplete openers on one line
+#: each read only up to the next opener, never the rest of the
+#: line over and over.
+_BEGIN_DELIMITER = re.compile(r"(?<!-)-{3,}[ \t]*BEGIN\b",
+                              re.IGNORECASE)
 #: A greentext quote prefix: a block quoted line by line keeps its
 #: ">" on every armored line, so my walk reads through it.
 _GREENTEXT = re.compile(r"[ \t]*(?:>[ \t]?)+")
@@ -161,6 +167,24 @@ def _armor_tokens(text: str) -> bool:
     of a block written on its header's own line."""
     return all(_PRIVATE_KEY_TOKEN.fullmatch(token)
                for token in text.split())
+
+
+def _spaced_armor(line: str) -> bool:
+    """True when LINE is a body rewrapped as short space-separated
+    groups: uniform armored groups (the last may be a padded
+    tail), enough of them to be a body and not a phrase. I take
+    such a line footerless too -- left standing, an earlier
+    redaction could pull it inside a preview clip -- while
+    prose, whose words run uneven or too few, stays."""
+    groups = line.split()
+    if len(groups) < 2 or not all(
+            _PRIVATE_KEY_TOKEN.fullmatch(group) for group in groups):
+        return False
+    width = len(groups[0])
+    return (4 <= width <= 16
+            and all(len(group) == width for group in groups[:-1])
+            and 2 <= len(groups[-1]) <= width
+            and (len(groups) >= 3 or width >= 8))
 
 
 def _unquoted(line: str) -> tuple[int, str]:
@@ -216,12 +240,21 @@ def _private_key_end(text: str, header: re.Match[str]) -> int:
     if line_end < 0:
         line_end = len(text)
     rest = text[header.end():line_end]
-    footer_end = _matching_footer_end(rest, label)
+    begin = _BEGIN_DELIMITER.search(rest)
+    segment = rest[:begin.start()] if begin else rest
+    footer_end = _matching_footer_end(segment, label)
     if footer_end is not None:
         return header.end() + footer_end
-    if rest.strip() and not _armor_rest(rest, label):
+    if segment.strip():
+        if not _armor_rest(segment, label):
+            return header.end()
+        if begin is not None:
+            return header.end() + begin.start()
+        end = line_end
+    elif begin is not None:
         return header.end()
-    end = line_end if rest.strip() else header.end()
+    else:
+        end = header.end()
     pos = line_end + 1
     while pos <= len(text):
         next_end = text.find("\n", pos)
@@ -233,13 +266,16 @@ def _private_key_end(text: str, header: re.Match[str]) -> int:
             if footer_end is not None:
                 return pos + quote + footer_end
             if not (_PRIVATE_KEY_ARMOR.fullmatch(line)
+                    or _spaced_armor(line)
                     or (_PRIVATE_KEY_FOOTER.search(line)
                         and _armor_rest(line, label))):
-                # A body rewrapped with spaces between its groups
-                # reads like prose, so I take it only when the
-                # lines after it are armored too and its own
-                # footer closes the block; prose that merely
-                # stands before a later block stays.
+                # A body rewrapped with spaces between uneven
+                # groups reads like prose, so I take it only
+                # when the lines after it are armored too and
+                # its own footer closes the block; prose that
+                # merely stands before a later block stays.
+                # Uniform short groups (_spaced_armor) go
+                # footerless above.
                 if _armor_tokens(line) and not _ARMOR_DELIMITER.search(
                         line):
                     ahead = next_end + 1

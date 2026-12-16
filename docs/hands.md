@@ -1399,8 +1399,12 @@ would stand. I bound each block to its own armored lines -- blank
 lines, CRLF breaks and greentext quote prefixes included -- so a
 truncated block stops at the prose after it and never reaches a
 later block's footer, prose or a public key between the two stays,
-and only a footer carrying the header's own label closes a block,
-so a mismatched footer among the body does not end it early. Every
+a footerless body rewrapped as short space-separated groups goes
+too, so an earlier redaction cannot pull it inside a preview clip,
+several incomplete openers on one line each read only up to the
+next opener, and only a footer carrying the header's own label
+closes a block, so a mismatched footer among the body does not
+end it early. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

@@ -229,6 +229,34 @@ class PlainTextTest(Scratch):
                         "REVGREVGREVGREVG<br>"
                         "-----END PRIVATE KEY-----"),
             "[private key]\nthat is all\n[private key]")
+        # A footerless body rewrapped as short space-separated
+        # groups goes too, blank lines and greentext included:
+        # left standing, an earlier redaction could pull it
+        # inside a preview clip. Prose of uneven words stays.
+        for text in ("-----BEGIN PRIVATE KEY-----<br>"
+                     "MIIE vgIB ADAN Bg==<br>"
+                     "QUJD REVG R0hJ SktM<br>that is all",
+                     "-----BEGIN PRIVATE KEY-----<br><br><br>"
+                     "MIIE vgIB ADAN Bg==<br>that is all",
+                     "-----BEGIN PRIVATE KEY-----<br>"
+                     "MIIEvgIB ADANBg==<br>that is all"):
+            self.assertEqual(reads.plain(text),
+                             "[private key]\nthat is all", text)
+        self.assertEqual(
+            reads.plain(">-----BEGIN PRIVATE KEY-----<br>"
+                        ">MIIE vgIB ADAN Bg==<br>that is all"),
+            ">[private key]\nthat is all")
+        # Several incomplete openers on one line each read only
+        # up to the next opener, and a body standing before
+        # that next opener goes with its own header.
+        self.assertEqual(
+            reads.plain("-----BEGIN PRIVATE KEY----- QUJD QUJD "
+                        "-----BEGIN PRIVATE KEY----- REVGREVG "
+                        "-----END PRIVATE KEY----- ok"),
+            "[private key][private key] ok")
+        self.assertEqual(
+            reads.plain(("-----BEGIN PRIVATE KEY----- x x x ")
+                        * 200).count("[private key]"), 200)
         # A comment that is one long dash run is read once, at the
         # start of the run, not once per dash.
         self.assertEqual(reads.plain("-" * 5000), "[redacted]")
@@ -409,12 +437,19 @@ class ThreadTest(Scratch):
                      "com": "-----BEGIN PRIVATE KEY-----<br>" + body
                             + "<br>-----END PRIVATE KEY-----<br>"
                               "-----BEGIN PRIVATE KEY-----<br><br><br>"
-                              "SECRETfragment99<br>tail prose here"})
+                              "SECRETfragment99<br>tail prose here"},
+                    {"no": 9, "resto": 7, "time": int(T0),
+                     "com": "-----BEGIN PRIVATE KEY-----<br>" + body
+                            + "<br>-----END PRIVATE KEY-----<br>"
+                              "-----BEGIN PRIVATE KEY-----<br>"
+                              "SECR ETfr agme nt99<br>"
+                              "tail prose here"})
         got = reads.thread("x", 7, 20)
         self.assertEqual(got["posts"][0]["text"],
                          "[private key]\nthat is all")
         self.assertNotIn("QUJDQUJDQUJDQUJD", json.dumps(got))
         self.assertNotIn("SECRETfragment99", json.dumps(got))
+        self.assertNotIn("SECR ETfr agme nt99", json.dumps(got))
         self.assertIn("tail prose here", got["posts"][1]["text"])
 
     def test_only_this_threads_numbered_posts_leave_the_hand(self):
