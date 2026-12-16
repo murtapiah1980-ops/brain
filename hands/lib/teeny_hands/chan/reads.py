@@ -51,11 +51,12 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
-#: A Vietnamese VN-2000 decimal coordinate: a six-digit easting,
-#: then a northing of roughly 800-2499 km.
+#: A Vietnamese VN-2000 decimal coordinate: a six-digit easting
+#: and a northing of roughly 800-2499 km, in either order (the
+#: standard (X, Y) spelling puts the northing first).
 #: No URL, email, IP or key-like run matches it, so a location
 #: was left whole.
-_VIETNAMESE_VN2000 = re.compile(r"(?<![\d.])(?:[3-7]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:[89]\d{5}|[12]\d{6})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_VIETNAMESE_VN2000 = re.compile(r"(?<![\d.])(?:(?:[3-7]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:[89]\d{5}|[12]\d{6})\.\d+|(?:[89]\d{5}|[12]\d{6})\.\d+(?:[,，;]\s*|\s+)(?:[3-7]\d{5})\.\d+)(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
