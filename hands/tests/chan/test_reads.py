@@ -41,6 +41,14 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("meet at 6589012.12, 1567890.12 ok"),
             "meet at [address] ok")
+        # RT90 is conventionally written as integer metres: that form
+        # goes too, in either order.
+        self.assertEqual(
+            reads.plain("meet at 1567890, 6589012 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6589012, 1567890 ok"),
+            "meet at [address] ok")
         self.assertEqual(
             reads.plain("meet at 1567890.12\n6589012.12 ok"),
             "meet at [address] ok")
