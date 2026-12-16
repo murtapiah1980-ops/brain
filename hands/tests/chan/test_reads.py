@@ -50,6 +50,18 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("mail 532456.12,2567890.12@example.com ok"),
             "mail [address] ok")
+        # A coordinate overlapping a URL, a key-like run or an email
+        # takes the whole overlapping span with it: no host, path, query,
+        # key prefix or domain is left behind.
+        self.assertEqual(
+            reads.plain("see 532456.12,2567890.12@foo.https://example.com/private?token=abc ok"),
+            "see [address] ok")
+        self.assertEqual(
+            reads.plain("key abcdefghijklmnopqrstuvwxyz532456.12, 2567890.12 ok"),
+            "key [redacted] ok")
+        self.assertEqual(
+            reads.plain("mail 532456.12,2567890.12+@example.com ok"),
+            "mail [address] ok")
         self.assertEqual(
             reads.plain("room 14 on floor 4"),
             "room 14 on floor 4")
