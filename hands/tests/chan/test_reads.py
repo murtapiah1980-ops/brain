@@ -102,6 +102,80 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
                          "aa:bb-cc:dd-ee:ff")
 
+    def test_medical_identifiers_are_taken_out_from_one_table(self):
+        # A medical identifier is an address: an NHS number is ten
+        # digits, a medical record or patient number shorter
+        # still, and a health-insurance member id in between, so
+        # none of the family reaches scrub's key-like screen and
+        # a poster's care left my hand whole. I take every
+        # spelling out from one table; a label, a check digit or
+        # a printed hyphenation is what tells a real one from a
+        # lookalike, which stays standing. The examples are
+        # built, not anyone's real identifiers.
+        for text, expected in (
+            ("my NHS number is 943 476 5919 ok",
+             "my NHS number is [address] ok"),
+            ("NHS number: 9434765919 ok", "NHS number: [address] ok"),
+            ('"nhs_number": "943 476 5919" ok',
+             '"nhs_number": "[address]" ok'),
+            # A labelled NHS number is held to its shape, not the
+            # check digit: the label already says what it is.
+            ("NHS no. 943 476 5918 ok", "NHS no. [address] ok"),
+            ("MBI: 1EG4-TE5-MK73 ok", "MBI: [address] ok"),
+            ("Medicare Beneficiary Identifier 1EG4TE5MK73 ok",
+             "Medicare Beneficiary Identifier [address] ok"),
+            ("medical record number 00123456 ok",
+             "medical record number [address] ok"),
+            ("MRN: AB123456 ok", "MRN: [address] ok"),
+            ('"mrn": "AB-123-456" ok', '"mrn": "[address]" ok'),
+            ("patient ID P1234567 ok", "patient ID [address] ok"),
+            ("patient number: 12345678 ok",
+             "patient number: [address] ok"),
+            ("patient account number PA987654 ok",
+             "patient account number [address] ok"),
+            ("hospital number H1234567 ok",
+             "hospital number [address] ok"),
+            ("health insurance member ID XYZ123456789 ok",
+             "health insurance member ID [address] ok"),
+            ("insurance subscriber number SUB123456 ok",
+             "insurance subscriber number [address] ok"),
+            ("Medicaid ID 123456789012 ok", "Medicaid ID [address] ok"),
+            ("health card number 1234-567-890-AB ok",
+             "health card number [address] ok"),
+            ("health card number 1234 567 890 ok",
+             "health card number [address] ok"),
+            ("prescription number RX1234567 ok",
+             "prescription number [address] ok"),
+            # A space never joins a generic value, so the count
+            # after a prescription number stays.
+            ("Rx #1234567, 30 tablets ok", "Rx #[address], 30 tablets ok"),
+            ("CHI number 0101801234 ok", "CHI number [address] ok"),
+            ("community health index number 0101801234 ok",
+             "community health index number [address] ok"),
+            # A bare NHS number needs no label when its check
+            # digit agrees; a bare MBI in its printed hyphenation
+            # needs none either.
+            ("the card 943 476 5919 ok", "the card [address] ok"),
+            ("the card 1EG4-TE5-MK73 ok", "the card [address] ok"),
+            # Lookalikes: a bare NHS number whose check digit
+            # disagrees, an S where no MBI holds one, a label with
+            # a word or a bare short number after it, a date. All
+            # stay.
+            ("the card 943 476 5918 ok", "the card 943 476 5918 ok"),
+            ("the card 1EG4-SE5-MK73 ok", "the card 1EG4-SE5-MK73 ok"),
+            ("NHS number 123 ok", "NHS number 123 ok"),
+            ("patient id is required ok", "patient id is required ok"),
+            ("the patient is ready ok", "the patient is ready ok"),
+            ("hospital number is on the sign ok",
+             "hospital number is on the sign ok"),
+            ("prescription number 7 ok", "prescription number 7 ok"),
+            ("MRN: 2026-12-16 ok", "MRN: 2026-12-16 ok"),
+            ("meet at 12:34:56 on 2026-12-16",
+             "meet at 12:34:56 on 2026-12-16"),
+            ("score 943 476 591 ok", "score 943 476 591 ok"),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
 
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):

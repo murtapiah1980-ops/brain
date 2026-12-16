@@ -48,6 +48,128 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Medical identifiers, one table for the whole family instead of
+#: one pattern per spelling. scrub.py is frozen, and none of these
+#: shapes reaches its key-like screen: an NHS number is ten
+#: digits, a medical record or patient number shorter still, and
+#: a health-insurance member id in between, so a poster's care
+#: left my hand whole -- the numbers their hospital, insurer and
+#: pharmacy know them by. Each row is a name, its pattern and the
+#: check its value must pass; a labelled row keeps its label
+#: ("NHS number [address]") and takes only the value, because the
+#: label is the context a bare shape lacks (a patient number is
+#: just digits). A bare row needs no label only where the shape
+#: itself is unmistakable: an NHS number in its printed 3-3-4
+#: spacing whose check digit agrees, and a Medicare Beneficiary
+#: Identifier in its printed hyphenation. A labelled NHS number
+#: is not held to the check digit -- the label already says what
+#: it is, typo and all.
+
+def _is_medical(value: str) -> bool:
+    # A medical identifier carries a digit and runs five to
+    # twenty characters once its separators go; a word after the
+    # label ("patient id is required"), a bare short number
+    # ("prescription number 7") and a date are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    return (5 <= len(compact) <= 20
+            and any(ch.isdigit() for ch in compact)
+            and len(set(compact)) > 1
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
+
+
+def _is_nhs(value: str) -> bool:
+    # The bare shape is the label only when its tenth digit is
+    # the modulus-11 check digit the other nine compute.
+    digits = [ch for ch in value if ch.isdigit()]
+    if len(digits) != 10 or len(set(digits)) == 1:
+        return False
+    total = sum(int(d) * w for d, w in zip(digits, range(10, 1, -1)))
+    check = 11 - total % 11
+    return int(digits[9]) == (0 if check == 11 else check)
+
+
+# A value as it is printed: hyphenated groups or one run. A
+# space never joins a generic value, so the number after it
+# ("prescription number 1234567, 30 tablets") is never taken.
+_MEDICAL_VALUE = (r"([A-Za-z0-9]{2,}(?:-[A-Za-z0-9]{2,})+"
+                  r"|[A-Za-z0-9]{5,20})(?![A-Za-z0-9-])")
+# The separator may be a colon, an equals, the word "is", or the
+# quotes of a pasted JSON pair.
+_MEDICAL_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+
+_MEDICAL_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # Labelled rows first, so a label is never left standing
+        # over a value a bare row took.
+        ("NHS number",
+         r"\b((?i:NHS[\s_-](?:number|no\.?|#)|NHS)"
+         + _MEDICAL_SEP + r")"
+         r"(\d{3} \d{3} \d{4}|\d{10})(?!\d)",
+         _is_medical),
+        ("Medicare Beneficiary Identifier",
+         r"\b((?i:Medicare[\s_-]Beneficiary[\s_-]Identifier|MBI)"
+         + _MEDICAL_SEP + r")"
+         r"([1-9][A-Za-z][A-Za-z0-9]\d-?[A-Za-z][A-Za-z0-9]\d-?"
+         r"[A-Za-z]{2}\d{2})(?![A-Za-z0-9-])",
+         _is_medical),
+        ("medical record number",
+         r"\b((?i:medical[\s_-]record[\s_-](?:number|no\.?|id|#)"
+         r"|MRN)" + _MEDICAL_SEP + r")" + _MEDICAL_VALUE,
+         _is_medical),
+        ("patient identifier",
+         r"\b((?i:patient[\s_-](?:account[\s_-])?"
+         r"(?:id|identifier|number|no\.?)"
+         r"|hospital[\s_-](?:number|no\.?|id))"
+         + _MEDICAL_SEP + r")" + _MEDICAL_VALUE,
+         _is_medical),
+        ("health insurance member identifier",
+         r"\b((?i:(?:health[\s_-])?(?:insurance|plan)[\s_-]"
+         r"(?:member|subscriber|policy)[\s_-](?:id|number|no\.?)"
+         r"|Medicaid[\s_-](?:id|number|no\.?)"
+         r"|health[\s_-]card[\s_-](?:number|no\.?|id))"
+         + _MEDICAL_SEP + r")"
+         r"(\d{4}[ -]\d{3}[ -]\d{3}(?:-[A-Z]{2})?"
+         r"|[A-Za-z0-9]{2,}(?:-[A-Za-z0-9]{2,})+"
+         r"|[A-Za-z0-9]{5,20})(?![A-Za-z0-9-])",
+         _is_medical),
+        ("prescription number",
+         r"\b((?i:prescription[\s_-](?:number|no\.?|#)"
+         r"|Rx[\s_-]?(?:number|no\.?|#))"
+         + _MEDICAL_SEP + r")" + _MEDICAL_VALUE,
+         _is_medical),
+        ("community health index number",
+         r"\b((?i:community[\s_-]health[\s_-]index"
+         r"(?:[\s_-](?:number|no\.?))?|CHI[\s_-](?:number|no\.?)"
+         r"|H&C[\s_-](?:number|no\.?))"
+         + _MEDICAL_SEP + r")" + _MEDICAL_VALUE,
+         _is_medical),
+        # Bare rows: the shape is the label.
+        ("bare NHS number",
+         r"(?<!\d)\d{3} \d{3} \d{4}(?!\d)",
+         _is_nhs),
+        ("bare Medicare Beneficiary Identifier",
+         r"(?<![A-Za-z0-9])[1-9][AC-HJKMNP-RT-Yac-hjkmnp-rt-y]"
+         r"[A-Za-z0-9]\d-[AC-HJKMNP-RT-Yac-hjkmnp-rt-y][A-Za-z0-9]\d-"
+         r"[AC-HJKMNP-RT-Yac-hjkmnp-rt-y]{2}\d{2}(?![A-Za-z0-9-])",
+         _is_medical),
+    )
+)
+
+
+def _take_medical_identifiers(line: str) -> str:
+    """LINE with every medical identifier in
+    _MEDICAL_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _MEDICAL_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            if match.lastindex and match.lastindex >= 2:
+                return (match.group(1) + "[address]"
+                        if check(match.group(2)) else match.group(0))
+            return "[address]" if check(match.group(0)) else match.group(0)
+        line = pattern.sub(out, line)
+    return line
+
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +235,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_medical_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
