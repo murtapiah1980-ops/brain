@@ -124,7 +124,11 @@ def plain(value: Any) -> str:
     parser = _Text()
     parser.feed(value)
     parser.close()
-    text = _PL2000.sub(_pl2000_replacement, _REPLY_LINK.sub("", "".join(parser.parts)))
+    # The coordinate pass runs before the reply links go too: a
+    # ">>5792500, 7501234" pair would otherwise lose its northing
+    # to the reply-link pass and leave the rest standing.
+    text = _PL2000.sub(_pl2000_replacement, "".join(parser.parts))
+    text = _PL2000.sub(_pl2000_replacement, _REPLY_LINK.sub("", text))
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
