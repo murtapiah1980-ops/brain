@@ -51,11 +51,11 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
-#: A Turkish TUREF TM30 decimal coordinate: an easting of roughly
+#: A Turkish TUREF TM30 coordinate: an easting of roughly
 #: 100-899 km, then a northing of roughly 4000-4999 km.
 #: No URL, email, IP or key-like run matches it, so a location
 #: left whole.
-_TM30 = re.compile(r"(?<![\d.])(?:[1-8]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:4\d{6})\.\d+(?:@(?![\w.-]*://)[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_TM30 = re.compile(r"(?<![\d.])(?:[1-8]\d{5})(?:\.\d+)?(?:[,，;]\s*|\s+)(?:4\d{6})(?:\.\d+)?(?:@(?![\w.-]*://)[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
