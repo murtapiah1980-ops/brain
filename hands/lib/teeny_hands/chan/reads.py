@@ -51,11 +51,11 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
-#: An Albanian Gauss-Kruger decimal coordinate: a zone 4 easting,
-#: then a northing of roughly 4300-4799 km.
+#: An Albanian Gauss-Kruger decimal coordinate: an easting of roughly
+#: 4300-4799 km, then a northing in the same range.
 #: No URL, email, IP or key-like run matches it, so a location
 #: was left whole.
-_ALBANIAN_GK = re.compile(r"(?<![\d.])(?:43\d{5})\.\d+(?:[,，;]\s*|\s+)(?:4[3-7]\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_ALBANIAN_GK = re.compile(r"(?<![\d.])(?:4[3-7]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:4[3-7]\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
