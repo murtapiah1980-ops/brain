@@ -145,6 +145,20 @@ class PlainTextTest(Scratch):
              "engine number [address] ok"),
             ("vehicle title number 12345678AB ok",
              "vehicle title number [address] ok"),
+            # The label spellings people actually write: "VIN
+            # number", "VIN no." and "licence plate number" reach
+            # the value too.
+            ("VIN number: WP0ZZZ99ZTS392124 ok",
+             "VIN number: [address] ok"),
+            ("VIN no. WP0ZZZ99ZTS392124 ok",
+             "VIN no. [address] ok"),
+            ("licence plate number ab12 cde ok",
+             "licence plate number [address] ok"),
+            # A vehicle shape inside a larger sensitive span
+            # never splits it: the email and the key-like token
+            # go whole, as they did before this table.
+            ("john.1HGCM82633A004352@example.com", "[address]"),
+            ("abcdefghij_1HGCM82633A004352_klmnopqrst", "[redacted]"),
             # Lookalikes: a bare VIN whose check digit disagrees,
             # an I where no VIN holds one, a label with a word or
             # a bare number after it, a model code. All stay.
