@@ -25,7 +25,7 @@ from typing import Any, Mapping
 from .. import hand
 from ..readcache import ReadCache
 from ..rest import RestApi
-from ..scrub import scrub
+from ..scrub import _KEYISH, _URL, scrub
 from . import client
 
 MINUTE = 60.0
@@ -111,6 +111,42 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(data)
 
 
+def _take_out_bangladesh_tm(text: str) -> str:
+    """I take out each Bangladesh TM coordinate with any URL, email or
+    key-like span it overlaps, whole: masking the coordinate alone could
+    leave a URL host, path and query, an email domain, or the prefix of a
+    key-like run behind. Spans that overlap no coordinate are left for the
+    passes below, exactly as before."""
+    spans = [(match.start(), match.end(), "[address]", True)
+             for match in _BANGLADESH_TM.finditer(text)]
+    if not spans:
+        return text
+    spans += [(match.start(), match.end(), "[url]", False)
+              for match in _URL.finditer(text)]
+    spans += [(match.start(), match.end(), "[address]", False)
+              for match in _EMAIL.finditer(text)]
+    spans += [(match.start(), match.end(), "[redacted]", False)
+              for match in _KEYISH.finditer(text)]
+    spans.sort(key=lambda span: (span[0], -span[1]))
+    merged: list[list[Any]] = []
+    for start, end, label, coordinate in spans:
+        if merged and start < merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+            merged[-1][3] = merged[-1][3] or coordinate
+        else:
+            merged.append([start, end, label, coordinate])
+    out: list[str] = []
+    at = 0
+    for start, end, label, coordinate in merged:
+        if not coordinate:
+            continue
+        out.append(text[at:start])
+        out.append(label)
+        at = end
+    out.append(text[at:])
+    return "".join(out)
+
+
 def plain(value: Any) -> str:
     """A comment as plain text: no reply links, no addresses, nothing
     key-like; lines kept, blank runs folded. "" for a non-string."""
@@ -119,7 +155,7 @@ def plain(value: Any) -> str:
     parser = _Text()
     parser.feed(value)
     parser.close()
-    text = _BANGLADESH_TM.sub("[address]", _REPLY_LINK.sub("", "".join(parser.parts)))
+    text = _take_out_bangladesh_tm(_REPLY_LINK.sub("", "".join(parser.parts)))
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
