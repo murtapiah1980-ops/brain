@@ -55,6 +55,13 @@ class PlainTextTest(Scratch):
             reads.plain("A" * 24 + "13483210.12;4748321.87"),
             "[address]")
         self.assertEqual(
+            reads.plain(
+                "13483210.12,4748321.87https://example.com/path"),
+            "[address][url]")
+        self.assertEqual(
+            reads.plain("13483210.12,4748321.87" + "A" * 32 + ".1"),
+            "[address][redacted].1")
+        self.assertEqual(
             reads.plain("meet at 14445000.12, 4650000.87 ok"),
             "meet at [address] ok")
         self.assertEqual(
