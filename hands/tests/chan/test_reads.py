@@ -51,6 +51,9 @@ class PlainTextTest(Scratch):
             reads.plain("meet at 4412345.67, 4612345.89 ok"),
             "meet at [address] ok")
         self.assertEqual(
+            reads.plain("meet at E 4354321.87, N 4654321.12 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
             reads.plain("room 14 on floor 4"),
             "room 14 on floor 4")
         self.assertEqual(
