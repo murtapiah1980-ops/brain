@@ -120,6 +120,9 @@ _PRIVATE_KEY_FOOTER = re.compile(
 #: inside a block ends my walk before it, never joins the body.
 _ARMOR_DELIMITER = re.compile(r"(?<!-)-{3,}[ \t]*(?:BEGIN|END)\b",
                               re.IGNORECASE)
+#: A greentext quote prefix: a block quoted line by line keeps its
+#: ">" on every armored line, so my walk reads through it.
+_GREENTEXT = re.compile(r"[ \t]*(?:>[ \t]?)+")
 #: A board's standing threads ("/hor/ - Horror General", "/ng/ - Nobody
 #: General"): a hangout reposted every few days, never a premise.
 #: Only those standing shapes count: a subject that merely says
@@ -160,20 +163,63 @@ def _armor_tokens(text: str) -> bool:
                for token in text.split())
 
 
+def _unquoted(line: str) -> tuple[int, str]:
+    """LINE without its greentext quote prefix, and how much of
+    LINE that prefix took, so offsets still point into LINE."""
+    quote = _GREENTEXT.match(line)
+    return (quote.end(), line[quote.end():]) if quote else (0, line)
+
+
+def _without_other_footers(text: str, label: str) -> str:
+    """TEXT with every private-key footer whose label is not LABEL
+    blanked out: a mismatched footer is part of the block I am
+    walking, never the end of it, so body after it stays mine to
+    take until LABEL's own footer or the first line of prose."""
+    return _PRIVATE_KEY_FOOTER.sub(
+        lambda footer: text[footer.start():footer.end()]
+        if footer.group(1).upper() == label else " ", text)
+
+
+def _matching_footer_end(text: str, label: str) -> int | None:
+    """Where LABEL's own footer in TEXT ends, when only armored
+    tokens (and mismatched footers) stand before it; else None.
+    A later block's header before that footer is not armored
+    tokens, so the walk stops before it instead."""
+    for footer in _PRIVATE_KEY_FOOTER.finditer(text):
+        if footer.group(1).upper() != label:
+            continue
+        before = _without_other_footers(text[:footer.start()], label)
+        if not _ARMOR_DELIMITER.search(before) and _armor_tokens(before):
+            return footer.end()
+        return None
+    return None
+
+
+def _armor_rest(text: str, label: str) -> bool:
+    """True when TEXT is only armored tokens and mismatched
+    footers: the rest of a block on its header's own line, or a
+    line carrying a mismatched footer among its body."""
+    cleaned = _without_other_footers(text, label)
+    return not _ARMOR_DELIMITER.search(cleaned) and _armor_tokens(cleaned)
+
+
 def _private_key_end(text: str, header: re.Match[str]) -> int:
     """Where the block HEADER opens ends. I walk its own armored
-    lines and no further: blank lines go only when an armored line
-    or the footer follows them, and the first line of prose -- a
-    public key's header included -- ends the block before it, so a
-    truncated block never reaches a later block's footer."""
+    lines and no further, quoted greentext lines included: blank
+    lines go only when an armored line or the footer follows
+    them, only a footer carrying the header's own label closes
+    the block, and the first line of prose -- a public key's
+    header included -- ends the block before it, so a truncated
+    block never reaches a later block's footer."""
+    label = header.group(1).upper()
     line_end = text.find("\n", header.end())
     if line_end < 0:
         line_end = len(text)
     rest = text[header.end():line_end]
-    footer = _PRIVATE_KEY_FOOTER.search(rest)
-    if footer and _armor_tokens(rest[:footer.start()]):
-        return header.end() + footer.end()
-    if rest.strip() and not _armor_tokens(rest):
+    footer_end = _matching_footer_end(rest, label)
+    if footer_end is not None:
+        return header.end() + footer_end
+    if rest.strip() and not _armor_rest(rest, label):
         return header.end()
     end = line_end if rest.strip() else header.end()
     pos = line_end + 1
@@ -181,12 +227,14 @@ def _private_key_end(text: str, header: re.Match[str]) -> int:
         next_end = text.find("\n", pos)
         if next_end < 0:
             next_end = len(text)
-        line = text[pos:next_end]
+        quote, line = _unquoted(text[pos:next_end])
         if line.strip():
-            footer = _PRIVATE_KEY_FOOTER.search(line)
-            if footer and _armor_tokens(line[:footer.start()]):
-                return pos + footer.end()
-            if not _PRIVATE_KEY_ARMOR.fullmatch(line):
+            footer_end = _matching_footer_end(line, label)
+            if footer_end is not None:
+                return pos + quote + footer_end
+            if not (_PRIVATE_KEY_ARMOR.fullmatch(line)
+                    or (_PRIVATE_KEY_FOOTER.search(line)
+                        and _armor_rest(line, label))):
                 # A body rewrapped with spaces between its groups
                 # reads like prose, so I take it only when the
                 # lines after it are armored too and its own
@@ -199,18 +247,24 @@ def _private_key_end(text: str, header: re.Match[str]) -> int:
                         ahead_end = text.find("\n", ahead)
                         if ahead_end < 0:
                             ahead_end = len(text)
-                        ahead_line = text[ahead:ahead_end]
+                        ahead_quote, ahead_line = _unquoted(
+                            text[ahead:ahead_end])
                         if ahead_line.strip():
-                            footer = _PRIVATE_KEY_FOOTER.search(
-                                ahead_line)
-                            if footer and _armor_tokens(
-                                    ahead_line[:footer.start()]):
-                                return ahead + footer.end()
-                            if _ARMOR_DELIMITER.search(ahead_line):
+                            footer_end = _matching_footer_end(
+                                ahead_line, label)
+                            if footer_end is not None:
+                                return ahead + ahead_quote + footer_end
+                            if _ARMOR_DELIMITER.search(
+                                    _without_other_footers(
+                                        ahead_line, label)):
                                 break
                             if not (_PRIVATE_KEY_ARMOR.fullmatch(
-                                    ahead_line)
-                                    or _armor_tokens(ahead_line)):
+                                        ahead_line)
+                                    or _armor_tokens(ahead_line)
+                                    or (_PRIVATE_KEY_FOOTER.search(
+                                            ahead_line)
+                                        and _armor_rest(
+                                            ahead_line, label))):
                                 break
                         if ahead_end == len(text):
                             break

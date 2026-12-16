@@ -177,6 +177,58 @@ class PlainTextTest(Scratch):
             "[private key]\nkeep this\n"
             "-----BEGIN PUBLIC KEY-----\nMFwwDQYJKoZIhvcN\n"
             "-----END PUBLIC KEY-----\n[private key]\nend")
+        # A block quoted as greentext goes whole too, quote
+        # prefixes and all, while the greentext prose after it
+        # stays; a quoted footerless body goes the same way.
+        self.assertEqual(
+            reads.plain(">-----BEGIN PRIVATE KEY-----<br>"
+                        ">QUJDQUJDQUJDQUJD<br>"
+                        ">-----END PRIVATE KEY-----<br>"
+                        ">keep this"),
+            ">[private key]\n>keep this")
+        self.assertEqual(
+            reads.plain("> -----BEGIN PRIVATE KEY-----<br>"
+                        "> QUJDQUJDQUJDQUJD<br>"
+                        "> -----END PRIVATE KEY-----"),
+            "> [private key]")
+        self.assertEqual(
+            reads.plain(">-----BEGIN PRIVATE KEY-----<br>"
+                        ">QUJDQUJDQUJDQUJD<br>that is all"),
+            ">[private key]\nthat is all")
+        # Only a footer carrying the header's own label closes a
+        # block: a mismatched footer among the body does not end
+        # it early, inline, on its own line, or past a body
+        # rewrapped with spaces, and the body after it goes too.
+        # With no matching footer the prose after a mismatched
+        # one still stays, and a later block is taken on its own.
+        self.assertEqual(
+            reads.plain("-----BEGIN RSA PRIVATE KEY-----<br>"
+                        "QUJDQUJDQUJDQUJD<br>"
+                        "-----END PRIVATE KEY-----<br>"
+                        "REVGREVGREVGREVG<br>"
+                        "-----END RSA PRIVATE KEY-----<br>done"),
+            "[private key]\ndone")
+        self.assertEqual(
+            reads.plain("key -----BEGIN RSA PRIVATE KEY----- "
+                        "QUJDQUJD -----END PRIVATE KEY----- "
+                        "REVGREVG -----END RSA PRIVATE KEY----- ok"),
+            "key [private key] ok")
+        self.assertEqual(
+            reads.plain("-----BEGIN RSA PRIVATE KEY-----<br>"
+                        "QUJD QUJD<br>"
+                        "-----END PRIVATE KEY-----<br>"
+                        "REVGREVGREVG<br>"
+                        "-----END RSA PRIVATE KEY-----"),
+            "[private key]")
+        self.assertEqual(
+            reads.plain("-----BEGIN RSA PRIVATE KEY-----<br>"
+                        "QUJDQUJDQUJDQUJD<br>"
+                        "-----END PRIVATE KEY-----<br>"
+                        "that is all<br>"
+                        "-----BEGIN PRIVATE KEY-----<br>"
+                        "REVGREVGREVGREVG<br>"
+                        "-----END PRIVATE KEY-----"),
+            "[private key]\nthat is all\n[private key]")
         # A comment that is one long dash run is read once, at the
         # start of the run, not once per dash.
         self.assertEqual(reads.plain("-" * 5000), "[redacted]")
@@ -188,6 +240,9 @@ class PlainTextTest(Scratch):
                      "mQINBGshort<br>-----END PGP PUBLIC KEY BLOCK-----",
                      "-----BEGIN CERTIFICATE-----<br>MIIDshortline<br>"
                      "-----END CERTIFICATE-----",
+                     ">-----BEGIN PUBLIC KEY-----<br>"
+                     ">MFwwDQYJKoZIhvcN<br>"
+                     ">-----END PUBLIC KEY-----",
                      "my private key stays offline"):
             self.assertEqual(reads.plain(text),
                              text.replace("<br>", "\n"), text)
