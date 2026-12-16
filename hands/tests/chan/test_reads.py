@@ -148,6 +148,13 @@ class PlainTextTest(Scratch):
                 ("see 'bitcoin:abc123?label=it's-mine' ok",
                  "see '[url]' ok"),
                 ("see bitcoin:abc123?label=it's-mine ok", "see [url] ok"),
+                # An internal apostrophe before URI punctuation, not
+                # only before a word character, is inside the URI and
+                # goes with it; a closing quote before sentence
+                # punctuation still stays.
+                ("note data:,x'-home please", "note [url] please"),
+                ("note data:,x’/home please", "note [url] please"),
+                ("see 'bitcoin:abc123', ok", "see '[url]', ok"),
                 # A data: payload is arbitrary text with no "//" for
                 # scrub to hold on to, short or punctuated included.
                 ("note data:text/plain,meet-at-12-main-street please",
