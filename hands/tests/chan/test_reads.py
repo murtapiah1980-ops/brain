@@ -199,9 +199,13 @@ class PlainTextTest(Scratch):
             "sessionid=[redacted];sid=[redacted]")
         # An address pasted as a value is "[address]" before I
         # read it; the tail after it goes with the placeholder,
-        # however short the placeholder left the value.
+        # however short the placeholder left the value, quoted
+        # either way or bare: the twelve-character minimum is
+        # for an ordinary value, not for that placeholder.
         for text in ("sessionid=alice@example.com!secret123456",
-                     "sessionid=alice@example.com!x"):
+                     "sessionid=alice@example.com!x",
+                     'sessionid="alice@example.com!x"',
+                     "sessionid='alice@example.com!x'"):
             self.assertEqual(reads.plain("leaked " + text + " here"),
                              "leaked sessionid=[redacted] here", text)
         # A URL pasted as a named value goes whole, query and

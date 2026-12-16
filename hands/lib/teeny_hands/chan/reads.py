@@ -81,9 +81,11 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: cookie keep their labels, while a ";" segment that opens no
 #: pair is part of the value and goes with it. An address pasted
 #: as a value has already become "[address]" (or "[host]") by
-#: the time I read it, so a value may open with that bracket
-#: and whatever tail stood after the address goes with it,
-#: however short the placeholder left it.
+#: the time I read it, so a value may open with that bracket,
+#: quoted or bare, and whatever tail stood after the address
+#: goes with it, however short the placeholder left it: the
+#: twelve-character minimum is for an ordinary value, and a
+#: quoted placeholder with its tail is read before it.
 _COOKIE_NAME = r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+"
 _COOKIE_SEGMENT = (r"(?:;(?!\s*(?:" + _COOKIE_NAME + r"="
                    r"|httponly(?![\w-])|secure(?![\w-])"
@@ -104,6 +106,14 @@ _SESSION_COOKIE_VALUE = (
       r"[A-Za-z0-9%_~+\-/](?:;(?!\s*(?:" + _COOKIE_NAME + r"="
       r"|httponly(?![\w-])|secure(?![\w-])"
       r"|partitioned(?![\w-])))[^;\s]*[A-Za-z0-9%_~+\-/])+)")
+#: A quoted named value: a placeholder opening it, with whatever
+#: tail stood after the address inside the quotes, however short
+#: that left it, or an ordinary value of twelve characters or
+#: more. The quotes must balance; a short ordinary value stays
+#: prose.
+_SESSION_COOKIE_QUOTED = (
+    r'"(?:\[(?:address|host)\][^"]*|[^"]{12,})"'
+    r"|'(?:\[(?:address|host)\][^']*|[^']{12,})'")
 #: One header pair: an Expires date first, whose comma and spaces
 #: no pair pattern would cross, then a name with a quoted, an empty
 #: or a bare value taken whole to the ";" or the space. A value
@@ -133,31 +143,31 @@ _SESSION_COOKIES = tuple(
          r"(?i)(?<![\w.\-])((?:__(?:host|secure)-)?(?:phpsessid|jsessionid|asp\.net_sessionid"
          r"|\.?aspnetcore\.(?:session|cookies)|connect\.sid|sessionid"
          r"|session_id|_session_id)\s*=\s*)"
-         r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
+         r"(?:" + _SESSION_COOKIE_QUOTED + r"|" + _SESSION_COOKIE_VALUE + ")",
          r"\1[redacted]"),
         ("suffixed session cookie",
          r"(?i)(?<![\w.\-])((?:__(?:host|secure)-)?(?:[a-z0-9_][a-z0-9_.\-]*[_\-.]session"
          r"|__session|_session)\s*=\s*)"
-         r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
+         r"(?:" + _SESSION_COOKIE_QUOTED + r"|" + _SESSION_COOKIE_VALUE + ")",
          r"\1[redacted]"),
         ("wordpress auth cookie",
          r"(?i)(?<![\w.\-])((?:__(?:host|secure)-)?(?:wordpress_(?:logged_in|sec)_[a-f0-9]+)\s*=\s*)"
-         r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
+         r"(?:" + _SESSION_COOKIE_QUOTED + r"|" + _SESSION_COOKIE_VALUE + ")",
          r"\1[redacted]"),
         ("remember-me cookie",
          r"(?i)(?<![\w.\-])((?:__(?:host|secure)-)?(?:remember(?:_user|_me)?_token|remember_me)\s*=\s*)"
-         r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
+         r"(?:" + _SESSION_COOKIE_QUOTED + r"|" + _SESSION_COOKIE_VALUE + ")",
          r"\1[redacted]"),
         ("session-token cookie",
          r"(?i)(?<![\w.\-])((?:__(?:host|secure)-)?(?:[a-z0-9_][a-z0-9_.\-]*session[-_.]token"
          r"|sb-[a-z0-9\-]+-auth-token)\s*=\s*)"
-         r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
+         r"(?:" + _SESSION_COOKIE_QUOTED + r"|" + _SESSION_COOKIE_VALUE + ")",
          r"\1[redacted]"),
         # The bare names last, so a suffixed spelling is read by its
         # own row first.
         ("bare session cookie",
          r"(?i)(?<![\w.\-])((?:__(?:host|secure)-)?(?:session|sid)\s*=\s*)"
-         r"(?:\"[^\"]{12,}\"|'[^']{12,}'|" + _SESSION_COOKIE_VALUE + ")",
+         r"(?:" + _SESSION_COOKIE_QUOTED + r"|" + _SESSION_COOKIE_VALUE + ")",
          r"\1[redacted]"),
     )
 )

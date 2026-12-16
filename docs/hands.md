@@ -1402,9 +1402,9 @@ a pair), or a named session cookie (`PHPSESSID=`, `connect.sid=`,
 prefix) with only its value gone, whole, leaving `[redacted]` and
 stopping before the next pair (`;theme=dark` keeps its label); a URL
 pasted as a value goes whole with its query and fragment, an address
-pasted as a value goes with the tail after its `[address]`
-placeholder, and a
-cookie recipe, a header naming no pair (`Cookie: secure connection`)
+pasted as a value, quoted or bare, goes with the tail after its
+`[address]` placeholder however short that left it, and a cookie
+recipe, a header naming no pair (`Cookie: secure connection`)
 and `theme=dark` stay prose. Every post is screened by the guard's
 lexicon at its strictest reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
