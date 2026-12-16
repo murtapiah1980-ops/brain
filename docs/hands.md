@@ -4317,16 +4317,18 @@ percent points as written, and the sequence a signer would run is
 create the Drip List, set its splits, fund it.
 
 My YAML reader accepts a subset on purpose: mappings, lists, scalars.
-Anything outside it is a clear parse error with a line number, never a
-silent wrong answer. A block-scalar header standing alone (`note: |`,
-`note: >-`) is refused that way instead of echoed as text; quote it
-(`note: '>-'`) when the literal characters are the note. A greentext
-note starting with `>` is still text.
+The forms I check for are refused as a clear parse error with a line
+number: a block-scalar header standing alone (`note: |`, `note: >-`)
+instead of echoed as text — quote it (`note: '>-'`) when the literal
+characters are the note — and an unterminated or malformed quoted
+scalar. YAML syntax outside my subset that I do not check for, an
+anchor like `note: &n hello` for one, is not special to me and reads
+as plain text. A greentext note starting with `>` is still text.
 
 Quote a text value that is exactly `true`, `false`, `null` or `~`.
 Unquoted, YAML reads `true` and `false` as booleans and `null`
 and `~` as null, not as the words, so I refuse it in a text
-field as the wrong type. Write `title: "true"`, and likewise
+field as the wrong type. Write `note: "true"`, and likewise
 `"false"`, `"null"` and `"~"`, when the word itself is meant;
 the quotes make it text, and I accept it.
 
