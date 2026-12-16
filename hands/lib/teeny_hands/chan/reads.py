@@ -48,6 +48,132 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Vehicle identifiers, one table for the whole family instead of
+#: one pattern per spelling. scrub.py is frozen, and none of these
+#: shapes reaches its key-like screen: a VIN is seventeen
+#: characters, a plate shorter still, and a chassis or engine
+#: number in between, so a poster's car left my hand whole -- its
+#: VIN, its plate, the numbers stamped on its frame and engine.
+#: Each row is a name, its pattern and the check its value must
+#: pass; a labelled row keeps its label ("VIN [address]") and
+#: takes only the value, because the label is the context a bare
+#: shape lacks (a plate is a few letters and digits, a chassis
+#: number just alphanumerics). A bare row needs no label only
+#: where the shape itself is unmistakable: a VIN whose check
+#: digit agrees, and a UK plate in the uppercase it is printed
+#: in. A labelled VIN is not held to the check digit, which only
+#: North American VINs carry in that position; it is held to the
+#: VIN alphabet, which never holds I, O or Q.
+
+_VIN_VALUES = {letter: value for letter, value in zip(
+    "ABCDEFGHJKLMNPRSTUVWXYZ",
+    (1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 7, 9, 2, 3, 4, 5, 6, 7,
+     8, 9))}
+_VIN_WEIGHTS = (8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2)
+
+
+def _is_vin(value: str) -> bool:
+    return (any(ch.isdigit() for ch in value)
+            and any(ch.isalpha() for ch in value))
+
+
+def _is_checked_vin(value: str) -> bool:
+    # The bare shape is the label only when its ninth character
+    # is the check digit the other sixteen compute.
+    if not _is_vin(value) or len(set(value)) == 1:
+        return False
+    total = sum((int(ch) if ch.isdigit() else _VIN_VALUES[ch.upper()])
+                * weight
+                for ch, weight in zip(value, _VIN_WEIGHTS)) % 11
+    return value[8].upper() == ("X" if total == 10 else str(total))
+
+
+def _is_plate(value: str) -> bool:
+    # A plate mixes letters and digits; a word after the label
+    # ("number plate is cracked") and a bare number ("plate
+    # number 42") are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    return (4 <= len(compact) <= 10
+            and any(ch.isdigit() for ch in compact)
+            and any(ch.isalpha() for ch in compact))
+
+
+def _is_stamped(value: str) -> bool:
+    # A chassis, engine or title number carries a digit, and a
+    # date after the label is a date, not a number stamped on
+    # anything.
+    return (any(ch.isdigit() for ch in value)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
+
+
+_VEHICLE_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # Labelled rows first, so a label is never left standing
+        # over a value a bare row took. The separator may be a
+        # colon, an equals, the word "is", or the quotes of a
+        # pasted JSON pair.
+        ("VIN",
+         r"\b((?i:VIN|vehicle[\s_-]identification[\s_-]number)"
+         r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         r"([A-HJ-NPR-Za-hj-npr-z0-9]{17})(?![A-Za-z0-9])",
+         _is_vin),
+        ("plate",
+         r"\b((?i:licen[cs]e[\s_-]plate|number[\s_-]plate"
+         r"|registration[\s_-](?:plate|mark|number|no\.?)"
+         r"|vehicle[\s_-]registration"
+         r"(?:[\s_-](?:plate|mark|number|no\.?))?"
+         r"|plate[\s_-](?:number|no\.?)|reg[\s_-]plate|VRM)"
+         r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         r"([A-Za-z]{2}\d{2}\s?[A-Za-z]{3}"
+         r"|[A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,4})+"
+         r"|(?:[A-Za-z]{1,4}\d{0,2}|\d{1,2}[A-Za-z]{1,3}) (?:[A-Za-z]{1,3}\d{1,3}|\d{1,4}[A-Za-z]{0,3})"
+         r"|[A-Za-z0-9]{4,10})(?![A-Za-z0-9-])",
+         _is_plate),
+        ("chassis number",
+         r"\b((?i:chassis[\s_-](?:number|no\.?|#)"
+         r"|frame[\s_-](?:number|no\.?|#))"
+         r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         r"([A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
+         r"(?![A-Za-z0-9-])",
+         _is_stamped),
+        ("engine number",
+         r"\b((?i:engine[\s_-](?:number|no\.?|#))"
+         r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         r"([A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
+         r"(?![A-Za-z0-9-])",
+         _is_stamped),
+        ("vehicle title number",
+         r"\b((?i:vehicle[\s_-]title[\s_-](?:number|no\.?|#))"
+         r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?)"
+         r"([A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
+         r"(?![A-Za-z0-9-])",
+         _is_stamped),
+        # Bare rows: the shape is the label.
+        ("bare VIN",
+         r"(?<![A-Za-z0-9])[A-HJ-NPR-Za-hj-npr-z0-9]{17}"
+         r"(?![A-Za-z0-9])",
+         _is_checked_vin),
+        ("bare UK plate",
+         r"(?<![A-Za-z0-9])[A-Z]{2}\d{2} [A-Z]{3}(?![A-Za-z0-9])",
+         _is_plate),
+    )
+)
+
+
+def _take_vehicle_identifiers(line: str) -> str:
+    """LINE with every vehicle identifier in
+    _VEHICLE_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _VEHICLE_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            if match.lastindex and match.lastindex >= 2:
+                return (match.group(1) + "[address]"
+                        if check(match.group(2)) else match.group(0))
+            return "[address]" if check(match.group(0)) else match.group(0)
+        line = pattern.sub(out, line)
+    return line
+
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +239,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_vehicle_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

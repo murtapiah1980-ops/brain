@@ -102,6 +102,70 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
                          "aa:bb-cc:dd-ee:ff")
 
+    def test_vehicle_identifiers_are_taken_out_from_one_table(self):
+        # A vehicle identifier is an address: a VIN is seventeen
+        # characters, a plate shorter still, and a chassis or
+        # engine number in between, so none of the family reaches
+        # scrub's key-like screen and a poster's car left my hand
+        # whole. I take every spelling out from one table; a
+        # label, a check digit or the uppercase a UK plate is
+        # printed in is what tells a real one from a lookalike,
+        # which stays standing. The examples are built, not
+        # anyone's real identifiers.
+        for text, expected in (
+            ("my VIN is 1HGCM82633A004352 ok", "my VIN is [address] ok"),
+            # A labelled VIN is held to the VIN alphabet, not the
+            # check digit only North American VINs carry there.
+            ("VIN: WP0ZZZ99ZTS392124 ok", "VIN: [address] ok"),
+            ('"vin": "1HGCM82633A004352" ok', '"vin": "[address]" ok'),
+            ("vehicle identification number 1M8GDM9AXKP042788 ok",
+             "vehicle identification number [address] ok"),
+            # A bare VIN needs no label when its check digit
+            # agrees, X included.
+            ("the car 1HGCM82633A004352 ok", "the car [address] ok"),
+            ("the car 1M8GDM9AXKP042788 ok", "the car [address] ok"),
+            ("license plate ABC-1234 ok", "license plate [address] ok"),
+            ("licence plate AB12 CDE ok", "licence plate [address] ok"),
+            ("number plate: 1ABC234 ok", "number plate: [address] ok"),
+            ("registration plate M-AB-1234 ok",
+             "registration plate [address] ok"),
+            ("plate number DL8CAF1234 ok", "plate number [address] ok"),
+            ("vehicle registration mark AB12CDE ok",
+             "vehicle registration mark [address] ok"),
+            ("VRM: XY99 ZZZ ok", "VRM: [address] ok"),
+            ('"license_plate": "ABC1234" ok',
+             '"license_plate": "[address]" ok'),
+            # A UK plate in its printed uppercase needs no label.
+            ("spotted AB12 CDE downtown ok",
+             "spotted [address] downtown ok"),
+            ("chassis number JTDBR32E852001234 ok",
+             "chassis number [address] ok"),
+            ("frame no. JH2SC5907MK100001 ok", "frame no. [address] ok"),
+            ("engine number 4G63AB123456 ok",
+             "engine number [address] ok"),
+            ("vehicle title number 12345678AB ok",
+             "vehicle title number [address] ok"),
+            # Lookalikes: a bare VIN whose check digit disagrees,
+            # an I where no VIN holds one, a label with a word or
+            # a bare number after it, a model code. All stay.
+            ("the car WP0ZZZ99ZTS392124 ok",
+             "the car WP0ZZZ99ZTS392124 ok"),
+            ("the car 1HGCM82643A004352 ok",
+             "the car 1HGCM82643A004352 ok"),
+            ("VIN: 1HGCM82633A00435I ok", "VIN: 1HGCM82633A00435I ok"),
+            ("the dinner plate is cracked", "the dinner plate is cracked"),
+            ("number plate is cracked ok", "number plate is cracked ok"),
+            ("license plate is ready ok", "license plate is ready ok"),
+            ("plate number 42 ok", "plate number 42 ok"),
+            ("chassis number is stamped ok",
+             "chassis number is stamped ok"),
+            ("engine number 7 ok", "engine number 7 ok"),
+            ("the AB12 model is fast ok", "the AB12 model is fast ok"),
+            ("meet at 12:34:56 on 2026-12-16",
+             "meet at 12:34:56 on 2026-12-16"),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
 
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
