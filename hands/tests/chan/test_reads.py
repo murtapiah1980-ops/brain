@@ -102,6 +102,50 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
                          "aa:bb-cc:dd-ee:ff")
 
+    def test_a_private_key_block_is_taken_out_whole_from_one_table(self):
+        # scrub reads a line at a time and only takes a run of 32
+        # characters or more, so an armored private key left its
+        # header, its footer and its short last body line standing,
+        # and a body rewrapped short left whole. I take every label
+        # in my table out whole, as one [private key].
+        for label in ("PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY",
+                      "DSA PRIVATE KEY", "OPENSSH PRIVATE KEY",
+                      "ENCRYPTED PRIVATE KEY", "ANY PRIVATE KEY",
+                      "SSH2 ENCRYPTED PRIVATE KEY",
+                      "PGP PRIVATE KEY BLOCK"):
+            block = (f"-----BEGIN {label}-----<br>"
+                     "MIIEvQIBADANBgkq<br>hkiG9w0BAQEFAASC<br>"
+                     f"shortTail123=<br>-----END {label}-----")
+            self.assertEqual(reads.plain(f"here<br>{block}<br>done"),
+                             "here\n[private key]\ndone", label)
+        # An inline block, a PGP armor header and checksum, and a
+        # block with no footer (its armored lines go, the prose
+        # after them stays) all go whole too.
+        self.assertEqual(
+            reads.plain("key is -----BEGIN PRIVATE KEY----- "
+                        "MIIEvQIBADANBg== -----END PRIVATE KEY----- ok"),
+            "key is [private key] ok")
+        self.assertEqual(
+            reads.plain("-----BEGIN PGP PRIVATE KEY BLOCK-----<br>"
+                        "Comment: my key<br><br>lQOYBGshortline<br>"
+                        "=abcd<br>-----END PGP PRIVATE KEY BLOCK-----"),
+            "[private key]")
+        self.assertEqual(
+            reads.plain("leak<br>-----BEGIN DSA PRIVATE KEY-----<br>"
+                        "MIIBuwIBAAKBgQCshort<br>that is all"),
+            "leak\n[private key]\nthat is all")
+        # A public key and a certificate are not secrets and stay,
+        # and so does prose that only names a private key.
+        for text in ("-----BEGIN PUBLIC KEY-----<br>MFwwDQYJKoZIhvcN<br>"
+                     "-----END PUBLIC KEY-----",
+                     "-----BEGIN PGP PUBLIC KEY BLOCK-----<br>"
+                     "mQINBGshort<br>-----END PGP PUBLIC KEY BLOCK-----",
+                     "-----BEGIN CERTIFICATE-----<br>MIIDshortline<br>"
+                     "-----END CERTIFICATE-----",
+                     "my private key stays offline"):
+            self.assertEqual(reads.plain(text),
+                             text.replace("<br>", "\n"), text)
+
 
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):

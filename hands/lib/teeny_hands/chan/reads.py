@@ -71,6 +71,42 @@ _IPV6 = re.compile(r"\b(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}\b"
 #: the boundary refuses only a longer digit or a dot followed by a digit,
 #: so "...192.0.2.1." and "[...]:80" still go.
 _EMBEDDED = re.compile(r"(?:[0-9A-Fa-f]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)")
+#: A private-key block: an armored header, its base64 body and its
+#: footer, in every label the tools write. I take every one of these
+#: out whole from this one table instead of one pattern per key type.
+#: Left to scrub, which reads a line at a time and only takes a run of
+#: 32 characters or more, the header and footer stood, the short last
+#: body line stood, and a body rewrapped short -- sixteen characters
+#: to a line, say -- left the hand whole. The block goes before the
+#: text is split into lines, footer and all; a block with no footer
+#: takes its armored lines (a header, a blank line, base64, the PGP
+#: checksum) with it and stops at the first line of prose. A public
+#: key or a certificate is not a secret and stays, and so does prose
+#: that merely names a private key without the armored dashes.
+_PRIVATE_KEY_LABELS = (
+    "PGP PRIVATE KEY BLOCK",
+    "OPENSSH PRIVATE KEY",
+    "SSH2 ENCRYPTED PRIVATE KEY",
+    "ENCRYPTED PRIVATE KEY",
+    "RSA PRIVATE KEY",
+    "EC PRIVATE KEY",
+    "DSA PRIVATE KEY",
+    "ANY PRIVATE KEY",
+    "PRIVATE KEY",
+)
+#: One armored line under a header with no footer: a mismatched
+#: footer, an armor header, a whole base64 line, or the checksum.
+_PRIVATE_KEY_ARMOR = (
+    r"(?:-{3,}[ \t]*END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?[ \t]*-{3,}"
+    r"|[A-Za-z][A-Za-z-]*:[^\n]*"
+    r"|[A-Za-z0-9+/_-]{4,}={0,2}(?=[ \t]*(?:\n|$))"
+    r"|=[A-Za-z0-9+/]{4}(?=[ \t]*(?:\n|$)))")
+_PRIVATE_KEY = re.compile(
+    r"-{3,}[ \t]*BEGIN (" + "|".join(_PRIVATE_KEY_LABELS) + r")[ \t]*-{3,}"
+    r"(?:[\s\S]{0,20000}?-{3,}[ \t]*END \1[ \t]*-{3,}"
+    r"|(?:[ \t]*\n[ \t]*" + _PRIVATE_KEY_ARMOR + r"[ \t]*"
+    r"|[ \t]*\n[ \t]*(?=\n[ \t]*" + _PRIVATE_KEY_ARMOR + r"))*)?",
+    re.IGNORECASE)
 #: A board's standing threads ("/hor/ - Horror General", "/ng/ - Nobody
 #: General"): a hangout reposted every few days, never a premise.
 #: Only those standing shapes count: a subject that merely says
@@ -112,7 +148,8 @@ def plain(value: Any) -> str:
     parser = _Text()
     parser.feed(value)
     parser.close()
-    text = _REPLY_LINK.sub("", "".join(parser.parts))
+    text = _PRIVATE_KEY.sub("[private key]",
+                            _REPLY_LINK.sub("", "".join(parser.parts)))
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
