@@ -51,6 +51,13 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
+#: A Nepalese UTM decimal coordinate: a
+#: six-digit easting of roughly 200-799 thousand metres
+#: and a seven-digit northing of roughly 2.9-3.39 million,
+#: in either order.
+#: No URL, email, IP or key-like run matches it, so a location
+#: was left whole.
+_NEPALESE_UTM = re.compile(r"(?<![\d.])(?:(?:[2-7]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:29\d{5}|3[0-3]\d{5})\.\d+|(?:29\d{5}|3[0-3]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:[2-7]\d{5})\.\d+)(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -112,7 +119,7 @@ def plain(value: Any) -> str:
     parser = _Text()
     parser.feed(value)
     parser.close()
-    text = _REPLY_LINK.sub("", "".join(parser.parts))
+    text = _NEPALESE_UTM.sub("[address]", _REPLY_LINK.sub("", "".join(parser.parts)))
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
