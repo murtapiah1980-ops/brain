@@ -103,23 +103,29 @@ _WEBHOOK_URLS = (
      rf"/(?:trigger|use)/{_URL_TAIL}"),
     ("Discord", r"(?:[a-z0-9-]+\.)?discord(?:app)?\.com",
      rf"/api/(?:v\d+/)?webhooks/\d+/[a-z0-9_-]+"
-     rf"(?:/(?:{_URL_TAIL})?|\?{_URL_TAIL})?"),
+     rf"(?:/(?:{_URL_TAIL})?|[?#]{_URL_TAIL})?"),
     # Mattermost: I cannot name the host, so the row is any dotted
     # host, an optional subpath, then /hooks/ and a token long enough
     # to be one (16 or more); a short /hooks/ path stays prose.
     ("Mattermost", r"[a-z0-9-]+(?:\.[a-z0-9-]+)+",
      rf"(?:/[a-z0-9._~-]+)*/hooks/[a-z0-9_-]{{16,}}"
-     rf"(?:/(?:{_URL_TAIL})?|\?{_URL_TAIL})?"),
+     rf"(?:/(?:{_URL_TAIL})?|[?#]{_URL_TAIL})?"),
     # A schemeless www. address goes whole too, path and query and
-    # all, the way a schemeful one already does in scrub.
+    # all, the way a schemeful one already does in scrub. A root
+    # dot on the host (www.example.com./reset) goes with it, but
+    # only when a path, query or fragment follows, so the full
+    # stop ending a sentence stays.
     ("www", r"www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+",
-     rf"(?:/(?:{_URL_TAIL})?|\?{_URL_TAIL}|#{_URL_TAIL})?"),
+     rf"(?:\.(?=/|[?#]))?(?:/(?:{_URL_TAIL})?|\?{_URL_TAIL}|#{_URL_TAIL})?"),
 )
 
 
 def _webhook_pattern() -> re.Pattern[str]:
-    rows = "|".join(rf"(?:{host})(?::\d+)?(?:{path})"
-                    for _name, host, path in _WEBHOOK_URLS)
+    # The www row never starts right after an @: that www is the
+    # domain of an email address, and matching it would leave the
+    # local part standing where the whole address went before.
+    rows = "|".join(rf"{'(?<!@)' if name == 'www' else ''}(?:{host})(?::\d+)?(?:{path})"
+                    for name, host, path in _WEBHOOK_URLS)
     # No letter, digit, dot or hyphen in front, so the tail of a
     # longer host or word never starts a match of its own.
     return re.compile(rf"(?<![A-Za-z0-9_.-])(?:https?://)?(?:{rows})",

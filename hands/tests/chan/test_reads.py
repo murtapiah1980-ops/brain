@@ -130,9 +130,18 @@ class PlainTextTest(Scratch):
             "hook https://chat.example.com/hooks/kw6h3f9d2s8a1b4c7e0g5j2m9p please",
             "post to https://chat.example.com/mattermost/hooks/k7x9q2w8e5r1t6y3u0i9o8p7a6 please",
             "post to chat.example.com/chat/team/hooks/k7x9q2w8e5r1t6y3u0i9o8p7a6 please",
-            # A schemeless www. address, path and query and all.
+            # A schemeless www. address, path and query and all,
+            # root dot on the host included.
             "see www.example.com/reset?token=abc123 please",
             "see www.example.com/a/b please",
+            "see https://www.example.com./reset?token=shortsecret please",
+            "see www.example.com./reset?token=shortsecret please",
+            # A fragment after the token goes with the webhook,
+            # scheme or not, Discord and Mattermost alike.
+            "hook https://discord.com/api/webhooks/123/abc#frag-secret end",
+            "hook discord.com/api/webhooks/123/abc#frag-secret end",
+            "hook https://chat.example.com/hooks/kw6h3f9d2s8a1b4c7e0g5j2m9p#frag-secret please",
+            "hook chat.example.com/hooks/kw6h3f9d2s8a1b4c7e0g5j2m9p#frag-secret please",
         )
         for example in examples:
             words = example.split(" ")
@@ -145,6 +154,14 @@ class PlainTextTest(Scratch):
             "post to [url].")
         self.assertEqual(reads.plain("see www.example.com/a, then rest"),
                          "see [url], then rest")
+        # A root dot with no path after it is the sentence's full
+        # stop, and stays.
+        self.assertEqual(reads.plain("see www.example.com. Next sentence"),
+                         "see [url]. Next sentence")
+        # A www domain inside an email address is not a www
+        # address: the whole address goes, local part and all.
+        self.assertEqual(reads.plain("mail alice@www.example.com now"),
+                         "mail [address] now")
         # Ordinary bare addresses and prose match no row and stay:
         # a short /hooks/ path, a Discord channel link, a webhook
         # host with no secret path, and plain words.
