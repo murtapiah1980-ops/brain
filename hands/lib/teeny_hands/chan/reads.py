@@ -63,19 +63,37 @@ _EGYPTIAN_TM = re.compile(r"(?<![\d.])(?:[1-9]\d{5})(?:\.\d+)?(?:\s*[,，;/]\s*|
 _EGYPTIAN_TAIL = re.compile(r"(?:\.\d+)?(?:\s*[,，;/]\s*|\s+)(?:2[4-9]\d{5}|3[0-5]\d{5})(?:\.\d+)?(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 
 
-def _redact_keyish(text: str) -> str:
-    out: list[str] = []
-    pos = 0
+def _redact_spans(text: str) -> str:
+    """I take out my coordinate, every email and anything key-like in
+    one pass over the original text: I collect each span first, then
+    merge the ones that overlap through their furthest end, so an
+    early replacement can never break a later match and leave its
+    suffix behind. The merged span keeps the label of the span that
+    starts first."""
+    spans: list[tuple[int, int, str]] = []
+    for pattern, label in ((_EGYPTIAN_TM, "[address]"), (_EMAIL, "[address]")):
+        spans += [(m.start(), m.end(), label) for m in pattern.finditer(text)]
     for match in _KEYISH.finditer(text):
-        if match.start() < pos:
-            continue
         end = match.end()
         if re.search(r"[1-9]\d{5}$", match.group()):
             tail = _EGYPTIAN_TAIL.match(text, end)
             if tail:
                 end = tail.end()
-        out.append(text[pos:match.start()])
-        out.append("[redacted]")
+        spans.append((match.start(), end, "[redacted]"))
+    spans.sort(key=lambda span: (span[0], span[2] == "[redacted]", -span[1]))
+    out: list[str] = []
+    pos = 0
+    for start, end, label in spans:
+        if end <= pos:
+            continue
+        if start < pos:
+            # This span overlaps the one I just took out, so I extend
+            # that removal through its end instead of emitting the
+            # remainder the earlier span did not cover.
+            pos = end
+            continue
+        out.append(text[pos:start])
+        out.append(label)
         pos = end
     out.append(text[pos:])
     return "".join(out)
@@ -141,7 +159,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    text = _EGYPTIAN_TM.sub("[address]", _redact_keyish(text))
+    text = _redact_spans(text)
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:

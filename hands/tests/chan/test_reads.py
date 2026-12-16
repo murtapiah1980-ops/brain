@@ -63,6 +63,15 @@ class PlainTextTest(Scratch):
             reads.plain("meet at 654321.12 / 3321098.12 ok"),
             "meet at [address] ok")
         self.assertEqual(
+            reads.plain("secret=" + "a" * 26 + "654321,3321098" + "b" * 25),
+            "secret=[redacted]")
+        self.assertEqual(
+            reads.plain("mail alice@" + "b" * 32 + ".com please"),
+            "mail [address] please")
+        self.assertEqual(
+            reads.plain("meet at 654321." + "0" * 32 + ", 3321098.12 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
             reads.plain("room 14 on floor 4"),
             "room 14 on floor 4")
         self.assertEqual(
