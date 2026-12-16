@@ -114,7 +114,7 @@ class PlainTextTest(Scratch):
                        "ethereum", "solana", "ripple", "cardano", "tezos",
                        "algorand", "stellar", "lightning", "payto",
                        "magnet", "ipfs", "ipns", "nostr", "ssb", "dat",
-                       "hyper", "geo"):
+                       "hyper", "data", "geo"):
             self.assertEqual(
                 reads.plain(f"x {scheme}:someone?note=secret y"),
                 "x [url] y", scheme)
@@ -138,7 +138,24 @@ class PlainTextTest(Scratch):
                  "text [url] please"),
                 ("see (bitcoin:abc123) ok", "see ([url]) ok"),
                 ("see 'bitcoin:abc123' ok", "see '[url]' ok"),
-                ("see bitcoin:abc123?label=it's-mine ok", "see [url] ok")):
+                # A closing quote before adjacent punctuation stays
+                # with the punctuation; only an apostrophe with a word
+                # character after it is inside the URI.
+                ("see 'bitcoin:abc123'—next word",
+                 "see '[url]'—next word"),
+                ("see ‘bitcoin:abc123’—next word",
+                 "see ‘[url]’—next word"),
+                ("see 'bitcoin:abc123?label=it's-mine' ok",
+                 "see '[url]' ok"),
+                ("see bitcoin:abc123?label=it's-mine ok", "see [url] ok"),
+                # A data: payload is arbitrary text with no "//" for
+                # scrub to hold on to, short or punctuated included.
+                ("note data:text/plain,meet-at-12-main-street please",
+                 "note [url] please"),
+                ("note data:,jane-doe-home-address please",
+                 "note [url] please"),
+                ("note data:text/html;base64,SGVsbG8sIHNlY3JldA== please",
+                 "note [url] please")):
             self.assertEqual(reads.plain(text), expected, text)
         # Prose with a colon is not a URI and stays: a clock, a scope
         # separator, a scheme followed by a space, an unknown scheme.
