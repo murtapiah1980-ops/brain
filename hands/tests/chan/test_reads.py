@@ -89,6 +89,17 @@ class PlainTextTest(Scratch):
             reads.plain(
                 "see 12345678901234567890123414543210.12,4785432.87 ok"),
             "see [address] ok")
+        # A mixed run glued to either end goes whole too, whether
+        # it ends in a digit (abc1234) or starts with one (1234abc).
+        self.assertEqual(
+            reads.plain("see abc123414543210.12,4785432.87 ok"),
+            "see [address] ok")
+        self.assertEqual(
+            reads.plain("see 14543210,47854321234abc ok"),
+            "see [address] ok")
+        self.assertEqual(
+            reads.plain("see 4785432,145432101234abc ok"),
+            "see [address] ok")
         # Ordinary number pairs outside the ranges stay.
         self.assertEqual(
             reads.plain("ids 1234567, 7654321 ok"),
