@@ -198,6 +198,20 @@ class PlainTextTest(Scratch):
              "engine number [address] ok"),
             ("vehicle title number AB-aa:bb:cc:dd:ee:ff ok",
              "vehicle title number [address] ok"),
+            # The tail after that stretch is the complete
+            # attached suffix, however it is grouped: glued
+            # straight on, or hyphen group after hyphen group
+            # past the third. No fragment is left standing.
+            ("chassis number Z11-22-33-44-55-66G123456 ok",
+             "chassis number [address] ok"),
+            ("chassis number Z11-22-33-44-55-66-A-B-C-D ok",
+             "chassis number [address] ok"),
+            ("engine number Z11-22-33-44-55-66G123456 ok",
+             "engine number [address] ok"),
+            ("vehicle title number Z11-22-33-44-55-66-A-B-C-D ok",
+             "vehicle title number [address] ok"),
+            ("chassis number aa:bb:cc:dd:ee:ffG123456 ok",
+             "chassis number [address] ok"),
             # A vehicle shape inside a larger sensitive span
             # never splits it: the email and the key-like token
             # go whole, as they did before this table.
@@ -310,6 +324,24 @@ class CatalogTest(Scratch):
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertNotIn("nazi", json.dumps(got))
 
+    def test_masking_a_plate_never_hides_a_slur_group_from_the_screen(self):
+        # I screen the pre-vehicle text and return the masked
+        # one: a plate can hold a hyphen-delimited group that
+        # is itself a lexicon entry, and masking it first
+        # would let the rest of a premise through that the
+        # screen dropped before my table existed. An ordinary
+        # plate still leaves masked and its premise stands.
+        self.catalog("x",
+                     op(1, com="the moon licence plate 12-1488 is made of cheese and lies"),
+                     op(2, com="the moon licence plate 123-456 is made of cheese and lies"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [2])
+        self.assertEqual(got["threads"][0]["premise"],
+                         "the moon licence plate [address] is made of cheese and lies")
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertNotIn("1488", json.dumps(got))
+        self.assertNotIn("123-456", json.dumps(got))
+
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
         # 2026-11-22: premises were screened by the whole lexicon at its
         # strictest, and the studio's sparks came through thin. Only a slur
@@ -371,6 +403,26 @@ class ThreadTest(Scratch):
         got = reads.thread("x", 7, 20)
         self.assertEqual([p["no"] for p in got["posts"]], [7, 8, 11])
         self.assertEqual(got["dropped"], {"screened": 1, "empty": 1, "pinned": 0, "general": 0})
+
+    def test_masking_a_plate_never_hides_a_lexicon_group_from_the_guard(self):
+        # The guard reads the pre-vehicle text, as it did
+        # before my table: a lexicon group inside a masked
+        # plate still drops the whole post, while an ordinary
+        # plate leaves masked and its post stands.
+        self.thread("x", 7,
+                    op(7, sub="the fridge",
+                       com="my licence plate 123-456 hums in morse code"),
+                    {"no": 8, "resto": 7, "time": int(T0),
+                     "com": "the moon licence plate 12-1488 is made of cheese"},
+                    {"no": 9, "resto": 7, "time": int(T0),
+                     "com": "it says buy eggs"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [7, 9])
+        self.assertEqual(got["posts"][0]["text"],
+                         "my licence plate [address] hums in morse code")
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertNotIn("1488", json.dumps(got))
+        self.assertNotIn("123-456", json.dumps(got))
 
     def test_only_this_threads_numbered_posts_leave_the_hand(self):
         # The catalog already refuses a bool or out-of-range thread number;
