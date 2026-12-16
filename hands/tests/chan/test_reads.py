@@ -176,7 +176,21 @@ class PlainTextTest(Scratch):
                      "meet at 535100, 4654300 ok",
                      "meet at 654'321.12, 212'345.12 ok",
                      "meet at 654 321, 212 345 ok",
-                     "meet at 47P 662123.45, 1520123.45 ok"):
+                     "meet at 47P 662123.45, 1520123.45 ok",
+                     # A decimal comma on either axis, when the
+                     # separator between them is not itself a comma:
+                     # the native fraction spelling for several rows
+                     # in the table, German Gauss-Kruger included.
+                     "meet at 654321,12; 3321098,12 ok",
+                     "meet at 3568000,35; 5640000,29 ok",
+                     "meet at 654321,12 / 3321098,12 ok",
+                     "meet at 654321,12 3321098,12 ok",
+                     # A label with space before its colon, a label
+                     # on the line above its axis, and a long gap
+                     # after a label all still stand as its token.
+                     "meet at E : 654321, N : 3321098 ok",
+                     "meet at E\n654321, N\n3321098 ok",
+                     "meet at E" + " " * 50 + "654321, N 3321098 ok"):
             self.assertEqual(reads.plain(text), "meet at [address] ok", text)
         # A label is its own token, never the tail of a word.
         self.assertEqual(reads.plain("ZONE 4354321.87, 4654321.12"),
@@ -215,6 +229,16 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("server pkabcdef2001:db8:0:0:0:0:192.0.2.1 down"),
             "server [redacted] down")
+        # Two pairs sharing an axis are one run: the second pair
+        # starts inside the first, so collecting only whole matches
+        # left its far axis standing as a lone number.
+        self.assertEqual(
+            reads.plain("meet at 654321,3321098,654322 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("see https://example.com/?q=654321 "
+                        "3321098,654322 ok"),
+            "see [url] ok")
         # Lookalikes stay: a room and floor, a dotted run, a version
         # and a lone axis are not a coordinate pair.
         self.assertEqual(reads.plain("room 14 on floor 4"),
