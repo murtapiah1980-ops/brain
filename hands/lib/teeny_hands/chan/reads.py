@@ -51,6 +51,11 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
+#: A Turkmen Gauss-Kruger decimal coordinate: a zone-9-to-12
+#: easting, then a northing of roughly 3800-4799 km.
+#: No URL, email, IP or key-like run matches it, so a location
+#: was left whole.
+_TURKMEN_GK = re.compile(r"(?<![\d.])(?:(?:9|1[0-2])[3-7]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:(?:3[8-9]|4[0-7])\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -112,7 +117,7 @@ def plain(value: Any) -> str:
     parser = _Text()
     parser.feed(value)
     parser.close()
-    text = _REPLY_LINK.sub("", "".join(parser.parts))
+    text = _TURKMEN_GK.sub("[address]", _REPLY_LINK.sub("", "".join(parser.parts)))
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
