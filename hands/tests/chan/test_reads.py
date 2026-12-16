@@ -57,6 +57,14 @@ class PlainTextTest(Scratch):
             reads.plain("meet at 535100, 4654300 ok"),
             "meet at [address] ok")
         self.assertEqual(
+            reads.plain("meet at 7535100.12 , 4654300.87 ok"),
+            "meet at [address] ok")
+        # Glued to a key-like run, the pair is not mine to take out
+        # piecemeal: the whole run stays for the key-like pass.
+        self.assertEqual(
+            reads.plain("abcdefghijklmnopqrstuvwxy7535100.12,4654300.87"),
+            "[redacted].12,4654300.87")
+        self.assertEqual(
             reads.plain("room 14 on floor 4"),
             "room 14 on floor 4")
         self.assertEqual(
