@@ -102,6 +102,144 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
                          "aa:bb-cc:dd-ee:ff")
 
+    def test_phone_numbers_are_taken_out_from_one_table(self):
+        # A phone number is an address: whoever holds it can ring,
+        # text and name the poster, and no phone shape reaches
+        # scrub's key-like screen, so it left my hand whole. I take
+        # every spelling out from one table; the bare shapes are
+        # the ones no prose wears, a national or compact spelling
+        # needs its label, and a lookalike -- 911, an unknown
+        # number, a date after a label, an ISBN -- stays standing.
+        # The examples are built, not anyone's real numbers.
+        self.assertEqual(
+            reads.plain('call +1 415 555 0132 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call +1 (415) 555-0132 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call +14155550132 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call +44 20 7946 0958 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call +44 7700 900461 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call +62 812-3456-7890 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call +81 90-1234-5678 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call +91 98765 43210 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call +33 6 12 34 56 78 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call +49 171 2345678 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call +61 412 345 678 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call +86 138 5555 0132 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call +7 916 123-45-67 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call 0044 20 7946 0958 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call 011 44 20 7946 0958 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call +1 415 555 0132 ext. 123 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call +1 415 555 0132 x123 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call 415-555-0132 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call (415) 555-0132 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call 415.555.0132 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call 415 555 0132 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call 1-415-555-0132 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call 1 (415) 555-0132 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call 1-800-555-0132 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call 1-800-FLOWERS ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call 800-555-0132 ext 42 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call (415)555-0132 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call 415-5550132 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('call +62(812)34567890 ok'), 'call [address] ok')
+        self.assertEqual(
+            reads.plain('phone number 4155550132 ok'), 'phone number [address] ok')
+        self.assertEqual(
+            reads.plain('phone: 020 7946 0958 ok'), 'phone: [address] ok')
+        self.assertEqual(
+            reads.plain('telephone number 07700 900461 ok'), 'telephone number [address] ok')
+        self.assertEqual(
+            reads.plain('mobile 0812-3456-7890 ok'), 'mobile [address] ok')
+        self.assertEqual(
+            reads.plain('cell phone is 555-0132 ok'), 'cell phone is [address] ok')
+        self.assertEqual(
+            reads.plain('WhatsApp: 0812 3456 7890 ok'), 'WhatsApp: [address] ok')
+        self.assertEqual(
+            reads.plain('contact number 06 12 34 56 78 ok'), 'contact number [address] ok')
+        self.assertEqual(
+            reads.plain('phone number 090-1234-5678 ok'), 'phone number [address] ok')
+        self.assertEqual(
+            reads.plain('"phone_number": "4155550132" ok'), '"phone_number": "[address]" ok')
+        self.assertEqual(
+            reads.plain('phoneNumber=4155550132 ok'), 'phoneNumber=[address] ok')
+        self.assertEqual(
+            reads.plain('tel: 415 555 0132 ok'), 'tel: [address] ok')
+        self.assertEqual(
+            reads.plain('call me at 4155550132 ok'), 'call me at [address] ok')
+        self.assertEqual(
+            reads.plain('text me at 07700 900461 ok'), 'text me at [address] ok')
+        self.assertEqual(
+            reads.plain('my number is 4155550132 ok'), 'my number is [address] ok')
+        self.assertEqual(
+            reads.plain('see tel:+1-415-555-0132 ok'), 'see tel:[address] ok')
+        self.assertEqual(
+            reads.plain('see tel:+1-415-555-0132;ext=123 ok'), 'see tel:[address] ok')
+        self.assertEqual(
+            reads.plain('see sms:+6281234567890 ok'), 'see sms:[address] ok')
+        self.assertEqual(
+            reads.plain('see wa.me/6281234567890 ok'), 'see wa.me/[address] ok')
+        self.assertEqual(
+            reads.plain('mail phone4155550132@example.com ok'), 'mail [address] ok')
+        self.assertEqual(
+            reads.plain('see https://example.com/call/415-555-0132 ok'), 'see [url] ok')
+        self.assertEqual(
+            reads.plain('call 911 or 112 ok'), 'call 911 or 112 ok')
+        self.assertEqual(
+            reads.plain('phone 911 ok'), 'phone 911 ok')
+        self.assertEqual(
+            reads.plain('phone number is unknown ok'), 'phone number is unknown ok')
+        self.assertEqual(
+            reads.plain('phone number 123 ok'), 'phone number 123 ok')
+        self.assertEqual(
+            reads.plain('my phone is broken ok'), 'my phone is broken ok')
+        self.assertEqual(
+            reads.plain('meet at 12:34:56 on 2026-12-17'), 'meet at 12:34:56 on 2026-12-17')
+        self.assertEqual(
+            reads.plain('phone number 2026-12-17 ok'), 'phone number 2026-12-17 ok')
+        self.assertEqual(
+            reads.plain('the score was 415-555 ok'), 'the score was 415-555 ok')
+        self.assertEqual(
+            reads.plain('dial 555-0132 ok'), 'dial 555-0132 ok')
+        self.assertEqual(
+            reads.plain('isbn 978-3-16-148410-0 ok'), 'isbn 978-3-16-148410-0 ok')
+        self.assertEqual(
+            reads.plain('at 51.5074, -0.1278 ok'), 'at 51.5074, -0.1278 ok')
+        self.assertEqual(
+            reads.plain('version 415.555.13 ok'), 'version 415.555.13 ok')
+        self.assertEqual(
+            reads.plain('ext. 123 ok'), 'ext. 123 ok')
+        self.assertEqual(
+            reads.plain('text HELP to 12345 ok'), 'text HELP to 12345 ok')
+        self.assertEqual(
+            reads.plain('ordinary text about phones and calls'), 'ordinary text about phones and calls')
+
 
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):

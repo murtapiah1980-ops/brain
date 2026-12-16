@@ -77,6 +77,185 @@ _EMBEDDED = re.compile(r"(?:[0-9A-Fa-f]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.
 #: "general" ("general relativity") is a premise, not a hangout.
 _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral(?:\s+thread)?\s*(?:#\d+)?\s*$|\bthread\s+#\d+\s*$)", re.IGNORECASE)
 
+#: Phone numbers, one table for the whole family instead of
+#: one pattern per country. scrub.py is frozen, and no phone
+#: shape reaches its key-like screen: the digits are broken
+#: into groups, and even compact a number is shorter than a
+#: key, so a poster's number left my hand whole -- and a
+#: phone number is an address, because whoever holds it can
+#: ring, text and name the person who posted it. The rows I
+#: can read bare are the shapes no prose wears: an
+#: international number behind its plus or its access code
+#: (00 or 011), a North American area-exchange-subscriber
+#: number (a toll-free vanity spelling included), and a
+#: tel:, sms: or wa.me/ spelling. A national or compact
+#: spelling needs its label ("phone number", "mobile",
+#: "WhatsApp", "call me at"), because a bare run of digits
+#: is just a number; a labelled row keeps its label and
+#: takes only the value, extension included. A lookalike
+#: stays standing: 911 and 112, "phone number is unknown",
+#: a date after a label, an ISBN, a score and a seven-digit
+#: local number with no label all read back as themselves.
+
+def _phone_value(shortest: int = 7, longest: int = 20,
+                 access: bool = False) -> Any:
+    """The check a row's value must pass: between SHORTEST
+    and LONGEST digits once any extension is set aside, and
+    never a date. I let the longest run past the fifteen
+    digits of E.164 on purpose: a grouped run longer than
+    that after a plus or a label is a number with something
+    glued to it (a year, a second group), and taking the
+    whole run is safer than failing the check and leaving
+    the number itself standing. With ACCESS, the 00 or 011
+    in front is not part of the number and what follows it
+    may not start with a trunk zero."""
+    def check(value: str) -> bool:
+        main = re.split(r"(?i)(?:;ext=|\bext\.?\b|\bextension\b"
+                        r"|\bx(?=[ ]?\d))", value)[0]
+        digits = "".join(ch for ch in main if ch.isdigit())
+        if access:
+            digits = digits[3:] if digits.startswith("011") \
+                else digits[2:]
+            if digits.startswith("0"):
+                return False
+        if any(ch.isalpha() for ch in main):
+            # A vanity spelling: the letters are the number.
+            return len(digits) >= 4
+        return (shortest <= len(digits) <= longest
+                and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", main)
+                and not re.fullmatch(r"\d{1,2}/\d{1,2}/\d{2,4}",
+                                     main))
+    return check
+
+
+def _phone_shape_is_enough(value: str) -> bool:
+    return True
+
+
+#: The separator inside a printed number: a hyphen or a dot,
+#: spaces around it allowed, or plain space. scrub has
+#: already folded every whitespace run to one space before
+#: I read the line, so each alternative holds at most one
+#: space on either side of a mandatory token and a long run
+#: of spaces is read once, never split across quantifiers.
+_PHONE_SEP = r"(?:[ ]?[-.][ ]?|[ ])"
+_PHONE_EXT = r"(?:[ ]*(?:ext\.?|extension|x)[ ]?\d{1,6})?"
+#: A number as it is printed, for a labelled row: a
+#: parenthesised area code, grouped digits, one compact run,
+#: or a toll-free vanity spelling, with an extension if one
+#: is printed. A space only ever joins digit groups, so the
+#: word after the number is never taken with it.
+_PHONE_VALUE = (
+    r"((?:\+\d{1,3}" + _PHONE_SEP + r")?\(\d{2,5}\)"
+    + _PHONE_SEP + r"\d{2,6}(?:"
+    + _PHONE_SEP + r"\d{2,6}){0,3}"
+    r"|(?:\+\d{1,3})?\(\d{2,5}\)\d{4,10}"
+    r"|\+\d{7,20}"
+    r"|\+?\d{1,7}(?:" + _PHONE_SEP + r"\d{1,7}){1,4}"
+    r"|\d{7,20}"
+    r"|(?:1" + _PHONE_SEP + r")?"
+    r"(?:800|888|877|866|855|844|833)" + _PHONE_SEP
+    + r"(?:[A-Za-z]{5,7}|[A-Za-z]{3,4}" + _PHONE_SEP + r"[A-Za-z]{3,4}))"
+    + _PHONE_EXT + r"(?!\d|[ ]?[-.][ ]?\d)"
+)
+#: The separator between a label and its value: a colon, an
+#: equals, the word "is", a hash, the quotes of a pasted
+#: JSON pair, or plain space.
+_PHONE_LABEL_SEP = (
+    r"(?:[\"']\s*[:=]\s*[\"']?"
+    r"|\s+(?i:is)(?:\s+|\s*[:=]\s*)[\"']?"
+    r"|\s*[:=]\s*[\"']?"
+    r"|\s*#\s*"
+    r"|[\"']\s+[\"']?"
+    r"|\s+[\"']?)"
+)
+
+
+def _phone_label() -> str:
+    """The label group: a noun with its qualifier ("phone
+    number", "phone_number", "phoneNumber"), a verb phrase
+    ("call me at"), or the noun alone, each before the
+    separator. The longest spellings come first so "cell
+    phone" and "phoneNumber" are read whole."""
+    noun = (r"phoneNumber|mobileNumber|telephoneNumber"
+            r"|contactNumber|cellPhone|cell[ _-]?phone"
+            r"|(?:call|text|reach)[ ]me[ ]at|my[ ]number"
+            r"|phone|telephone|mobile|cellular|cell|contact"
+            r"|whatsapp|tel")
+    return (r"\b((?i:" + noun + r")"
+            r"(?:[ _-](?:number|no\.?|id))?"
+            + _PHONE_LABEL_SEP + r")")
+
+
+_PHONE_NUMBERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # A phone URI or WhatsApp link: the scheme is the
+        # label, and I keep it ("tel:[address]").
+        ("uri",
+         r"\b((?i:tel|sms|callto):|(?i:wa\.me)/)"
+         r"(\+?[\d().-]{6,}\d(?:;ext=\d{1,6})?)"
+         r"(?!\d|[.-]\d)",
+         _phone_value()),
+        # International: a plus, a country code that never
+        # starts with zero, then the number grouped or
+        # compact, extension included.
+        ("international",
+         r"(?<![\d+])()(\+[1-9]\d{0,2}(?:"
+         + _PHONE_SEP + r"\(\d{2,5}\))?(?:"
+         + _PHONE_SEP + r"\d{1,7}){1,5}"
+         r"|\+[1-9]\d{0,2}\(\d{2,5}\)\d{4,10}"
+         r"|\+[1-9]\d{6,19})"
+         + _PHONE_EXT + r"(?!\d|[ ]?[-.][ ]?\d)",
+         _phone_value()),
+        # The same number behind its access code, 00 or
+        # 011, written against the country code or apart
+        # from it.
+        ("access code",
+         r"(?<![\d+])()((?:00|011)(?:\d{1,3})?(?:"
+         + _PHONE_SEP + r"\d{1,7}){1,5}"
+         r"|(?:00|011)\d{7,18})"
+         + _PHONE_EXT + r"(?!\d|[ ]?[-.][ ]?\d)",
+         _phone_value(access=True)),
+        # Labelled: a national, compact or vanity spelling
+        # behind its label, which I keep.
+        ("labelled", _phone_label() + _PHONE_VALUE,
+         _phone_value()),
+        # North American, bare: an area code and an
+        # exchange that never start with zero or one, then
+        # the subscriber digits, with an optional country
+        # one, one further group or an extension; or a
+        # toll-free vanity spelling.
+        ("north american",
+         r"(?<![\d+])()((?:1" + _PHONE_SEP + r")?"
+         r"(?:\([2-9]\d{2}\)(?:" + _PHONE_SEP + r")?"
+         r"|[2-9]\d{2}" + _PHONE_SEP + r")"
+         r"(?:[2-9]\d{2}" + _PHONE_SEP + r"\d{4}"
+         r"(?:" + _PHONE_SEP + r"\d{1,6})?|[2-9]\d{6})"
+         r"|(?:1" + _PHONE_SEP + r")?"
+         r"(?:800|888|877|866|855|844|833)" + _PHONE_SEP
+         + r"(?:[A-Za-z]{5,7}|[A-Za-z]{3,4}" + _PHONE_SEP
+         + r"[A-Za-z]{3,4}))"
+         + _PHONE_EXT + r"(?!\d|[ ]?[-.][ ]?\d)",
+         _phone_shape_is_enough),
+    )
+)
+
+
+def _take_phone_numbers(line: str) -> str:
+    """LINE with every phone number in _PHONE_NUMBERS taken
+    out. I run this after scrub and the address passes,
+    never before: a phone shape inside an email, a URL or
+    a key-like token must not split that span and leave its
+    remainder standing."""
+    for _name, pattern, check in _PHONE_NUMBERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[address]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
+
+
 Json = dict[str, Any]
 
 
@@ -113,7 +292,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_take_phone_numbers(_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000))))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
