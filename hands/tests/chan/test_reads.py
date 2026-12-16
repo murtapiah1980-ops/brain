@@ -39,6 +39,12 @@ class PlainTextTest(Scratch):
             reads.plain("meet at -743210.12, -1043210.34 ok"),
             "meet at [address] ok")
         self.assertEqual(
+            reads.plain("meet at -743210.12, -976543.21 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 743210.12, 976543.21 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
             reads.plain("room 8 on floor 8"),
             "room 8 on floor 8")
         for spelling in ("743210.12, 1043210.34", "-743210, -1043210",
