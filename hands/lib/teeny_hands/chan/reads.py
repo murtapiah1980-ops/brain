@@ -97,22 +97,48 @@ _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral(?:\s+thread)?\s*(?:#\d+)?\s*$|\bth
 #: "booking reference is pending" and a date after a label
 #: all read back as themselves.
 
+#: Words that follow a travel label as prose, never as the
+#: reference itself ("booking reference pending").
+_REFERENCE_PROSE = frozenset({
+    "unknown", "pending", "missing", "delayed", "cancelled",
+    "canceled", "confirmed", "expired", "invalid", "changed",
+})
+
+
 def _reference_value(shortest: int, longest: int = 32,
-                     mixed: bool = False) -> Any:
-    def check(value: str) -> bool:
+                     mixed: bool = False,
+                     letters_only: bool = False) -> Any:
+    def check(value: str, label: str = "") -> bool:
         compact = [ch for ch in value if ch.isalnum()]
-        return (shortest <= len(compact) <= longest
-                and any(ch.isdigit() for ch in compact)
-                and (not mixed
-                     or any(ch.isalpha() for ch in compact))
+        if not (shortest <= len(compact) <= longest
                 and len(set(compact)) > 1
                 and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
                 and not re.fullmatch(r"\d{1,2}/\d{1,2}/\d{2,4}",
-                                     value))
+                                     value)):
+            return False
+        if any(ch.isdigit() for ch in compact):
+            return (not mixed
+                    or any(ch.isalpha() for ch in compact))
+        # A travel reference can be letters alone (an airline
+        # confirmation code is six letters), so the digit
+        # requirement cannot stand for those rows. Printed
+        # uppercase is a code whatever separator carried it;
+        # lowercase is a code only behind a label that is not
+        # the word "is", because "booking reference is
+        # pending" and "PNR is unknown" are prose, and a
+        # prose word stays prose behind any label.
+        if not letters_only or not 5 <= len(compact) <= 7:
+            return False
+        word = "".join(compact)
+        if word.lower() in _REFERENCE_PROSE:
+            return False
+        return (word.isupper()
+                or not re.search(r"(?i:\bis\s*[:=]?\s*[\"']?)$",
+                                 label))
     return check
 
 
-def _reference_shape_is_enough(value: str) -> bool:
+def _reference_shape_is_enough(value: str, label: str = "") -> bool:
     return True
 
 
@@ -147,8 +173,8 @@ _REFERENCE_STRONG_SEP = (
 _REFERENCE_VALUE = (
     r"(\d{2,6}(?: \d{2,6}){1,4}"
     r"|[A-Za-z0-9]{1,12}(?:-[A-Za-z0-9]{1,12})+"
-    r"|[A-Za-z0-9]{2,12}(?:/[A-Za-z0-9]{2,12})+"
-    r"|[A-Za-z0-9]{5,32})(?![A-Za-z0-9-])"
+    r"|[A-Za-z0-9]{1,12}(?:/[A-Za-z0-9]{1,12})+"
+    r"|[A-Za-z0-9]{5,32})(?![A-Za-z0-9-/])"
 )
 
 
@@ -161,7 +187,7 @@ def _reference_label(noun: str, bare_space: bool = False) -> str:
     the label."""
     label = (
         r"\b((?i:" + noun + r")"
-        r"(?:[\s_-](?:number|no\.?|id|ref(?:erence)?|code)"
+        r"(?:(?i:[\s_-](?:number|no\.?|id|ref(?:erence)?|code))"
         r"(?:" + _REFERENCE_SEP + r"|\s*#\s*)"
         r"|\s*#\s*"
         r"|" + _REFERENCE_STRONG_SEP
@@ -181,16 +207,17 @@ _REFERENCE_IDENTIFIERS = tuple(
          _reference_label(
              r"pnr|record[\s_-]locator|locator[\s_-]code",
              bare_space=True) + _REFERENCE_VALUE,
-         _reference_value(5, 7, mixed=True)),
+         _reference_value(5, 7, mixed=True,
+                          letters_only=True)),
         ("confirmation",
          _reference_label(r"confirmation") + _REFERENCE_VALUE,
-         _reference_value(6)),
+         _reference_value(6, letters_only=True)),
         ("booking",
          _reference_label(r"booking") + _REFERENCE_VALUE,
-         _reference_value(6)),
+         _reference_value(6, letters_only=True)),
         ("reservation",
          _reference_label(r"reservation") + _REFERENCE_VALUE,
-         _reference_value(6)),
+         _reference_value(6, letters_only=True)),
         ("order",
          _reference_label(
              r"(?:purchase[\s_-]|sales[\s_-])?order")
@@ -244,7 +271,8 @@ def _take_reference_identifiers(line: str) -> str:
     for _name, pattern, check in _REFERENCE_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
             return (match.group(1) + "[address]"
-                    if check(match.group(2)) else match.group(0))
+                    if check(match.group(2), match.group(1))
+                    else match.group(0))
         line = pattern.sub(out, line)
     return line
 
@@ -275,21 +303,42 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(data)
 
 
-def plain(value: Any) -> str:
-    """A comment as plain text: no reply links, no addresses, nothing
-    key-like; lines kept, blank runs folded. "" for a non-string."""
+def _plain(value: Any, reference: bool) -> str:
     if not isinstance(value, str):
         return ""
     parser = _Text()
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_take_reference_identifiers(_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000))))) for line in text.split("\n")]
+    lines = []
+    for line in text.split("\n"):
+        line = _MAC.sub("[address]", _IPV6.sub(
+            "[host]", _EMAIL.sub("[address]", scrub(
+                _EMBEDDED.sub("[host]", line), 10_000))))
+        if reference:
+            line = _take_reference_identifiers(line)
+        lines.append(line)
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
             out.append(line)
     return "\n".join(out).strip()
+
+
+def plain(value: Any) -> str:
+    """A comment as plain text: no reply links, no addresses, nothing
+    key-like; lines kept, blank runs folded. "" for a non-string."""
+    return _plain(value, True)
+
+
+def _screening_plain(value: Any) -> str:
+    """VALUE as plain() read it before the reference table
+    existed: every pass but that one. The screens decide on
+    this text, never on the masked text, so masking a
+    reference can never hide a lexicon term inside its value
+    from the whole-item drop rule; only the masked text
+    leaves the hand."""
+    return _plain(value, False)
 
 
 def _clip(text: str, chars: int) -> str:
@@ -362,6 +411,19 @@ def premise(thread: Mapping[str, Any]) -> str:
     return _clip(text, PREMISE_CHARS)
 
 
+def _screening_premise(thread: Mapping[str, Any]) -> str:
+    """The premise's source text before reference masking,
+    unclipped: masking shortens the text, so the clip can
+    admit later source text than it used to, and the slur
+    screen must see all of it, not only the first
+    PREMISE_CHARS of the unmasked reading."""
+    subject = _screening_plain(thread.get("sub"))
+    body = " / ".join(line for line in
+                      _screening_plain(thread.get("com")).split("\n")
+                      if line)
+    return f"{subject}: {body}" if subject and body else subject or body
+
+
 class Dropped:
     """What a read left out, counted, never shown."""
 
@@ -379,14 +441,14 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
     if thread.get("sticky") or thread.get("closed"):
         dropped.pinned += 1
         return None
-    if _GENERAL.search(plain(thread.get("sub"))):
+    if _GENERAL.search(_screening_plain(thread.get("sub"))):
         dropped.general += 1
         return None
     text = premise(thread)
     if len(text) < PREMISE_MIN:
         dropped.empty += 1
         return None
-    if hateful(text):
+    if hateful(_screening_premise(thread)):
         dropped.screened += 1
         return None
     replies = thread.get("replies")
@@ -441,7 +503,8 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
         if not text and not subject:
             dropped.empty += 1
             continue
-        if not clean(f"{subject}\n{text}"):
+        if not clean(_screening_plain(post.get("sub")) + "\n"
+                     + _screening_plain(post.get("com"))):
             dropped.screened += 1
             continue
         entry: Json = {"no": post_no, "op": resto == 0}

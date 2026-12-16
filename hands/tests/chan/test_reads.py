@@ -208,6 +208,58 @@ class PlainTextTest(Scratch):
             reads.plain('meet at 12:34:56 on 2026-12-17'), 'meet at 12:34:56 on 2026-12-17')
         self.assertEqual(
             reads.plain('ordinary text about orders and bookings'), 'ordinary text about orders and bookings')
+        # A travel reference can be letters alone: an airline
+        # confirmation code is six letters, so those rows do
+        # not require a digit. Printed uppercase is a code
+        # behind any separator; lowercase is a code behind a
+        # label, but the word after "is" is prose and stays.
+        self.assertEqual(
+            reads.plain('record locator ABCDEF ok'), 'record locator [address] ok')
+        self.assertEqual(
+            reads.plain('record locator abcdef ok'), 'record locator [address] ok')
+        self.assertEqual(
+            reads.plain('confirmation code JCQNHD ok'), 'confirmation code [address] ok')
+        self.assertEqual(
+            reads.plain('confirmation code abcdef ok'), 'confirmation code [address] ok')
+        self.assertEqual(
+            reads.plain('booking reference ABCDEF ok'), 'booking reference [address] ok')
+        self.assertEqual(
+            reads.plain('booking is ABCDEF ok'), 'booking is [address] ok')
+        self.assertEqual(
+            reads.plain('reservation code ABCDEF ok'), 'reservation code [address] ok')
+        self.assertEqual(
+            reads.plain('booking reference pending ok'), 'booking reference pending ok')
+        # A slash-delimited reference goes whole, single
+        # character components included; a date still stays.
+        self.assertEqual(
+            reads.plain('invoice number INV/2026/A ok'), 'invoice number [address] ok')
+        self.assertEqual(
+            reads.plain('order number ABC/123456/X ok'), 'order number [address] ok')
+        # The qualifier is case-insensitive like the noun:
+        # a label shouted or titled is still a label.
+        self.assertEqual(
+            reads.plain('ORDER NUMBER 12345678 ok'), 'ORDER NUMBER [address] ok')
+        self.assertEqual(
+            reads.plain('Order Number 12345678 ok'), 'Order Number [address] ok')
+        self.assertEqual(
+            reads.plain('BOOKING REFERENCE ABC123 ok'), 'BOOKING REFERENCE [address] ok')
+        self.assertEqual(
+            reads.plain('Invoice ID INV123456 ok'), 'Invoice ID [address] ok')
+        self.assertEqual(
+            reads.plain('ticket Reference 1761234567890 ok'), 'ticket Reference [address] ok')
+        self.assertEqual(
+            reads.plain('PURCHASE ORDER NUMBER PO-123456 ok'), 'PURCHASE ORDER NUMBER [address] ok')
+        # The screens decide on the text before reference
+        # masking, so a masked value can never hide what it
+        # carried from the whole-item drop rule, and the
+        # premise screen sees past the clip that masking
+        # shortened.
+        self.assertEqual(
+            reads._screening_plain('order number ABC-123456 ok'),
+            'order number ABC-123456 ok')
+        thread = {'sub': 'a subject', 'com': 'order number 12345678 ' + 'word ' * 100}
+        self.assertIn('word word', reads._screening_premise(thread))
+        self.assertLessEqual(len(reads.premise(thread)), reads.PREMISE_CHARS + 1)
 
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
