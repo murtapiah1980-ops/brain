@@ -1391,7 +1391,14 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`). A
+webhook URL goes whole too, as `[url]`, scheme or not: one table in
+`chan/reads.py` names each service's host and secret path (Slack,
+Zapier, IFTTT, Discord, a Mattermost `/hooks/<token>` on any host
+or subpath) and a schemeless `www.` address with its path and query,
+since scrub's URL pass needs a scheme and a bare webhook's secret
+is too short for its key-like pass. An ordinary bare address
+(`example.com/about`, a short `/hooks/` path) stays. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
