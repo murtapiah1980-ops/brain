@@ -1395,8 +1395,10 @@ address and key-like string taken out (`teeny_hands/scrub.py`). A
 Mongolian Gauss-Kruger coordinate goes too, with or without decimal
 fractions: a zone-18-to-20 easting and a northing of roughly
 4600-5799 km, an attached `@domain` with it, split by a comma,
-fullwidth comma, semicolon or whitespace (a line break included);
-ordinary numbers outside those ranges and dotted lookalikes stay.
+fullwidth comma or semicolon (whitespace may sit before the
+punctuation) or by whitespace alone (a line break included); a
+key-like run glued to either end goes with it whole, and ordinary
+numbers outside those ranges and dotted lookalikes stay.
 Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
