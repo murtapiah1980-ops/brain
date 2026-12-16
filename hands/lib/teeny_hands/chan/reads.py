@@ -10,7 +10,10 @@ A thread's premise (`catalog`, the studio's sparks) is dropped only for a
 slur (teeny_hands.slurs); every reply a `thread` read gives is screened by the
 guard's lexicon at its strictest reading (outbound: what Teeny would itself
 say), and a post with any match, even one the guard would ask its judge
-about, is dropped and only counted. Nobody's name, tripcode, poster id, country or
+about, is dropped and only counted. Both screens read the text before my
+vehicle table masks it, so masking an identifier can never hide a match
+inside it from the screen that would have dropped the whole item; only
+the masked text ever leaves. Nobody's name, tripcode, poster id, country or
 picture is ever read out: on 4chan they are anonymous, and they stay so.
 """
 
@@ -149,12 +152,18 @@ _VEHICLE_SEP = (
 #: value can hold one at its start, in its middle or at its
 #: end when that stretch was such a span; the row then takes
 #: the fragments glued to it and the placeholder together,
-#: so no head or tail of the number is left standing.
+#: so no head or tail of the number is left standing. The
+#: tail is the complete attached suffix, however it is
+#: grouped -- glued straight on ("Z[address]G123456", which
+#: was Z11-22-33-44-55-66G123456) or hyphen group after
+#: hyphen group past the third -- never a fixed count of
+#: groups with the rest left standing.
 _REDACTED_SUFFIX = r"\[(?:address|host|redacted)\]"
+_STAMPED_TAIL = r"(?:-?[A-Za-z0-9]+)*"
 _STAMPED_VALUE = (
     r"(?:[A-Za-z0-9][A-Za-z0-9-]{0,18}" + _REDACTED_SUFFIX
-    + r"(?:-[A-Za-z0-9]{1,18}){0,3}"
-    r"|" + _REDACTED_SUFFIX + r"(?:-[A-Za-z0-9]{1,18})+"
+    + _STAMPED_TAIL
+    + r"|" + _REDACTED_SUFFIX + r"(?:-?[A-Za-z0-9]+)+"
     r"|[A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9](?![A-Za-z0-9-]))"
 )
 
@@ -284,21 +293,42 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(data)
 
 
-def plain(value: Any) -> str:
-    """A comment as plain text: no reply links, no addresses, nothing
-    key-like; lines kept, blank runs folded. "" for a non-string."""
+def _plain(value: Any, *, vehicle: bool) -> str:
     if not isinstance(value, str):
         return ""
     parser = _Text()
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_take_vehicle_identifiers(_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000))))) for line in text.split("\n")]
+    lines = []
+    for line in text.split("\n"):
+        line = _MAC.sub("[address]", _IPV6.sub(
+            "[host]", _EMAIL.sub("[address]", scrub(
+                _EMBEDDED.sub("[host]", line), 10_000))))
+        lines.append(_take_vehicle_identifiers(line) if vehicle else line)
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
             out.append(line)
     return "\n".join(out).strip()
+
+
+def plain(value: Any) -> str:
+    """A comment as plain text: no reply links, no addresses, nothing
+    key-like; lines kept, blank runs folded. "" for a non-string."""
+    return _plain(value, vehicle=True)
+
+
+def _screening_plain(value: Any) -> str:
+    """A comment as the whole-item screens read it: every pass
+    `plain` makes except my vehicle table. A labelled plate can
+    hold a hyphen-delimited group that is itself a lexicon
+    entry; masking the plate first would hide that group from
+    the screen and let the rest of an item through that the
+    screen dropped before this table existed. So the screens
+    decide on this text, and only the masked `plain` text
+    ever leaves my hand."""
+    return _plain(value, vehicle=False)
 
 
 def _clip(text: str, chars: int) -> str:
@@ -363,12 +393,16 @@ def _age_hours(at: Any) -> float | None:
     return age if math.isfinite(age) else None
 
 
-def premise(thread: Mapping[str, Any]) -> str:
-    """A thread's subject and its first post, on one line, clipped."""
-    subject = plain(thread.get("sub"))
-    body = " / ".join(line for line in plain(thread.get("com")).split("\n") if line)
+def _premise(thread: Mapping[str, Any], render: Any) -> str:
+    subject = render(thread.get("sub"))
+    body = " / ".join(line for line in render(thread.get("com")).split("\n") if line)
     text = f"{subject}: {body}" if subject and body else subject or body
     return _clip(text, PREMISE_CHARS)
+
+
+def premise(thread: Mapping[str, Any]) -> str:
+    """A thread's subject and its first post, on one line, clipped."""
+    return _premise(thread, plain)
 
 
 class Dropped:
@@ -392,10 +426,14 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
         dropped.general += 1
         return None
     text = premise(thread)
-    if len(text) < PREMISE_MIN:
+    # I decide on the pre-vehicle text and return the masked
+    # one: masking must not hide a slur group inside a plate
+    # from the screen, nor shrink a premise under the floor.
+    screening = _premise(thread, _screening_plain)
+    if len(screening) < PREMISE_MIN:
         dropped.empty += 1
         return None
-    if hateful(text):
+    if hateful(screening):
         dropped.screened += 1
         return None
     replies = thread.get("replies")
@@ -450,7 +488,12 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
         if not text and not subject:
             dropped.empty += 1
             continue
-        if not clean(f"{subject}\n{text}"):
+        # The guard reads the pre-vehicle text, as it did
+        # before my table: a lexicon group inside a masked
+        # plate still drops the whole post, and only the
+        # masked text above ever leaves.
+        screening = _clip(_screening_plain(post.get("com")), _TEXT_CHARS)
+        if not clean(f"{_screening_plain(post.get('sub'))}\n{screening}"):
             dropped.screened += 1
             continue
         entry: Json = {"no": post_no, "op": resto == 0}
