@@ -1392,8 +1392,8 @@ the adult boards cannot be put in.
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`). A
-Kyrgyz Gauss-Kruger decimal coordinate goes too: a zone-12-to-13
-easting and a northing of roughly 4400-4999 km, an attached
+Kyrgyz Gauss-Kruger decimal coordinate goes too: a zone-12-to-14
+easting and a northing of roughly 4300-4999 km, an attached
 `@domain` or glued run with it, split by a comma, fullwidth comma,
 semicolon or whitespace (a line break included); a URL beside it is
 taken out first, so its host and path never stand. Ordinary numbers
