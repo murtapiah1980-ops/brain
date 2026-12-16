@@ -1390,9 +1390,12 @@ race and religion arguments) and can never widen it: /pol/, /b/, /r9k/ and
 the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
-text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
-post is screened by the guard's lexicon at its strictest
+text, `<br>` a new line, greentext kept, `>>123` reply links, script and
+style bodies, and every address and key-like string taken out
+(`teeny_hands/scrub.py`). A reply link is dropped only once its closing
+tag shows up: unclosed at a line break or the end of the post, its words
+are the post and are kept. Every post is screened by the guard's
+lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
 (`dropped.screened`). A premise is dropped only for a slur

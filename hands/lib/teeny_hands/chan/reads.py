@@ -80,28 +80,85 @@ _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral(?:\s+thread)?\s*(?:#\d+)?\s*$|\bth
 Json = dict[str, Any]
 
 
+#: Elements whose body is never post text, whatever it holds. One table,
+#: so my plain reading drops a script and a style the same way instead
+#: of growing a branch per element.
+_NOT_POST_TEXT = frozenset({"script", "style"})
+#: A reply link's class, as a whole token: "notquotelink" is a class of
+#: its own, and only ASCII whitespace separates class tokens, so a
+#: non-breaking space does not make "x\u00a0quotelink" a reply link.
+_QUOTELINK_CLASS = re.compile(
+    r"(?:^|[ \t\n\f\r])quotelink(?:[ \t\n\f\r]|\Z)")
+
+
 class _Text(html.parser.HTMLParser):
-    """4chan's HTML as text: `<br>` is a new line, a reply link is dropped,
-    every other tag is dropped and every entity decoded."""
+    """4chan's HTML as text: `<br>` is a new line, a reply link and a
+    script or style body are dropped, every other tag is dropped and
+    every entity decoded.
+
+    I keep one stack of the elements I am skipping. A script or style
+    frame holds None: its body is not post text, closed or not, so I
+    never give it back. A reply-link frame holds the words I buffered
+    inside it: I drop them only once its closing tag shows up, because
+    a reply link never spans a line -- if a `<br>` or the end of my
+    post comes first, it was never a link and the buffered words are
+    my post, so I give them back (plain still strips the >>123).
+    """
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
-        self._skip = 0
+        self._skip: list[tuple[str, list[str] | None]] = []
+
+    def _flush_unclosed(self) -> None:
+        # Give back every buffered reply link, outermost first; a
+        # script or style body stays dropped even unclosed.
+        for _tag, buffered in self._skip:
+            if buffered is not None:
+                self.parts.extend(buffered)
+        self._skip.clear()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "br":
+            if any(buffered is None for _tag, buffered in self._skip):
+                return
+            if self._skip:
+                self._flush_unclosed()
             self.parts.append("\n")
-        elif tag == "a" and "quotelink" in (dict(attrs).get("class") or ""):
-            self._skip += 1
+        elif tag in _NOT_POST_TEXT:
+            self._skip.append((tag, None))
+        elif tag == "a" and (self._skip or self._is_quotelink(attrs)):
+            # An anchor nested in a reply link is part of that link, so
+            # its closing tag cannot end my skipping early and leak the
+            # link's tail into my post.
+            self._skip.append((tag, []))
+
+    @staticmethod
+    def _is_quotelink(attrs: list[tuple[str, str | None]]) -> bool:
+        # The first class attribute is the one that counts; a later
+        # duplicate is ignored, as a browser ignores it.
+        classes = next((value for name, value in attrs if name == "class"),
+                       None)
+        return bool(classes and _QUOTELINK_CLASS.search(classes))
 
     def handle_endtag(self, tag: str) -> None:
-        if tag == "a" and self._skip:
-            self._skip -= 1
+        if self._skip and tag == self._skip[-1][0]:
+            self._skip.pop()
 
     def handle_data(self, data: str) -> None:
-        if not self._skip:
+        if any(buffered is None for _tag, buffered in self._skip):
+            return
+        if self._skip:
+            buffered = self._skip[-1][1]
+            assert buffered is not None
+            buffered.append(data)
+        else:
             self.parts.append(data)
+
+    def close(self) -> None:
+        super().close()
+        if self._skip:
+            self._flush_unclosed()
 
 
 def plain(value: Any) -> str:

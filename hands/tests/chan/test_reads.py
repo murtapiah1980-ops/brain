@@ -17,6 +17,83 @@ class PlainTextTest(Scratch):
                'it&#039;s &quot;listening&quot; <wbr>to me')
         self.assertEqual(reads.plain(com), ">be me\n>a toaster\n\nit's \"listening\" to me")
 
+    def test_script_and_style_bodies_are_not_post_text(self):
+        # I drop a script or style body whole, from one table, whether
+        # or not its closing tag shows up; ordinary tags keep their
+        # words, and an escaped script tag is post text, not code.
+        self.assertEqual(reads.plain("<script>alert(1)</script> hello"),
+                         "hello")
+        self.assertEqual(reads.plain("<style>.x{color:red}</style> hello"),
+                         "hello")
+        self.assertEqual(reads.plain("<SCRIPT>alert(1)</SCRIPT> hello"),
+                         "hello")
+        self.assertEqual(reads.plain("<script>alert(1) hello"), "")
+        self.assertEqual(reads.plain("keep <style>.x{color:red}"), "keep")
+        self.assertEqual(reads.plain("<script/>hello"), "hello")
+        self.assertEqual(reads.plain("hello <b>world</b>"), "hello world")
+        self.assertEqual(
+            reads.plain("&lt;script&gt;not code&lt;/script&gt;"),
+            "<script>not code</script>")
+        self.assertEqual(
+            reads.plain("keep <!-- <script>x</script> -->this"),
+            "keep this")
+
+    def test_an_unclosed_quotelink_does_not_swallow_the_post(self):
+        # I only drop a reply link once its closing tag shows up; a
+        # line break or the end of my post first means the words after
+        # it are still my post.
+        com = ('<a href="#p123" class="quotelink">&gt;&gt;123<br>'
+               'still here<br>and here')
+        self.assertEqual(reads.plain(com), "still here\nand here")
+        self.assertEqual(
+            reads.plain('<a href="#p123" class="quotelink">'
+                        '&gt;&gt;123 still here'),
+            "still here")
+        self.assertEqual(
+            reads.plain('hello<br><a class="quotelink">&gt;&gt;1<br>world'),
+            "hello\nworld")
+        self.assertEqual(
+            reads.plain('<a class="quotelink">&gt;&gt;1 '
+                        '<span>inner</span> still mine'),
+            "inner still mine")
+        # A script inside an unclosed reply link stays dropped; only
+        # my buffered words come back.
+        self.assertEqual(
+            reads.plain('<a class="quotelink">&gt;&gt;1 '
+                        '<script>alert(1)</script> still mine'),
+            "still mine")
+
+    def test_a_closed_quotelink_and_its_nesting_go_whole(self):
+        # A closed reply link goes with everything inside it, a nested
+        # anchor included, and only a whole quotelink class token --
+        # the first class attribute, split on ASCII whitespace -- makes
+        # an anchor a reply link at all.
+        self.assertEqual(
+            reads.plain('<a class="quotelink deadlink">&gt;&gt;123</a>hello'),
+            "hello")
+        self.assertEqual(
+            reads.plain('<a class="quotelink">&gt;&gt;1 '
+                        '<a href="#x">inner</a>leaked tail</a>after'),
+            "after")
+        self.assertEqual(
+            reads.plain('<a class="quotelink">&gt;&gt;1 '
+                        '<script>alert(1)</script> tail</a>hello'),
+            "hello")
+        self.assertEqual(
+            reads.plain('<a class="notquotelink">hello</a> world'),
+            "hello world")
+        self.assertEqual(
+            reads.plain('<a class="x\u00a0quotelink">hello</a>'), "hello")
+        self.assertEqual(
+            reads.plain('<a class="x" class="quotelink">hello</a>'),
+            "hello")
+        self.assertEqual(
+            reads.plain('<a class="quotelink" class="x">'
+                        '&gt;&gt;123</a>hello'),
+            "hello")
+        self.assertEqual(
+            reads.plain('<a class="quotelink"/>&gt;&gt;1 hello'), "hello")
+
     def test_addresses_and_cross_board_links_are_taken_out(self):
         self.assertEqual(reads.plain("see https://example.com/a?b=1 and &gt;&gt;&gt;/x/9999 ok"),
                          "see [url] and ok")
