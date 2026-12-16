@@ -57,6 +57,24 @@ class PlainTextTest(Scratch):
             reads.plain("mail 18483210.12,5283210.87@example.com ok"),
             "mail [address] ok")
         self.assertEqual(
+            reads.plain("meet at 18483210 , 5283210 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 18483210 ， 5283210 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 18290000, 5283210 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("key " + "a" * 24 + "18483210 5283210 ok"),
+            "key [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 18483210, 5283210" + "b" * 25 + " ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at abc18483210, 5283210 ok"),
+            "meet at abc[address] ok")
+        self.assertEqual(
             reads.plain("room 14 on floor 4"),
             "room 14 on floor 4")
         self.assertEqual(
