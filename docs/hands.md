@@ -1398,7 +1398,10 @@ the guard would pass to its judge, is dropped and only counted
 (`dropped.screened`). A premise is dropped only for a slur
 (`teeny_hands/slurs.py`). Pinned and closed threads (`dropped.pinned`), a
 board's standing "General" threads (`dropped.general`) and premises under 24
-characters (`dropped.empty`) are dropped too. No name, tripcode, poster id,
+characters (`dropped.empty`) are dropped too. A Bosnian Gauss-Kruger
+coordinate pair (a zone 5-7 easting and a 4600-5099 km northing,
+decimals optional, whitespace allowed before the separator) is taken
+out too; ordinary numbers and dotted lookalikes stay. No name, tripcode, poster id,
 country or picture is ever read out. Every answer is `untrusted`.
 
 | Verb | | Does |
