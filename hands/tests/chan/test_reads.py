@@ -103,6 +103,130 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_a_projected_coordinate_is_taken_out(self):
+        # One table of projected systems, not one pattern per system:
+        # a bare easting/northing pair is a location, and no URL,
+        # email, IP or key-like run matches it, so it left whole.
+        examples = (
+            "512345.12, 3123456.12",      # Nepalese UTM
+            "512345.12, 1612345.12",      # Philippine PRS92 PTM
+            "532456.12, 2567890.12",      # Bangladesh TM
+            "1567890.12, 6589012.12",     # Swedish RT90
+            "654321.12, 212345.12",       # Swiss LV03
+            "65432.12, 2901234.12",       # South African Lo
+            "654321.12, 3321098.12",      # Egyptian TM
+            "605432.12, 1195432.12",      # Vietnamese VN-2000
+            "6543210.12, 4654321.12",     # Montenegrin Gauss-Kruger
+            "4354321.87, 4654321.12",     # Albanian Gauss-Kruger
+            "6543210.12, 4854321.87",     # Bosnian Gauss-Kruger
+            "7535100.12, 4654300.87",     # North Macedonian Gauss-Kruger
+            "5462100.12, 5917300.87",     # Belarusian Gauss-Kruger
+            "10621000.12, 4205000.87",    # Turkmen Gauss-Kruger
+            "13483210.12, 4748321.87",    # Kyrgyz Gauss-Kruger
+            "18483210.12, 5283210.87",    # Mongolian Gauss-Kruger
+            "12483210.12, 4283210.87",    # Tajik Gauss-Kruger
+            "11454321.12, 4543210.87",    # Uzbek Gauss-Kruger
+            "14543210.12, 4785432.87",    # Kazakh Gauss-Kruger
+            "8543210.12, 4454321.87",     # Armenian Gauss-Kruger
+            "9543210.12, 4454321.87",     # Azerbaijani Gauss-Kruger
+            "8483210.12, 4632109.87",     # Georgian Gauss-Kruger
+            "6321543.21, 5598765.43",     # Ukrainian UCS-2000
+            "582345.67, 6087654.32",      # Lithuanian LKS94
+            "413210.45, 4545678.90",      # Turkish TUREF TM30
+            "5792500.35, 7501234.29",     # Polish PL-2000, northing first
+            "7418000.35, 6182000.29",     # Russian Gauss-Kruger
+            "3568000.35, 5640000.29",     # German Gauss-Kruger
+            "715830.35, 734697.29",       # Irish ITM
+            "236210.35, 817190.29",       # Indonesian TM-3
+            "530123.45, 180123.45",       # British National Grid
+            "662123.45, 1520123.45",      # Thai UTM
+            "4420123.45, 38501234.56",    # Chinese CGCS2000, northing first
+            "6170123.45, 5500123.45",     # Argentine POSGAR, northing first
+            "262123.45, 6640123.45",      # Norwegian UTM33
+            "440123.45, 4474123.45",      # Spanish UTM30
+            "198523.45, 552847.45",       # Korean TM
+            "725000.45, 6175000.45",      # Danish UTM32
+            "313000.45, 4835000.45",      # Canadian MTM
+            "1748000.45, 5428000.45",     # New Zealand NZTM2000
+            "-743210.12, -1043210.34",    # Czech S-JTSK
+            "459123.45, 5078123.45",      # Croatian HTRS96/TM
+            "835123.45, 822123.45",       # Hong Kong 1980
+        )
+        for example in examples:
+            self.assertEqual(reads.plain(f"meet at {example} ok"),
+                             "meet at [address] ok", example)
+        # The shared spelling policy: whole metres, either axis
+        # order, whitespace before the comma, a semicolon, slash,
+        # whitespace or line break between the axes, the fullwidth
+        # comma, and an E/N/Y/X label as its own token.
+        for text in ("meet at 654321, 3321098 ok",
+                     "meet at 3321098.12, 654321.12 ok",
+                     "meet at 654321.12 , 3321098.12 ok",
+                     "meet at 654321.12; 3321098.12 ok",
+                     "meet at 654321.12 / 3321098.12 ok",
+                     "meet at 654321.12 3321098.12 ok",
+                     "meet at 654321.12\n3321098.12 ok",
+                     "meet at 654321.1267，3321098.1267 ok",
+                     "meet at E 654321.12, N 3321098.12 ok",
+                     "meet at E: 654321, N: 3321098 ok",
+                     "meet at Y65432.12 X2901234.12 ok",
+                     "meet at x = 6087654.32, y = 582345.67 ok",
+                     # The North Macedonian zone digit dropped, the
+                     # Swiss grouping, and the Thai zone designator.
+                     "meet at 535100, 4654300 ok",
+                     "meet at 654'321.12, 212'345.12 ok",
+                     "meet at 654 321, 212 345 ok",
+                     "meet at 47P 662123.45, 1520123.45 ok"):
+            self.assertEqual(reads.plain(text), "meet at [address] ok", text)
+        # A label is its own token, never the tail of a word.
+        self.assertEqual(reads.plain("ZONE 4354321.87, 4654321.12"),
+                         "ZONE [address]")
+        self.assertEqual(reads.plain("in 4354321.87, 4654321.12"),
+                         "in [address]")
+        # A coordinate overlapping a URL, an email, an embedded-IPv6
+        # address or a key-like run takes the whole overlapping span
+        # with it: no host, path, query, domain or key remainder is
+        # left behind under scrub's threshold.
+        self.assertEqual(
+            reads.plain("mail 654321.12,3321098.12@example.com ok"),
+            "mail [address] ok")
+        self.assertEqual(
+            reads.plain("see 532456.12,2567890.12@foo."
+                        "https://example.com/private?token=abc ok"),
+            "see [address] ok")
+        self.assertEqual(
+            reads.plain("see https://example.com/?q=654321,3321098 ok"),
+            "see [url] ok")
+        self.assertEqual(
+            reads.plain("meet at 654321,3321098"
+                        "https://example.com/private ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("key abcdefghijklmnopqrstuvwxyz532456.12, "
+                        "2567890.12 ok"),
+            "key [redacted] ok")
+        self.assertEqual(
+            reads.plain("secret=" + "a" * 26 + "654321.12,3321098.12"),
+            "secret=[redacted]")
+        self.assertEqual(
+            reads.plain("secret=" + "a" * 26 + "654321,3321098"
+                        + "b" * 25),
+            "secret=[redacted]")
+        self.assertEqual(
+            reads.plain("server pkabcdef2001:db8:0:0:0:0:192.0.2.1 down"),
+            "server [redacted] down")
+        # Lookalikes stay: a room and floor, a dotted run, a version
+        # and a lone axis are not a coordinate pair.
+        self.assertEqual(reads.plain("room 14 on floor 4"),
+                         "room 14 on floor 4")
+        self.assertEqual(
+            reads.plain("see 1.654321.12, 3321098.12 ok"),
+            "see 1.654321.12, 3321098.12 ok")
+        self.assertEqual(
+            reads.plain("version 1.2.3 and 654321.12 alone"),
+            "version 1.2.3 and 654321.12 alone")
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
