@@ -77,6 +77,170 @@ _EMBEDDED = re.compile(r"(?:[0-9A-Fa-f]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.
 #: "general" ("general relativity") is a premise, not a hangout.
 _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral(?:\s+thread)?\s*(?:#\d+)?\s*$|\bthread\s+#\d+\s*$)", re.IGNORECASE)
 
+#: Crypto wallet addresses, one table for the whole family
+#: instead of one pattern per chain. scrub.py is frozen, and
+#: its key-like screen only sees an unbroken run of 32 or
+#: more characters: a shorter legacy address (a 28-character
+#: Bitcoin or Litecoin address, a 29-character XRP one), any
+#: address written in groups with spaces or hyphens, a name
+#: that resolves to a wallet (janedoe.eth) and a labelled
+#: address whose chain has no prefix of its own (Solana,
+#: Bitcoin Cash) all left my hand whole -- and a wallet
+#: address is an address, because whoever holds it can name
+#: the poster and follow every payment they ever made. The
+#: rows I can read bare are the shapes no prose wears: an
+#: EVM 0x address, a bech32 address behind its chain prefix,
+#: a base58 legacy address behind its chain letter, a
+#: base32 Stellar or Algorand address, a Lightning invoice,
+#: a grouped spelling of any of those, and a resolving name.
+#: A prefixless spelling needs its label ("wallet address",
+#: "solana wallet", "tip jar", a pasted "wallet_address":
+#: pair), because a bare base58 run is just a string; a
+#: labelled row keeps its label and takes only the value.
+#: A lookalike stays standing: a price, a date, a version
+#: number, a Solidity file (contract.sol), "my wallet is
+#: empty", a street address and a short 0x colour all read
+#: back as themselves.
+
+_B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+_B32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+
+
+def _wallet_shape(*shapes: str) -> Any:
+    """The check a row's value must pass: once any grouping
+    separators are set aside it must read whole as one of
+    SHAPES, and hold a digit and a letter both, so a run of
+    prose words in fours never passes for an address."""
+    patterns = [re.compile(shape) for shape in shapes]
+
+    def check(value: str) -> bool:
+        bare = value.replace(" ", "").replace("-", "")
+        return ((any(c.isdigit() for c in bare) or "." in bare)
+                and any(c.isalpha() for c in bare)
+                and any(p.fullmatch(bare) for p in patterns))
+
+    return check
+
+
+_WALLET_ADDRESSES = (
+    # A labelled spelling first, while its label still stands
+    # next to it: the label is kept, only the value goes. The
+    # value may be grouped (a final group shorter than the
+    # rest, or fours throughout), plain, or a resolving name.
+    ("labelled",
+     re.compile(r"(?i)(?<![A-Za-z0-9_])(\"?\b(?:wallet[_ ]?address|deposit[_ ]?address|"
+                r"(?:btc|bitcoin|eth|ethereum|sol|solana|ltc|litecoin|doge|dogecoin|xrp|"
+                r"tron|monero|cardano|bitcoincash|bch)[_ ]?(?:wallet|address|name)|"
+                r"my wallet|tip jar|send (?:it )?to|donate to)\"?\s*(?:is\s+|[:=]\s*)?\"?)"
+                r"((?:[A-Za-z0-9]{4}[ -]){5,30}[A-Za-z0-9]{1,4}"
+                r"|(?:[A-Za-z0-9]{5}[ -]){4,24}[A-Za-z0-9]{1,4}"
+                r"|(?:[A-Za-z0-9]{6}[ -]){4,20}[A-Za-z0-9]{1,5}"
+                r"|(?:[A-Za-z0-9]{8}[ -]){3,15}[A-Za-z0-9]{1,7}"
+                r"|[A-Za-z0-9][A-Za-z0-9-]{2,62}\.(?:eth|sol|crypto|nft|dao|wallet)"
+                r"|[A-Za-z0-9]{26,120})(?![A-Za-z0-9])"),
+     _wallet_shape(r"[A-Za-z0-9]{26,120}",
+                   r"[a-z0-9][a-z0-9-]{2,62}\.(?:eth|sol|crypto|nft|dao|wallet)")),
+    # An EVM address, plain or grouped in fours either side
+    # of the 0x.
+    ("evm",
+     re.compile(r"(?<![A-Za-z0-9])()(0x(?:[0-9a-fA-F]{40}"
+                r"|(?:[0-9a-fA-F]{4}[ -]){9}[0-9a-fA-F]{4}"
+                r"|[0-9a-fA-F]{2}[ -](?:[0-9a-fA-F]{4}[ -]){8}"
+                r"[0-9a-fA-F]{4}[ -][0-9a-fA-F]{2}))(?![0-9A-Za-z])"),
+     _wallet_shape(r"0x[0-9a-fA-F]{40}")),
+    # A bech32 address behind its chain prefix, plain or
+    # grouped in fours.
+    ("bech32",
+     re.compile(r"(?<![A-Za-z0-9])()((?:bc1|tb1)[" + _B32 + r"]{39}"
+                r"|(?:bc1|tb1)[" + _B32 + r"]{59}"
+                r"|bcrt1[" + _B32 + r"]{39}|bcrt1[" + _B32 + r"]{59}"
+                r"|ltc1[" + _B32 + r"]{39}|ltc1[" + _B32 + r"]{59}"
+                r"|addr1[" + _B32 + r"]{98}|stake1[" + _B32 + r"]{53}"
+                r"|zs1[" + _B32 + r"]{76}"
+                r"|(?:(?:bc1|tb1|ltc1|zs1)[" + _B32 + r"]|addr|stak|bcrt)"
+                r"(?:[ -][" + _B32 + r"]{4}){2,30}(?:[ -][" + _B32 + r"]{1,4})?)"
+                r"(?![A-Za-z0-9])"),
+     _wallet_shape(r"(?:bc1|tb1)[" + _B32 + r"]{39}",
+                   r"(?:bc1|tb1)[" + _B32 + r"]{59}",
+                   r"bcrt1[" + _B32 + r"]{39}", r"bcrt1[" + _B32 + r"]{59}",
+                   r"ltc1[" + _B32 + r"]{39}", r"ltc1[" + _B32 + r"]{59}",
+                   r"addr1[" + _B32 + r"]{98}", r"stake1[" + _B32 + r"]{53}",
+                   r"zs1[" + _B32 + r"]{76}")),
+    # A Lightning invoice or LNURL, plain or grouped.
+    ("lightning",
+     re.compile(r"(?<![A-Za-z0-9])()(ln(?:bc|tb|bcrt)[" + _B32 + r"]{50,500}"
+                r"|lnurl1[" + _B32 + r"]{30,500}"
+                r"|ln(?:bc|tb)(?:[ -][" + _B32 + r"]{4}){8,60}"
+                r"(?:[ -][" + _B32 + r"]{1,4})?)(?![A-Za-z0-9])"),
+     _wallet_shape(r"ln(?:bc|tb|bcrt)[" + _B32 + r"]{50,500}",
+                   r"lnurl1[" + _B32 + r"]{30,500}")),
+    # A base58 legacy address behind its chain letter, plain
+    # or grouped in fours: Bitcoin, Litecoin, Dogecoin, XRP,
+    # Tron, Zcash, Tezos and Monero share the one row.
+    ("base58",
+     re.compile(r"(?<![A-Za-z0-9])()([13][" + _B58 + r"]{25,34}"
+                r"|[LM][" + _B58 + r"]{26,33}|D[" + _B58 + r"]{33}"
+                r"|r[" + _B58 + r"]{24,34}|T[" + _B58 + r"]{33}"
+                r"|t[13][" + _B58 + r"]{33}|tz[123][" + _B58 + r"]{33}"
+                r"|[48][" + _B58 + r"]{94}|[48][" + _B58 + r"]{105}"
+                r"|(?:[13LMDTr][" + _B58 + r"]{3}|t[13][" + _B58 + r"]{2}"
+                r"|tz[123][" + _B58 + r"]|[48][" + _B58 + r"]{3})"
+                r"(?:[ -][" + _B58 + r"]{4}){4,30}(?:[ -][" + _B58 + r"]{1,4})?)"
+                r"(?![A-Za-z0-9])"),
+     _wallet_shape(r"[13][" + _B58 + r"]{25,34}",
+                   r"[LM][" + _B58 + r"]{26,33}",
+                   r"D[" + _B58 + r"]{33}", r"r[" + _B58 + r"]{24,34}",
+                   r"T[" + _B58 + r"]{33}", r"t[13][" + _B58 + r"]{33}",
+                   r"tz[123][" + _B58 + r"]{33}",
+                   r"[48][" + _B58 + r"]{94}", r"[48][" + _B58 + r"]{105}")),
+    # A base32 address: Stellar behind its G, plain or
+    # grouped, and Algorand bare.
+    ("base32",
+     re.compile(r"(?<![A-Za-z0-9])()(G[A-Z2-7]{55}|[A-Z2-7]{58}"
+                r"|G[A-Z2-7]{3}(?:[ -][A-Z2-7]{4}){12}[ -][A-Z2-7]{4})"
+                r"(?![A-Za-z0-9])"),
+     _wallet_shape(r"G[A-Z2-7]{55}", r"[A-Z2-7]{58}")),
+    # A name that resolves to a wallet. A .sol name is a
+    # Solidity file until a label says otherwise, so it is
+    # only in the labelled row above.
+    ("name",
+     re.compile(r"(?<![A-Za-z0-9.-])()((?:[a-z0-9][a-z0-9-]{2,62}\.)+"
+                r"(?:eth|crypto|nft|dao|wallet|bitcoin|blockchain|zil))"
+                r"(?![A-Za-z0-9-])"),
+     _wallet_shape(r"(?:[a-z0-9][a-z0-9-]{2,62}\.)+"
+                   r"(?:eth|crypto|nft|dao|wallet|bitcoin|blockchain|zil)")),
+)
+
+
+def _take_wallet_addresses(line: str) -> str:
+    """LINE with every wallet address in it taken out, from
+    the one table. I run it before scrub, so a long address
+    leaves as [address] like a short one instead of scrub's
+    [redacted], and after the email pass, so an address
+    inside an email cannot split that span; a URL holding
+    one still goes whole to scrub afterwards. A grouped
+    candidate that has taken a following group too many
+    gives groups back from the end until its value passes
+    its check, so the word after the address stays; only a
+    labelled grouped value, whose check cannot tell a glued
+    word from more address, may take that word with it,
+    which I would rather lose than leak the address."""
+    for _name, pattern, check in _WALLET_ADDRESSES:
+        def out(match: re.Match, check=check) -> str:
+            value, rest = match.group(2), ""
+            while value and not check(value):
+                cut = max(value.rfind(" "), value.rfind("-"))
+                if cut < 0:
+                    break
+                rest = value[cut:] + rest
+                value = value[:cut]
+            return (match.group(1) + "[address]" + rest
+                    if value and check(value) else match.group(0))
+
+        line = pattern.sub(out, line)
+    return line
+
+
 Json = dict[str, Any]
 
 
@@ -113,7 +277,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_wallet_addresses(_EMAIL.sub("[address]", _EMBEDDED.sub("[host]", line))), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

@@ -102,6 +102,129 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
                          "aa:bb-cc:dd-ee:ff")
 
+    def test_wallet_addresses_are_taken_out_from_one_table(self):
+        # A wallet address is an address: whoever holds it can name
+        # the poster and follow every payment they made. scrub's
+        # key-like screen only sees an unbroken run of 32 or more
+        # characters, so a shorter legacy address, a grouped
+        # spelling, a resolving name and a labelled prefixless
+        # address left my hand whole. I take every spelling out
+        # from one table; a price, a date, a Solidity file and
+        # the same words with no address after them stay standing.
+        # The examples are built, not anyone's real addresses.
+        self.assertEqual(reads.plain('donate 1A1zP9eA1zP9eA1zP9eA1zP9eA1z thanks'),
+                         'donate [address] thanks')
+        self.assertEqual(reads.plain('donate 3J98t1WpEZ73CNmQviecrnyiWrnqRhWJ98 thanks'),
+                         'donate [address] thanks')
+        self.assertEqual(reads.plain('donate bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kqw508d thanks'),
+                         'donate [address] thanks')
+        self.assertEqual(reads.plain('donate bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297 thanks'),
+                         'donate [address] thanks')
+        self.assertEqual(reads.plain('send 0xde0B295669a9FD93d5F28D9Ec85E40f4cb697BAd please'),
+                         'send [address] please')
+        self.assertEqual(reads.plain('send LepRWK7F5RLjvcaYzDuUJQzF28g9 please'),
+                         'send [address] please')
+        self.assertEqual(reads.plain('send ltc1qw508d6qejxtdg4y5r3zarvary0c5xw7kqw508d please'),
+                         'send [address] please')
+        self.assertEqual(reads.plain('tip D8r8yQ2m4K9pN3vX7cF5hJ6sT1wZ4aB8r8 wow'),
+                         'tip [address] wow')
+        self.assertEqual(reads.plain('tip rEb8TK3gBgk5auZkwc6sHnwrGVJH8 wow'),
+                         'tip [address] wow')
+        self.assertEqual(reads.plain('tip TRQn9Y2khEsLMt8N9aK3pQ7vX4cF6hJ8sR wow'),
+                         'tip [address] wow')
+        self.assertEqual(reads.plain('tip t1VsbCRDvPz6k8mN3qX7cF5hJ9sT2wZ4Vsb wow'),
+                         'tip [address] wow')
+        self.assertEqual(reads.plain('tip tz1burnburnburnburnburnburjAYjjXburn wow'),
+                         'tip [address] wow')
+        self.assertEqual(reads.plain('tip GCKFBEIYTKP6Y7Q3R5S2N7M4P7Q6R3T6V2WCKFBEIYTKP6Y7Q3R5S2N7 wow'),
+                         'tip [address] wow')
+        self.assertEqual(reads.plain('tip CKFBEIYTKP6Y7Q3R5S2N7M4P7Q6R3T6V2W7X2Y5Z7A3B6C6D2E5F7G2H4C wow'),
+                         'tip [address] wow')
+        self.assertEqual(reads.plain('tip 4AdUndXHHZ6cfufTMvppY6JwXNouMBzSkbLYfpAV5Usx3skxNgYeYTRj5UzqtReoS44qo9mtSCqjN2sBy2p2k2AdUndXHHZ wow'),
+                         'tip [address] wow')
+        self.assertEqual(reads.plain('tip addr1vx2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3n0d3vllmyqwsx5wktcd8cc3sq835lu7drv2xwl2wywfgse35a3x wow'),
+                         'tip [address] wow')
+        self.assertEqual(reads.plain('pay lnbc2500uqpzry9x8gf2tvdw0s3jn54khce6mua7lqqqsyqcyq5rqwzqfpg9scrgwpugp34xse now'),
+                         'pay [address] now')
+        self.assertEqual(reads.plain('donate 3J98 t1Wp EZ73 CNmQ viec rnyi Wrnq RhWJ 98 thanks'),
+                         'donate [address] thanks')
+        self.assertEqual(reads.plain('donate bc1q w508 d6qe jxtd g4y5 r3za rvar y0c5 xw7k qw50 8d thanks'),
+                         'donate [address] thanks')
+        self.assertEqual(reads.plain('send 0xde 0B29 5669 a9FD 93d5 F28D 9Ec8 5E40 f4cb 697B Ad please'),
+                         'send [address] please')
+        self.assertEqual(reads.plain('send 0xde-0B29-5669-a9FD-93d5-F28D-9Ec8-5E40-f4cb-697B-Ad please'),
+                         'send [address] please')
+        self.assertEqual(reads.plain('tip rEb8 TK3g Bgk5 auZk wc6s Hnwr GVJH 8 wow'),
+                         'tip [address] wow')
+        self.assertEqual(reads.plain('tip 4AdU ndXH HZ6c fufT Mvpp Y6Jw XNou MBzS kbLY fpAV 5Usx 3skx NgYe YTRj 5Uzq tReo S44q o9mt SCqj N2sB y2p2 k2Ad UndX HHZ wow'),
+                         'tip [address] wow')
+        self.assertEqual(reads.plain('solana wallet: 7xKz 9mPq R4vN 8cF3 hJ6s T1wZ 5aB9 dE2g H4jK 7mN3 pQ6r ok'),
+                         'solana wallet: [address]')
+        self.assertEqual(reads.plain('send it to janedoe.eth please'),
+                         'send it to [address] please')
+        self.assertEqual(reads.plain('send it to vault.janedoe.eth please'),
+                         'send it to [address] please')
+        self.assertEqual(reads.plain('send it to janedoe.crypto please'),
+                         'send it to [address] please')
+        self.assertEqual(reads.plain('send it to janedoe.wallet please'),
+                         'send it to [address] please')
+        self.assertEqual(reads.plain('my wallet address is 7xKz9mPqR4vN8cF3hJ6sT1wZ5aB9dE2gH4jK7mN3pQ6r ok'),
+                         'my wallet address is [address] ok')
+        self.assertEqual(reads.plain('solana wallet: 7xKz9mPqR4vN8cF3hJ6sT1wZ5aB9dE2gH4jK7mN3pQ6r ok'),
+                         'solana wallet: [address] ok')
+        self.assertEqual(reads.plain('BTC wallet: 1A1zP 9eA1z P9eA1 zP9eA 1zP9e A1z ok'),
+                         'BTC wallet: [address] ok')
+        self.assertEqual(reads.plain('deposit address: qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a ok'),
+                         'deposit address: [address] ok')
+        self.assertEqual(reads.plain('bitcoincash wallet qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a ok'),
+                         'bitcoincash wallet [address] ok')
+        self.assertEqual(reads.plain('"wallet_address": "7xKz9mPqR4vN8cF3hJ6sT1wZ5aB9dE2gH4jK7mN3pQ6r"'),
+                         '"wallet_address": "[address]"')
+        self.assertEqual(reads.plain('"btc_address": "1A1zP9eA1zP9eA1zP9eA1zP9eA1z"'),
+                         '"btc_address": "[address]"')
+        self.assertEqual(reads.plain('solana name: janedoe.sol ok'),
+                         'solana name: [address] ok')
+        self.assertEqual(reads.plain('send to 7xKz9mPqR4vN8cF3hJ6sT1wZ5aB9dE2gH4jK7mN3pQ6r please'),
+                         'send to [address] please')
+        self.assertEqual(reads.plain('tip jar: D8r8yQ 2m4K9p N3vX7c F5hJ6s T1wZ4a B8r8 ok'),
+                         'tip jar: [address] ok')
+        self.assertEqual(reads.plain('mail jane.doe@example.com please'),
+                         'mail [address] please')
+        self.assertEqual(reads.plain('see https://example.com/3J98t1WpEZ73CNmQviecrnyiWrnqRhWJ98 ok'),
+                         'see [url] ok')
+        self.assertEqual(reads.plain('it costs $50.00 today'),
+                         'it costs $50.00 today')
+        self.assertEqual(reads.plain('the price is $1,250.99 now'),
+                         'the price is $1,250.99 now')
+        self.assertEqual(reads.plain('on 2026-12-17 at 12:34:56 we met'),
+                         'on 2026-12-17 at 12:34:56 we met')
+        self.assertEqual(reads.plain('version 1.2.3 is out'),
+                         'version 1.2.3 is out')
+        self.assertEqual(reads.plain('open contract.sol and read it'),
+                         'open contract.sol and read it')
+        self.assertEqual(reads.plain('my wallet is empty today'),
+                         'my wallet is empty today')
+        self.assertEqual(reads.plain('wallet address unknown'),
+                         'wallet address unknown')
+        self.assertEqual(reads.plain('send to the store for milk'),
+                         'send to the store for milk')
+        self.assertEqual(reads.plain('my address is 123 Main Street'),
+                         'my address is 123 Main Street')
+        self.assertEqual(reads.plain('the colour is 0x1234 in the file'),
+                         'the colour is 0x1234 in the file')
+        self.assertEqual(reads.plain('a bc1 short word stays'),
+                         'a bc1 short word stays')
+        self.assertEqual(reads.plain('this post will make them very glad today'),
+                         'this post will make them very glad today')
+        self.assertEqual(reads.plain('call 911 or 112 now'),
+                         'call 911 or 112 now')
+        self.assertEqual(reads.plain('isbn 978-3-16-148410-0 here'),
+                         'isbn 978-3-16-148410-0 here')
+        self.assertEqual(reads.plain('score was 415-555 in the end'),
+                         'score was 415-555 in the end')
+        self.assertEqual(reads.plain('the meeting moved to room 404 today'),
+                         'the meeting moved to room 404 today')
+
 
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
