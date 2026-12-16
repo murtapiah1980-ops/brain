@@ -77,6 +77,149 @@ _EMBEDDED = re.compile(r"(?:[0-9A-Fa-f]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.
 #: "general" ("general relativity") is a premise, not a hangout.
 _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral(?:\s+thread)?\s*(?:#\d+)?\s*$|\bthread\s+#\d+\s*$)", re.IGNORECASE)
 
+
+#: One-time and entry codes, one table for the whole family
+#: instead of one pattern per spelling. scrub.py is frozen,
+#: and its key-like screen only sees an unbroken run of 32 or
+#: more characters, so a six-digit one-time code, a PIN, a
+#: door code and a backup code all left my hand whole -- and
+#: a code is a key for as long as it lives, which is exactly
+#: when a post quoting one is read. A code has no shape of
+#: its own (four to eight digits is also a year, a price, a
+#: room number), so every row needs its name next to it: a
+#: specific label ("otp", "verification code", "door code",
+#: "pin", a pasted "otp_code": pair), the code named after
+#: itself ("482913 is your verification code"), the use-it
+#: phrasing ("use 482913 to verify"), or a bare "code is"
+#: with a numeric value. Backup and recovery codes may come
+#: as a list, and the list goes whole. A lookalike stays
+#: standing: the same words with no code after them ("the
+#: verification code expired", "my pin is forgotten"), a
+#: status, error, area, zip or country code, a discount or
+#: promo code, a safety pin and a bowling pin all read back
+#: as themselves.
+
+_CODE_LABEL = (
+    r"(?:one[-_ ]?time[-_ ]?(?:code|passcode|password|pin)"
+    r"|otp(?:[-_ ]?code)?|totp(?:[-_ ]?code)?"
+    r"|(?:2fa|mfa|two[-_ ]?factor(?:[-_ ]?authentication)?)(?:[-_ ]?code)?"
+    r"|authenticator(?:[-_ ]?code)?"
+    r"|(?:verification|security|sms|text(?:[-_ ]?message)?|login"
+    r"|sign[-_ ]?in|confirmation|access|door|gate|entry|alarm"
+    r"|garage|unlock)[-_ ]?code"
+    r"|passcode|pin(?:[-_ ]?(?:code|number))?"
+    r"|verificationCode|oneTimeCode|accessCode|pinCode|otpCode)"
+)
+_CODE_SEP = r"(?:\s+(?:is\s+)?|\s*[:=]\s*|\s*-\s*)"
+_CODE_VALUE = (
+    r"(?:\d{3}[- ]\d{3}|\d{4}[- ]\d{4}|\d{2}[- ]\d{2}[- ]\d{2}"
+    r"|(?:\d ){3,7}\d|\d{4,8}|[A-Za-z0-9]{5,10})"
+)
+
+
+def _code_shape(value: str) -> bool:
+    """The check a row's value must pass: digits alone, four
+    to eight of them once any grouping is set aside, or a
+    short run holding a letter and a digit both, so a word
+    after the label never passes for a code."""
+    bare = value.replace(" ", "").replace("-", "")
+    if bare.isdigit():
+        return 4 <= len(bare) <= 8
+    return (5 <= len(bare) <= 10 and bare.isalnum()
+            and any(c.isdigit() for c in bare)
+            and any(c.isalpha() for c in bare))
+
+
+def _backup_shape(value: str) -> bool:
+    """The check a backup or recovery list must pass: every
+    token in it is a code on its own -- grouped fours or
+    fives, digits or letters-and-digits -- so the prose
+    after the list is given back word by word."""
+    tokens = [t for t in value.replace(",", " ").split() if t]
+    if not tokens:
+        return False
+    for token in tokens:
+        bare = token.replace("-", "")
+        if not (bare.isalnum() and 4 <= len(bare) <= 25
+                and any(c.isdigit() for c in bare)):
+            return False
+        if "-" in token and not all(
+                3 <= len(part) <= 8 for part in token.split("-")):
+            return False
+    return True
+
+
+_ENTRY_CODES = (
+    # Backup and recovery codes first, while the label still
+    # stands next to the list: the label is kept, the whole
+    # list goes, and any prose the greedy value took with it
+    # is given back until every token left is a code.
+    ("backup",
+     re.compile(r"(?i)(?<![A-Za-z0-9_])"
+                r"(\"?\b(?:backup|recovery)[-_ ]?codes?\"?\s*(?:is\s+|[:=]\s*)?\"?)"
+                r"([A-Za-z0-9]+(?:[-, ]+[A-Za-z0-9]+)*)"),
+     _backup_shape),
+    # A code behind its specific label, plain, grouped or
+    # read out digit by digit; the label is kept.
+    ("labelled",
+     re.compile(r"(?i)(?<![A-Za-z0-9_])"
+                r"(\"?\b" + _CODE_LABEL + r"\"?" + _CODE_SEP + r"\"?)" +
+                r"(" + _CODE_VALUE + r")(?![A-Za-z0-9])"),
+     _code_shape),
+    # The code first, its name after it.
+    ("code-first",
+     re.compile(r"(?<![0-9A-Za-z])()(\d{3}[- ]\d{3}|\d{4,8})"
+                r"(?=\s+is\s+(?:your|the)\s+"
+                r"(?:one[- ]time\s+|verification\s+|security\s+"
+                r"|login\s+)?(?:code|otp|passcode|pin)\b)"),
+     _code_shape),
+    # The use-it phrasing: "use 482913 to verify".
+    ("use-it",
+     re.compile(r"(?i)(?<![A-Za-z0-9_])(\b(?:use|enter|type)\s+(?:the\s+code\s+)?)"
+                r"(\d{3}[- ]\d{3}|\d{4,8})"
+                r"(?=\s+to\s+(?:verify|confirm|log\s+in|sign\s+in"
+                r"|continue)\b|\s*(?:$|[.,!]))"),
+     _code_shape),
+    # A bare "code is" with a numeric value. A code that
+    # names something else -- a status, an error, an area, a
+    # zip, a country, a discount -- is prose and stays.
+    ("bare-code",
+     re.compile(r"(?i)(?<!discount )(?<!promo )(?<!coupon )"
+                r"(?<!status )(?<!error )(?<!area )(?<!zip )"
+                r"(?<!postal )(?<!country )(?<!language )"
+                r"(?<!currency )(?<!version )(?<!build )"
+                r"(?<![A-Za-z0-9_])(\bcode(?:\s+is\s+|\s*[:=]\s*))"
+                r"(\d{3}[- ]\d{3}|\d{4,8})(?![A-Za-z0-9])"),
+     _code_shape),
+)
+
+
+def _take_entry_codes(line: str) -> str:
+    """LINE with every one-time and entry code in it taken
+    out, from the one table. I run it before scrub, so a
+    long backup list leaves as [code] instead of scrub's
+    [redacted] in part, and after the email pass, so a code
+    inside an email cannot split that span; a URL holding
+    one still goes whole to scrub afterwards. A candidate
+    that has taken a following word too many gives words
+    back from the end until its value passes its check, so
+    the prose after a backup list stays."""
+    for _name, pattern, check in _ENTRY_CODES:
+        def out(match: re.Match, check=check) -> str:
+            value, rest = match.group(2), ""
+            while value and not check(value):
+                cut = max(value.rfind(" "), value.rfind(","))
+                if cut < 0:
+                    break
+                rest = value[cut:] + rest
+                value = value[:cut]
+            return (match.group(1) + "[code]" + rest
+                    if value and check(value) else match.group(0))
+
+        line = pattern.sub(out, line)
+    return line
+
+
 Json = dict[str, Any]
 
 
@@ -113,7 +256,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_entry_codes(_EMAIL.sub("[address]", _EMBEDDED.sub("[host]", line))), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

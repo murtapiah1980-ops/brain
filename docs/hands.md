@@ -1391,7 +1391,14 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+one-time or entry code among them: an OTP, verification, door or
+access code, a PIN or passcode and a backup or recovery code list,
+behind the name it goes by, named after itself ("482913 is your
+verification code") or in the use-it phrasing, all leave as `[code]`,
+from one table in `chan/reads.py`; the same words with no code after
+them, a status, area, zip or discount code and a safety pin are prose
+and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

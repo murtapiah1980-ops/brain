@@ -102,6 +102,163 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
                          "aa:bb-cc:dd-ee:ff")
 
+    def test_entry_codes_are_taken_out_from_one_table(self):
+        # A code is a key for as long as it lives, and scrub's
+        # key-like screen only sees an unbroken run of 32 or more
+        # characters, so a one-time code, a PIN, a door code and
+        # a backup code left my hand whole. A code has no shape
+        # of its own, so I take it out from one table of the
+        # names it goes by; the same words with no code after
+        # them, a status, area, zip or discount code and a
+        # safety pin stay standing. The examples are built, not
+        # anyone's real codes.
+        self.assertEqual(reads.plain('my otp is 482913 do not share'),
+                         'my otp is [code] do not share')
+        self.assertEqual(reads.plain('OTP: 482913'),
+                         'OTP: [code]')
+        self.assertEqual(reads.plain('one-time code 482913 expires soon'),
+                         'one-time code [code] expires soon')
+        self.assertEqual(reads.plain('one time passcode: 4829'),
+                         'one time passcode: [code]')
+        self.assertEqual(reads.plain('verification code: 482-913'),
+                         'verification code: [code]')
+        self.assertEqual(reads.plain('verification code 482 913'),
+                         'verification code [code]')
+        self.assertEqual(reads.plain('security code is 482913'),
+                         'security code is [code]')
+        self.assertEqual(reads.plain('2fa code: 482913'),
+                         '2fa code: [code]')
+        self.assertEqual(reads.plain('totp 482913'),
+                         'totp [code]')
+        self.assertEqual(reads.plain('authenticator code: 4 8 2 9 1 3'),
+                         'authenticator code: [code]')
+        self.assertEqual(reads.plain('sms code 482913'),
+                         'sms code [code]')
+        self.assertEqual(reads.plain('login code: 482913'),
+                         'login code: [code]')
+        self.assertEqual(reads.plain('sign-in code 482913'),
+                         'sign-in code [code]')
+        self.assertEqual(reads.plain('confirmation code 482913'),
+                         'confirmation code [code]')
+        self.assertEqual(reads.plain('access code: 4829'),
+                         'access code: [code]')
+        self.assertEqual(reads.plain('door code is 4829'),
+                         'door code is [code]')
+        self.assertEqual(reads.plain('gate code 482913'),
+                         'gate code [code]')
+        self.assertEqual(reads.plain('entry code: 4829'),
+                         'entry code: [code]')
+        self.assertEqual(reads.plain('alarm code 4829'),
+                         'alarm code [code]')
+        self.assertEqual(reads.plain('garage code: 4829'),
+                         'garage code: [code]')
+        self.assertEqual(reads.plain('unlock code 482913'),
+                         'unlock code [code]')
+        self.assertEqual(reads.plain('passcode is 482913'),
+                         'passcode is [code]')
+        self.assertEqual(reads.plain('my pin is 4829'),
+                         'my pin is [code]')
+        self.assertEqual(reads.plain('PIN: 4829'),
+                         'PIN: [code]')
+        self.assertEqual(reads.plain('pin code 482913'),
+                         'pin code [code]')
+        self.assertEqual(reads.plain('pin 4829'),
+                         'pin [code]')
+        self.assertEqual(reads.plain('"otp_code": "482913"'),
+                         '"otp_code": "[code]"')
+        self.assertEqual(reads.plain('otp=482913'),
+                         'otp=[code]')
+        self.assertEqual(reads.plain('verification_code: 482913'),
+                         'verification_code: [code]')
+        self.assertEqual(reads.plain('verificationCode: 482913'),
+                         'verificationCode: [code]')
+        self.assertEqual(reads.plain('verification code AB12CD'),
+                         'verification code [code]')
+        self.assertEqual(reads.plain('access code: x7k9p2'),
+                         'access code: [code]')
+        self.assertEqual(reads.plain('one-time code A1B2C3D4'),
+                         'one-time code [code]')
+        self.assertEqual(reads.plain('otp is abc123'),
+                         'otp is [code]')
+        self.assertEqual(reads.plain('backup code: ab12-cd34'),
+                         'backup code: [code]')
+        self.assertEqual(reads.plain('backup codes: ab12-cd34 ef56-gh78 keep them safe'),
+                         'backup codes: [code] keep them safe')
+        self.assertEqual(reads.plain('recovery code: 12345-67890-12345-67890-12345'),
+                         'recovery code: [code]')
+        self.assertEqual(reads.plain('recovery codes: 4829 1357, 2468 0193'),
+                         'recovery codes: [code]')
+        self.assertEqual(reads.plain('"backup_codes": "ab12-cd34"'),
+                         '"backup_codes": "[code]"')
+        self.assertEqual(reads.plain('482913 is your verification code'),
+                         '[code] is your verification code')
+        self.assertEqual(reads.plain('482-913 is the code'),
+                         '[code] is the code')
+        self.assertEqual(reads.plain('482913 is your otp'),
+                         '[code] is your otp')
+        self.assertEqual(reads.plain('use 482913 to verify your account'),
+                         'use [code] to verify your account')
+        self.assertEqual(reads.plain('enter 482913 to confirm'),
+                         'enter [code] to confirm')
+        self.assertEqual(reads.plain('your code is 482913'),
+                         'your code is [code]')
+        self.assertEqual(reads.plain('the code is 4829'),
+                         'the code is [code]')
+        self.assertEqual(reads.plain('code: 482913'),
+                         'code: [code]')
+        self.assertEqual(reads.plain('enter the code 482913'),
+                         'enter the code [code]')
+        self.assertEqual(reads.plain('OTP-482913'),
+                         'OTP-[code]')
+        self.assertEqual(reads.plain('mail jane.doe@example.com please'),
+                         'mail [address] please')
+        self.assertEqual(reads.plain('see https://example.com/verify?otp=482913 ok'),
+                         'see [url] ok')
+        self.assertEqual(reads.plain('an otp is required to log in'),
+                         'an otp is required to log in')
+        self.assertEqual(reads.plain('the verification code expired'),
+                         'the verification code expired')
+        self.assertEqual(reads.plain('door code unknown'),
+                         'door code unknown')
+        self.assertEqual(reads.plain('my pin is forgotten'),
+                         'my pin is forgotten')
+        self.assertEqual(reads.plain('the code is 404'),
+                         'the code is 404')
+        self.assertEqual(reads.plain('status code is 200'),
+                         'status code is 200')
+        self.assertEqual(reads.plain('error code: 500'),
+                         'error code: 500')
+        self.assertEqual(reads.plain('area code 415'),
+                         'area code 415')
+        self.assertEqual(reads.plain('zip code 94110'),
+                         'zip code 94110')
+        self.assertEqual(reads.plain('country code 62'),
+                         'country code 62')
+        self.assertEqual(reads.plain('discount code SAVE20 today'),
+                         'discount code SAVE20 today')
+        self.assertEqual(reads.plain('discount code is SAVE20'),
+                         'discount code is SAVE20')
+        self.assertEqual(reads.plain('promo code WELCOME10'),
+                         'promo code WELCOME10')
+        self.assertEqual(reads.plain('the code review took 482913 lines'),
+                         'the code review took 482913 lines')
+        self.assertEqual(reads.plain('a safety pin costs 4829 yen'),
+                         'a safety pin costs 4829 yen')
+        self.assertEqual(reads.plain('bowling pin 7 is standing'),
+                         'bowling pin 7 is standing')
+        self.assertEqual(reads.plain('pin the post at the top'),
+                         'pin the post at the top')
+        self.assertEqual(reads.plain('version code 482913 in the manifest'),
+                         'version code 482913 in the manifest')
+        self.assertEqual(reads.plain('on 2026-12-17 at 12:34:56 we met'),
+                         'on 2026-12-17 at 12:34:56 we met')
+        self.assertEqual(reads.plain('it costs $50.00 today'),
+                         'it costs $50.00 today')
+        self.assertEqual(reads.plain('the meeting moved to room 404 today'),
+                         'the meeting moved to room 404 today')
+        self.assertEqual(reads.plain('backup codes are in the drawer'),
+                         'backup codes are in the drawer')
+
 
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
