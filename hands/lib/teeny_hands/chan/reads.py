@@ -51,12 +51,13 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
-#: A Swiss LV03 decimal coordinate: a
-#: six-digit easting of roughly 400-899 km, then a northing
-#: of roughly 0-319 km.
+#: A Swiss LV03 coordinate: a six-digit easting of roughly
+#: 400-899 km, then a northing of roughly 0-319 km, decimal
+#: or whole metres, apostrophe- or space-grouped or plain,
+#: on a comma, semicolon, slash or space.
 #: No URL, email, IP or key-like run matches it, so a location
 #: was left whole.
-_SWISS_LV03 = re.compile(r"(?<![\d.])(?:[4-8]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:[0-2]\d{5}|3[01]\d{4})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_SWISS_LV03 = re.compile(r"(?<![\d.])(?:[4-8]\d{5}|[4-8]\d{2}['’ ]\d{3})(?:\.\d+)?(?:\s*[,，;/]\s*|\s+)(?:[0-2]\d{5}|3[01]\d{4}|(?:[0-2]\d{2}|3[01]\d)['’ ]\d{3})(?:\.\d+)?(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
