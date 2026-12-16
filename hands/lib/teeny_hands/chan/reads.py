@@ -88,7 +88,9 @@ _URL_SPAN = re.compile(r"(?<![A-Za-z])[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
 #: (Thai UTM, the zone-prefixed Gauss-Kruger eastings), sign (S-JTSK) or
 #: digit grouping (Swiss LV03). Everything else is one shared spelling
 #: policy generated for every row below: whole metres or a decimal
-#: fraction on either axis, a comma (fullwidth included), semicolon,
+#: fraction on either axis (a decimal comma too, when the separator
+#: between the axes is not itself a comma), a comma (fullwidth
+#: included), semicolon,
 #: slash or whitespace between them with whitespace allowed before the
 #: punctuation too, an optional E/N/Y/X axis label standing as its own
 #: token (with an optional ":" or "="), and either axis order, since
@@ -147,17 +149,28 @@ _COORDINATE_SYSTEMS = (
 #: The shared spelling policy: an axis label as its own token (never
 #: the tail of a word, so "ZONE ..." and "in ..." keep their letters),
 #: then the axis, whole or decimal; the separator below between them.
-_AXIS_LABEL = r"(?:(?<![A-Za-z0-9_])[EeNnYyXx]\s*[:=]?\s*)?"
-_COORDINATE_SEPARATOR = r"(?:\s*[,，;/]\s*|\s+)"
+#: One whitespace run after the label, never two around an optional
+#: ":" or "=": two runs split a long gap every way there is before
+#: the axis fails, and a poster can write that gap.
+_AXIS_LABEL = r"(?:(?<![A-Za-z0-9_])[EeNnYyXx](?:\s*[:=]\s*|\s+)?)?"
+#: A decimal comma is the native fraction spelling for several rows
+#: in the table, and the semicolon separator exists to disambiguate
+#: it, so I accept one on either axis whenever the separator between
+#: the axes is not itself a comma.
+_COORDINATE_SPELLINGS = (
+    (r"(?:\.\d+)?", r"\s*,\s*"),
+    (r"(?:[.,]\d+)?", r"(?:\s*[，;/]\s*|\s+)"),
+)
 
 
 def _coordinate_pattern() -> re.Pattern[str]:
     pairs = []
     for _name, easting, northing in _COORDINATE_SYSTEMS:
-        east = rf"{_AXIS_LABEL}(?:{easting})(?:\.\d+)?"
-        north = rf"{_AXIS_LABEL}(?:{northing})(?:\.\d+)?"
-        pairs.append(rf"{east}{_COORDINATE_SEPARATOR}{north}")
-        pairs.append(rf"{north}{_COORDINATE_SEPARATOR}{east}")
+        for decimal, separator in _COORDINATE_SPELLINGS:
+            east = rf"{_AXIS_LABEL}(?:{easting}){decimal}"
+            north = rf"{_AXIS_LABEL}(?:{northing}){decimal}"
+            pairs.append(rf"{east}{separator}{north}")
+            pairs.append(rf"{north}{separator}{east}")
     # No digit or dot before the pair, so a dotted lookalike
     # ("1.654321.12, 3321098.12") stays; no digit or dotted tail after
     # it either. An email domain glued straight on goes with the pair.
@@ -179,8 +192,18 @@ def _take_out_coordinates(text: str) -> str:
     break a later match and leave a host, path, query, domain or the
     rest of a key behind under scrub's threshold. The merged span
     keeps the label of the span that starts first."""
-    spans = [(match.start(), match.end(), "[address]", True)
-             for match in _COORDINATE.finditer(text)]
+    # A pair can start inside the one before it, sharing an axis
+    # ("654321,3321098,654322" is two Egyptian pairs), so I scan
+    # from just past each match's start, not its end, and let the
+    # merge below take the whole run.
+    spans = []
+    at = 0
+    while True:
+        match = _COORDINATE.search(text, at)
+        if match is None:
+            break
+        spans.append((match.start(), match.end(), "[address]", True))
+        at = match.start() + 1
     for pattern, label in ((_URL_SPAN, "[url]"), (_EMAIL, "[address]"),
                            (_EMBEDDED, "[host]"), (_IPV6_QUAD, "[host]"),
                            (_IPV6, "[host]"),
