@@ -52,10 +52,11 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A Belarusian Gauss-Kruger decimal coordinate: a zone-4-to-6
-#: easting, then a northing of roughly 5600-6299 km.
+#: easting and a northing of roughly 5600-6299 km, in either axis
+#: order (the standard X-first spelling puts the northing first).
 #: No URL, email, IP or key-like run matches it, so a location
 #: was left whole.
-_BELARUSIAN_GK = re.compile(r"(?<![\d.])(?:[4-6][3-7]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:(?:5[6-9]|6[0-2])\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_BELARUSIAN_GK = re.compile(r"(?<![\d.])(?:(?:[4-6][3-7]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:(?:5[6-9]|6[0-2])\d{5})\.\d+|(?:(?:5[6-9]|6[0-2])\d{5})\.\d+(?:[,，;]\s*|\s+)(?:[4-6][3-7]\d{5})\.\d+)(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
