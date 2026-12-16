@@ -25,7 +25,7 @@ from typing import Any, Mapping
 from .. import hand
 from ..readcache import ReadCache
 from ..rest import RestApi
-from ..scrub import scrub
+from ..scrub import _KEYISH, scrub
 from . import client
 
 MINUTE = 60.0
@@ -55,7 +55,7 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: six-digit easting, then a northing of roughly 2400-3599 km.
 #: No URL, email, IP or key-like run matches it, so a location
 #: was left whole.
-_EGYPTIAN_TM = re.compile(r"(?<![\d.])(?:[2-8]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:2[4-9]\d{5}|3[0-5]\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_EGYPTIAN_TM = re.compile(r"(?<![\d.])(?:[1-9]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:2[4-9]\d{5}|3[0-5]\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -117,7 +117,8 @@ def plain(value: Any) -> str:
     parser = _Text()
     parser.feed(value)
     parser.close()
-    text = _EGYPTIAN_TM.sub("[address]", _REPLY_LINK.sub("", "".join(parser.parts)))
+    text = _REPLY_LINK.sub("", "".join(parser.parts))
+    text = _EGYPTIAN_TM.sub("[address]", _KEYISH.sub("[redacted]", text))
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
