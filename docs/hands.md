@@ -1396,12 +1396,14 @@ projected coordinate pair goes too, as `[address]`: one table in
 `chan/reads.py` names each system (the Gauss-Kruger family, PL-2000,
 S-JTSK, VN-2000, the TM/UTM grids, RT90, LV03, Lo, Hong Kong 1980 and
 the rest) with its easting and northing ranges, and one shared
-spelling policy -- whole metres or decimals, either axis order,
-comma, semicolon, slash or whitespace between them, an optional
-E/N/Y/X label -- generates the pattern for every row. A coordinate
-overlapping a URL, email, embedded-IPv6 address or key-like run takes
-the whole overlapping span with it. Every
-post is screened by the guard's lexicon at its strictest
+spelling policy -- whole metres or decimals (a decimal comma when
+the separator is not itself a comma), either axis order, comma,
+semicolon, slash or whitespace between them, an optional E/N/Y/X
+label -- generates the pattern for every row. A coordinate
+overlapping a URL, email, embedded-IPv6 address, key-like run or
+another coordinate pair sharing an axis takes the whole overlapping
+span with it. Every post is
+screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
 (`dropped.screened`). A premise is dropped only for a slur
