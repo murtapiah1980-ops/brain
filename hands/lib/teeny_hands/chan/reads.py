@@ -51,11 +51,11 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
-#: A South African Lo decimal coordinate: a
-#: five-digit westing, then a southing of roughly 2000-3399 km.
-#: No URL, email, IP or key-like run matches it, so a location
-#: was left whole.
-_SOUTH_AFRICAN_LO = re.compile(r"(?<![\d.])(?:[1-9]\d{4})\.\d+(?:[,，;]\s*|\s+)(?:2\d{6}|3[0-3]\d{5})\.\d+(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+#: A South African Lo coordinate: a five-digit westing, then a
+#: southing of roughly 2000-3399 km, decimal or whole metres,
+#: with or without the conventional Y/X labels. No URL, email,
+#: IP or key-like run matches it, so a location was left whole.
+_SOUTH_AFRICAN_LO = re.compile(r"(?<![\d.])(?:(?<![A-Za-z])Y\s*)?(?:[1-9]\d{4})(?:\.\d+)?(?:\s*[,，;]\s*|\s+)(?:(?<![A-Za-z])X\s*)?(?:2\d{6}|3[0-3]\d{5})(?:\.\d+)?(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
