@@ -51,13 +51,13 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
-#: A Philippine PRS92 PTM decimal coordinate: a
+#: A Philippine PRS92 PTM coordinate: a
 #: six-digit easting of roughly 200-799 thousand metres
 #: and a seven-digit northing of roughly 1.0-2.19 million,
 #: in either order.
 #: No URL, email, IP or key-like run matches it, so a location
 #: was left whole.
-_PRS92_PTM = re.compile(r"(?<![\d.])(?:(?:[2-7]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:1\d{6}|2[01]\d{5})\.\d+|(?:1\d{6}|2[01]\d{5})\.\d+(?:[,，;]\s*|\s+)(?:[2-7]\d{5})\.\d+)(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_PRS92_PTM = re.compile(r"(?<![\d.])(?:(?:[2-7]\d{5})(?:\.\d+)?(?:[,，;]\s*|\s+)(?:1\d{6}|2[01]\d{5})(?:\.\d+)?|(?:1\d{6}|2[01]\d{5})(?:\.\d+)?(?:[,，;]\s*|\s+)(?:[2-7]\d{5})(?:\.\d+)?)(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
