@@ -79,9 +79,11 @@ _EMBEDDED = re.compile(r"(?:[0-9A-Fa-f]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.
 #: the rest stood: a mailto subject, a payment label or memo, a magnet
 #: display name, a matrix or geo address whole. The shared tail policy
 #: is the webhook one: it stops at whitespace or a quote, an apostrophe
-#: with a word character after it is inside the URI and goes with it
-#: while one quoting the URI -- a space or punctuation after it --
-#: stays, and the sentence punctuation after the URI is never eaten.
+#: with a word character or URI punctuation (-/?#&=%+~@) after it is
+#: inside the URI and goes with it -- "data:,x'-home" whole -- while
+#: one quoting the URI -- a space or sentence punctuation after it, an
+#: em dash included -- stays, and the sentence punctuation after the
+#: URI is never eaten.
 #: A scheme followed by a space is prose ("matrix: the film"), not a
 #: URI, and stays.
 _OPAQUE_URI_SCHEMES = (
@@ -99,7 +101,7 @@ _OPAQUE_URI = re.compile(
     r"(?<![A-Za-z0-9+.-])(?:"
     + "|".join(scheme for _kind, schemes in _OPAQUE_URI_SCHEMES
                for scheme in schemes)
-    + r"):(?=\S)(?:(?:[^\s<>\"'’]|['’](?=\w))*[^\s<>\"'’.,;:!?)\]}])",
+    + r"):(?=\S)(?:(?:[^\s<>\"'’]|['’](?=[\w\-/?#&=%+~@]))*[^\s<>\"'’.,;:!?)\]}])",
     re.IGNORECASE)
 #: A board's standing threads ("/hor/ - Horror General", "/ng/ - Nobody
 #: General"): a hangout reposted every few days, never a premise.
