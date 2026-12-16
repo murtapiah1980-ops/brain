@@ -71,6 +71,45 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("mail 6321543,5598765@example.com ok"),
             "mail [address] ok")
+        # The same point northing-first, integer or not, is the same
+        # leak one spelling over: I take that order out too, glued
+        # to a domain or split by a blank-rendering character.
+        self.assertEqual(
+            reads.plain("meet at 5598765, 6321543 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 5598765\n6321543 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 5598765.43, 6321543.21 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 5598765.43, 6321543 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 5598765, 6321543.21 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("mail 5598765,6321543@example.com ok"),
+            "mail [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 5598765\u200b6321543 ok"),
+            "meet at [address] ok")
+        # Labelled with its own axes (x= the northing, y= the
+        # easting), in either order, integer or not, it goes too;
+        # a label before either number does not hide the pair.
+        self.assertEqual(
+            reads.plain("meet at X=5598765 Y=6321543 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at Y=6321543, X=5598765 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at x=5598765.43 y=6321543.21 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at x=6321543 y=5598765 ok"),
+            "meet at [address] ok")
         # Ordinary seven-digit pairs outside the UCS-2000 ranges, and
         # a lone number inside them, stay.
         self.assertEqual(
@@ -82,6 +121,24 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("see 1.6321543, 5598765 ok"),
             "see 1.6321543, 5598765 ok")
+        self.assertEqual(
+            reads.plain("ids 5598765, 1234567 ok"),
+            "ids 5598765, 1234567 ok")
+        self.assertEqual(
+            reads.plain("ids 1234567, 6321543 ok"),
+            "ids 1234567, 6321543 ok")
+        self.assertEqual(
+            reads.plain("see 1.5598765, 6321543 ok"),
+            "see 1.5598765, 6321543 ok")
+        self.assertEqual(
+            reads.plain("ids 5598765, 63215434 ok"),
+            "ids 5598765, 63215434 ok")
+        self.assertEqual(
+            reads.plain("ids X=5598765 Y=1234567 ok"),
+            "ids X=5598765 Y=1234567 ok")
+        self.assertEqual(
+            reads.plain("ids X=1234567 Y=6321543 ok"),
+            "ids X=1234567 Y=6321543 ok")
         # A blank-rendering character as or inside the separator, or
         # inside a digit run, renders the same: I take those out too.
         self.assertEqual(
@@ -116,6 +173,12 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("see 1.\u200b6321543, 5598765 ok"),
             "see 1.\u200b6321543, 5598765 ok")
+        self.assertEqual(
+            reads.plain("ids 5598765, 6321543\u200b4 ok"),
+            "ids 5598765, 6321543\u200b4 ok")
+        self.assertEqual(
+            reads.plain("see 1.\u200b5598765, 6321543 ok"),
+            "see 1.\u200b5598765, 6321543 ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
