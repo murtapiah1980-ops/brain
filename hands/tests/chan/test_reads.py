@@ -102,6 +102,119 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
                          "aa:bb-cc:dd-ee:ff")
 
+    def test_i_take_personal_identifiers_out_from_one_table(self):
+        # An email split by a line break: I screen a post line by
+        # line, so it would leave in halves I could put back
+        # together; I take it out whole first, wherever the break
+        # sits, and the lines around it stay standing.
+        for com in (
+            "mail jane@<br>example.com please",
+            "mail jane<br>@example.com please",
+            "mail jane@exam<br>ple.com please",
+            "mail jane@example<br>.com please",
+            "mail jane@example.<br>com please",
+            "mail jane@example.c<br>om please",
+            "mail jane@ <br> example.com please",
+        ):
+            self.assertEqual(reads.plain(com), "mail [address] please", com)
+        self.assertEqual(
+            reads.plain("hello<br>jane@example.com<br>thanks"),
+            "hello\n[address]\nthanks")
+        for com, kept in (
+            ("mail jane@example.com<br>next words here",
+             "mail [address]\nnext words here"),
+            ("mail jane@example.com<br>next.line here",
+             "mail [address]\nnext.line here"),
+            ("mail jane@example.com.<br>next words here",
+             "mail [address].\nnext words here"),
+            ("mail jane@mail.example.com<br>next words here",
+             "mail [address]\nnext words here"),
+        ):
+            self.assertEqual(reads.plain(com), kept, com)
+        # A break inside my local part leaves only its first
+        # fragment: the rest stands as an address of its own.
+        self.assertEqual(reads.plain("mail ja<br>ne@example.com please"),
+                         "mail ja\n[address] please")
+        # A spelled-out email is the same address to anyone reading:
+        # bracketed, parenthesised, braced and word spellings go,
+        # including one whose local part is long enough for scrub's
+        # key-like screen to have taken it and left the rest.
+        for text in (
+            "mail jane [at] example [dot] com please",
+            "mail jane(at)example.org please",
+            "mail jane {at} example {dot} net please",
+            "mail jane at example dot net please",
+            "mail jane.doe at mail dot example dot com please",
+            "mail averyveryverylonglocalpartnamehere [at] example [dot] com ok",
+        ):
+            expected = ("mail [address] please" if text.endswith("please")
+                        else "mail [address] ok")
+            self.assertEqual(reads.plain(text), expected, text)
+        # A Social Security number, either separator, even with a
+        # letter or underscore stuck to either end. 078-05-1120 is
+        # the retired Woolworth wallet-card number, the usual example.
+        self.assertEqual(reads.plain("my number is 078-05-1120 ok"),
+                         "my number is [ssn] ok")
+        self.assertEqual(reads.plain("my number is 078 05 1120 ok"),
+                         "my number is [ssn] ok")
+        self.assertEqual(reads.plain("SSN_078-05-1120 here"),
+                         "SSN_[ssn] here")
+        self.assertEqual(reads.plain("x078-05-1120 here"), "x[ssn] here")
+        self.assertEqual(reads.plain("078-05-1120x here"), "[ssn]x here")
+        # A payment card number: grouped, hyphenated, run together
+        # and Amex-shaped, with a field grouped next to it staying.
+        for text in (
+            "card 4111 1111 1111 1111 ok",
+            "card 4111-1111-1111-1111 ok",
+            "card 5555555555554444 ok",
+            "card 3782 822463 10005 ok",
+        ):
+            self.assertEqual(reads.plain(text), "card [card] ok", text)
+        self.assertEqual(
+            reads.plain("card 4111 1111 1111 1111 12/26 ok"),
+            "card [card] 12/26 ok")
+        self.assertEqual(reads.plain("card-4111 1111 1111 1111 ok"),
+                         "card-[card] ok")
+        self.assertEqual(
+            reads.plain("card 4111 1111 1111 1111 5555 5555 5555 4444 ok"),
+            "card [card] [card] ok")
+        # Overlaps go whole: a number inside an email or a URL does
+        # not leave the domain or the path standing.
+        self.assertEqual(reads.plain("mail 078-05-1120@example.com ok"),
+                         "mail [address] ok")
+        self.assertEqual(
+            reads.plain("see https://example.com/078-05-1120 ok"),
+            "see [url] ok")
+        self.assertEqual(
+            reads.plain("see https://example.com/4111111111111111 ok"),
+            "see [url] ok")
+        # Ordinary numbers and prose stay exactly as they were: the
+        # look-alikes the SSA never issues, a digit stuck to either
+        # end of that shape, a Luhn-invalid number, an order number,
+        # a date, a price, a clock, a longer uninterrupted number,
+        # a card-shaped span a hyphen joins to another digit group,
+        # and prose that merely says "at" and "dot".
+        for text in (
+            "code 000-05-1120 here",
+            "code 666-05-1120 here",
+            "code 900-05-1120 here",
+            "code 078-00-1120 here",
+            "code 078-05-0000 here",
+            "1078-05-1120 here",
+            "078-05-11209 here",
+            "card 4111 1111 1111 1112 ok",
+            "order 1234567890123456 shipped",
+            "on 2026-12-13 ok",
+            "it costs 12.50 today",
+            "meet at 12:34:56 today",
+            "card 411111111111111111 ok",
+            "card 9-4111 1111 1111 1111 ok",
+            "card 4111 1111 1111 1111-9 ok",
+            "look at the dot matrix",
+            "mail jane at example dot matrix please",
+        ):
+            self.assertEqual(reads.plain(text), text, text)
+
 
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):

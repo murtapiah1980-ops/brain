@@ -1391,9 +1391,17 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
-post is screened by the guard's lexicon at its strictest
-reading (outbound, as if Teeny said it) and a post with any match, even one
+address and key-like string taken out (`teeny_hands/scrub.py`). I also
+take a personal identifier out from one table in `chan/reads.py`,
+whichever spelling it uses: an email split by a line break or spelled
+out with "[at]" and "[dot]" (the word form needs a known ending, so
+"look at the dot matrix" stays prose) leaves as `[address]`, a Social
+Security number the SSA could have issued, in 3-2-4 groups with hyphens
+or spaces, as `[ssn]`, and a payment card number whose network prefix
+and length agree and whose digits pass Luhn as `[card]`. The
+look-alikes the SSA never issues, a Luhn-invalid number, an order
+number and a date are ordinary text and stay. Every post is screened
+by the guard's lexicon at its strictest reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
 (`dropped.screened`). A premise is dropped only for a slur
 (`teeny_hands/slurs.py`). Pinned and closed threads (`dropped.pinned`), a

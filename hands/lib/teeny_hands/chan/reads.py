@@ -71,6 +71,165 @@ _IPV6 = re.compile(r"\b(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}\b"
 #: the boundary refuses only a longer digit or a dot followed by a digit,
 #: so "...192.0.2.1." and "[...]:80" still go.
 _EMBEDDED = re.compile(r"(?:[0-9A-Fa-f]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)")
+#: A personal identifier is not mine to read, whichever spelling a
+#: poster uses: an email split by a line break or spelled out with
+#: "[at]" and "[dot]", a Social Security number, or a payment card
+#: number. I used to send one pull request per spelling; I take the
+#: whole family out here from one table instead, where plain() already
+#: takes out an email, a MAC and an IPv6 literal locally (scrub.py is
+#: frozen, so I do not touch it). Each row is a name, its pattern,
+#: what stands in its place, and whether it runs on the whole post
+#: before I split it into lines. Only the split email does: I screen
+#: line by line, so its halves would otherwise leave separately and
+#: the address could be put back together. I hold its domain shapes
+#: to one label, and its top-level shape to one letter before the
+#: break, so a complete address never swallows the next line's words:
+#: more than that is already an address my per-line screen takes out.
+#: The spelled-out email needs a known ending in its word form
+#: ("jane at example dot net"), so "look at the dot matrix" stays
+#: prose. A Social Security number is three digits, two, then four,
+#: split by hyphens or spaces, bounded by digits alone so a letter
+#: or underscore stuck to it ("SSN_078-05-1120") cannot hide it; I
+#: take only one the SSA could have issued, so the look-alikes it
+#: never issues (area 000, 666 or 900-999, group 00, serial 0000)
+#: stay, and ordinary numbers keep their shape. A payment card
+#: candidate is a run of digit groups; I take one out only when its
+#: network prefix and length agree (Visa, Mastercard, Amex, Discover,
+#: Diners, JCB or UnionPay) and its digits pass Luhn, picking it out
+#: of the groups around it so a field grouped next to it, an expiry
+#: after it say, stays behind instead of sinking the whole candidate.
+#: A Luhn-invalid number, an order number and a date match no row's
+#: check and stay exactly as they were.
+_BREAK = "[ ]*(?:" + chr(10) + "[ ]*)+"
+_PERSONAL_IDENTIFIERS = (
+    ("email split by a line break",
+     r"\b[\w.%+-]+(?:" + _BREAK + r"@|@" + _BREAK + r")[\w.-]+\.[^\W\d_]{2,}\b"
+     r"|\b[\w.%+-]+@[\w-]+" + _BREAK + r"[\w-]+\.[^\W\d_]{2,}\b"
+     r"|\b[\w.%+-]+@[\w-]+(?:" + _BREAK + r"\.|\." + _BREAK + r")[^\W\d_]{2,}\b"
+     r"|\b[\w.%+-]+@[\w-]+\.[^\W\d_]" + _BREAK + r"[^\W\d_]+\b",
+     "[address]", True),
+    ("obfuscated email",
+     r"[\w.%+-]+ ?(?:\[ ?[Aa][Tt] ?\]|\( ?[Aa][Tt] ?\)|\{ ?[Aa][Tt] ?\}) ?"
+     r"[\w-]+(?: ?(?:\.|\[ ?[Dd][Oo][Tt] ?\]|\( ?[Dd][Oo][Tt] ?\)"
+     r"|\{ ?[Dd][Oo][Tt] ?\}) ?[\w-]+)+"
+     r"|[\w.%+-]+ [Aa][Tt] [\w-]+(?: [Dd][Oo][Tt] [\w-]+)*"
+     r" [Dd][Oo][Tt] (?:com|org|net|io|co|dev|app|me|info|biz|edu|gov)\b",
+     "[address]", False),
+    ("Social Security number",
+     r"(?<!\d)(\d{3})[- ](\d{2})[- ](\d{4})(?!\d)",
+     "[ssn]", False),
+    ("payment card number",
+     r"(?<!\d)\d+(?:[ -]\d+)*(?!\d)",
+     "[card]", False),
+)
+_PERSONAL_PATTERNS = tuple(
+    (name, re.compile(pattern), label, before_lines)
+    for name, pattern, label, before_lines in _PERSONAL_IDENTIFIERS)
+
+
+def _is_ssn(match: re.Match[str]) -> bool:
+    """True when MATCH is a Social Security number the SSA could have
+    issued: no area 000, 666 or 900-999, no group 00, no serial 0000."""
+    area, group, serial = match.groups()
+    return not (area in {"000", "666"} or area[0] == "9"
+                or group == "00" or serial == "0000")
+
+
+def _is_card(digits: str) -> bool:
+    """True when DIGITS is a payment card number: a network prefix and
+    length that agree, and digits that pass Luhn."""
+    size = len(digits)
+    network = (
+        (digits.startswith("4") and size in {13, 16, 19})
+        or (size == 16 and (51 <= int(digits[:2]) <= 55
+                            or 2221 <= int(digits[:4]) <= 2720))
+        or (size == 15 and digits[:2] in {"34", "37"})
+        or (size in {16, 19} and (digits.startswith(("6011", "65"))
+                                  or 644 <= int(digits[:3]) <= 649))
+        or (size == 14 and (300 <= int(digits[:3]) <= 305
+                            or digits[:2] in {"36", "38", "39"}))
+        or (size in {16, 17, 18, 19} and 3528 <= int(digits[:4]) <= 3589)
+        or (size in {16, 17, 18, 19} and digits.startswith("62"))
+    )
+    if not network:
+        return False
+    total = 0
+    for index, char in enumerate(reversed(digits)):
+        digit = int(char)
+        if index % 2:
+            digit = digit * 2 - 9 if digit > 4 else digit * 2
+        total += digit
+    return total % 10 == 0
+
+
+def _take_card_run(match: re.Match[str]) -> str:
+    """MATCH, a run of digit groups, with any payment card in it taken
+    out as [card] and every other group left standing.
+
+    I look for a card among the whole digit groups in the run,
+    longest first at each group, so a field grouped next to it stays
+    behind instead of making the whole candidate fail. A run with no
+    groups in it is taken whole or not at all: I do not cut a card
+    out of a longer uninterrupted number. A hyphen joining the span
+    to a digit group on either side makes it part of a longer
+    hyphenated identifier, so I leave that whole; only a hyphen with
+    no digit before it ("card-4111 ...") is mere punctuation.
+    """
+    groups = re.split(r"([ -])", match.group())
+    out: list[str] = []
+    index = 0
+    while index < len(groups):
+        found: tuple[int, int] | None = None
+        for start in range(index, len(groups), 2):
+            if start and groups[start - 1] == "-":
+                continue
+            digits = ""
+            spans: list[tuple[int, str]] = []
+            for end in range(start, len(groups), 2):
+                digits += groups[end]
+                if len(digits) > 19:
+                    break
+                if len(digits) >= 13:
+                    spans.append((end, digits))
+            for end, candidate in reversed(spans):
+                if end + 1 < len(groups) and groups[end + 1] == "-":
+                    continue
+                if _is_card(candidate):
+                    found = (start, end)
+                    break
+            if found is not None:
+                break
+        if found is None:
+            out.extend(groups[index:])
+            break
+        start, end = found
+        out.extend(groups[index:start])
+        out.append("[card]")
+        index = end + 1
+        if index < len(groups):
+            out.append(groups[index])
+            index += 1
+    return "".join(out)
+
+
+def _take_personal_identifiers(text: str, before_lines: bool = False) -> str:
+    """TEXT with every personal identifier in the table taken out.
+    With BEFORE_LINES, only the rows that run on the whole post (the
+    email split by a line break); without it, the per-line rows."""
+    for name, pattern, label, whole in _PERSONAL_PATTERNS:
+        if whole != before_lines:
+            continue
+        if name == "Social Security number":
+            text = pattern.sub(
+                lambda match: label if _is_ssn(match) else match.group(),
+                text)
+        elif name == "payment card number":
+            text = pattern.sub(_take_card_run, text)
+        else:
+            text = pattern.sub(label, text)
+    return text
+
+
 #: A board's standing threads ("/hor/ - Horror General", "/ng/ - Nobody
 #: General"): a hangout reposted every few days, never a premise.
 #: Only those standing shapes count: a subject that merely says
@@ -113,7 +272,21 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    # An email split by a line break goes whole first, before I
+    # screen line by line and its halves leave separately.
+    text = _take_personal_identifiers(text, before_lines=True)
+    # Per line, an ordinary email goes before the personal table, so
+    # a number in its local part cannot break the address pattern and
+    # leave the domain; the table runs before scrub, so its key-like
+    # screen cannot take a long spelled-out local part and leave the
+    # "[at] example [dot] com" behind. A number inside a URL still
+    # leaves as one [url] when scrub runs after it.
+    lines = [
+        _MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub(
+            "[address]", scrub(_take_personal_identifiers(
+                _EMAIL.sub("[address]", _EMBEDDED.sub("[host]", line))),
+                10_000))))
+        for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
