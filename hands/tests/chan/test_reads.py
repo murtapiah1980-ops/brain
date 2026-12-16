@@ -134,6 +134,52 @@ class PlainTextTest(Scratch):
             reads.plain("leak<br>-----BEGIN DSA PRIVATE KEY-----<br>"
                         "MIIBuwIBAAKBgQCshort<br>that is all"),
             "leak\n[private key]\nthat is all")
+        # I bound a block to its own armored lines: blank lines
+        # before a footerless body go with it (prose after blank
+        # lines stays), CRLF line breaks count as line breaks, and
+        # a truncated block stops at the prose after it instead of
+        # reaching a later block's footer -- the prose, and a
+        # public key standing there, stay, and I take the later
+        # block out on its own.
+        self.assertEqual(
+            reads.plain("-----BEGIN PRIVATE KEY-----<br><br><br>"
+                        "QUJDQUJDQUJDQUJD<br>that is all"),
+            "[private key]\nthat is all")
+        self.assertEqual(
+            reads.plain("-----BEGIN PRIVATE KEY-----<br><br><br>"
+                        "that is all"),
+            "[private key]\n\nthat is all")
+        self.assertEqual(
+            reads.plain("-----BEGIN PRIVATE KEY-----\r\n"
+                        "QUJDQUJDQUJDQUJD\r\nthat is all"),
+            "[private key]\nthat is all")
+        self.assertEqual(
+            reads.plain("first key was cut off:<br>"
+                        "-----BEGIN PRIVATE KEY-----<br>"
+                        "MIIEvQIBADANBg==<br>"
+                        "IMPORTANT PROSE that should stay<br>"
+                        "second key:<br>"
+                        "-----BEGIN PRIVATE KEY-----<br>"
+                        "MIIEvQIBADANBg==<br>"
+                        "-----END PRIVATE KEY-----<br>end"),
+            "first key was cut off:\n[private key]\n"
+            "IMPORTANT PROSE that should stay\nsecond key:\n"
+            "[private key]\nend")
+        self.assertEqual(
+            reads.plain("-----BEGIN PRIVATE KEY-----<br>"
+                        "MIIEvQIBADANBg==<br>keep this<br>"
+                        "-----BEGIN PUBLIC KEY-----<br>"
+                        "MFwwDQYJKoZIhvcN<br>"
+                        "-----END PUBLIC KEY-----<br>"
+                        "-----BEGIN PRIVATE KEY-----<br>"
+                        "MIIEvQIBADANBg==<br>"
+                        "-----END PRIVATE KEY-----<br>end"),
+            "[private key]\nkeep this\n"
+            "-----BEGIN PUBLIC KEY-----\nMFwwDQYJKoZIhvcN\n"
+            "-----END PUBLIC KEY-----\n[private key]\nend")
+        # A comment that is one long dash run is read once, at the
+        # start of the run, not once per dash.
+        self.assertEqual(reads.plain("-" * 5000), "[redacted]")
         # A public key and a certificate are not secrets and stay,
         # and so does prose that only names a private key.
         for text in ("-----BEGIN PUBLIC KEY-----<br>MFwwDQYJKoZIhvcN<br>"
@@ -293,6 +339,28 @@ class ThreadTest(Scratch):
         got = reads.thread("x", 7, 20)
         self.assertEqual([p["no"] for p in got["posts"]], [7, 8, 11])
         self.assertEqual(got["dropped"], {"screened": 1, "empty": 1, "pinned": 0, "general": 0})
+
+    def test_a_footerless_key_after_blank_lines_never_reaches_text(self):
+        # Two blank lines before a footerless body, and a second
+        # footerless fragment standing past the clip behind a long
+        # complete block: I take both bodies out in plain(), so
+        # neither reaches the JSON text a reader gets, however
+        # much room the first redaction frees in the preview.
+        body = "<br>".join(["QUJDQUJDQUJDQUJD"] * 90)
+        self.thread("x", 7,
+                    op(7, com="-----BEGIN PRIVATE KEY-----<br><br><br>"
+                              "QUJDQUJDQUJDQUJD<br>that is all"),
+                    {"no": 8, "resto": 7, "time": int(T0),
+                     "com": "-----BEGIN PRIVATE KEY-----<br>" + body
+                            + "<br>-----END PRIVATE KEY-----<br>"
+                              "-----BEGIN PRIVATE KEY-----<br><br><br>"
+                              "SECRETfragment99<br>tail prose here"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual(got["posts"][0]["text"],
+                         "[private key]\nthat is all")
+        self.assertNotIn("QUJDQUJDQUJDQUJD", json.dumps(got))
+        self.assertNotIn("SECRETfragment99", json.dumps(got))
+        self.assertIn("tail prose here", got["posts"][1]["text"])
 
     def test_only_this_threads_numbered_posts_leave_the_hand(self):
         # The catalog already refuses a bool or out-of-range thread number;

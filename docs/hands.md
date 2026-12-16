@@ -1395,7 +1395,10 @@ address and key-like string taken out (`teeny_hands/scrub.py`), and an
 armored private-key block (every label in the one table in
 `chan/reads.py`) taken out whole before the lines are split, since
 scrub reads a line at a time and a rewrapped body or a short last line
-would stand. Every
+would stand. I bound each block to its own armored lines -- blank
+lines and CRLF breaks included -- so a truncated block stops at the
+prose after it and never reaches a later block's footer, and prose
+or a public key between the two stays. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

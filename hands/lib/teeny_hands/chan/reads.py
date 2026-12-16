@@ -77,12 +77,15 @@ _EMBEDDED = re.compile(r"(?:[0-9A-Fa-f]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.
 #: Left to scrub, which reads a line at a time and only takes a run of
 #: 32 characters or more, the header and footer stood, the short last
 #: body line stood, and a body rewrapped short -- sixteen characters
-#: to a line, say -- left the hand whole. The block goes before the
-#: text is split into lines, footer and all; a block with no footer
-#: takes its armored lines (a header, a blank line, base64, the PGP
-#: checksum) with it and stops at the first line of prose. A public
-#: key or a certificate is not a secret and stays, and so does prose
-#: that merely names a private key without the armored dashes.
+#: to a line, say -- left the hand whole. I take the block out before
+#: the text is split into lines, footer and all, but I bound it to
+#: its own armored lines (armor headers, blank lines, base64, the
+#: PGP checksum): a block with no footer stops at the first line of
+#: prose, so prose -- or a public key -- between a truncated block
+#: and a later complete one stays, and I take the later block out
+#: on its own. A public key or a certificate is not a secret and
+#: stays, and so does prose that merely names a private key without
+#: the armored dashes.
 _PRIVATE_KEY_LABELS = (
     "PGP PRIVATE KEY BLOCK",
     "OPENSSH PRIVATE KEY",
@@ -94,19 +97,29 @@ _PRIVATE_KEY_LABELS = (
     "ANY PRIVATE KEY",
     "PRIVATE KEY",
 )
-#: One armored line under a header with no footer: a mismatched
-#: footer, an armor header, a whole base64 line, or the checksum.
-_PRIVATE_KEY_ARMOR = (
-    r"(?:-{3,}[ \t]*END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?[ \t]*-{3,}"
-    r"|[A-Za-z][A-Za-z-]*:[^\n]*"
-    r"|[A-Za-z0-9+/_-]{4,}={0,2}(?=[ \t]*(?:\n|$))"
-    r"|=[A-Za-z0-9+/]{4}(?=[ \t]*(?:\n|$)))")
-_PRIVATE_KEY = re.compile(
-    r"-{3,}[ \t]*BEGIN (" + "|".join(_PRIVATE_KEY_LABELS) + r")[ \t]*-{3,}"
-    r"(?:[\s\S]{0,20000}?-{3,}[ \t]*END \1[ \t]*-{3,}"
-    r"|(?:[ \t]*\n[ \t]*" + _PRIVATE_KEY_ARMOR + r"[ \t]*"
-    r"|[ \t]*\n[ \t]*(?=\n[ \t]*" + _PRIVATE_KEY_ARMOR + r"))*)?",
+#: One armored line under a header: a mismatched footer, an armor
+#: header, a whole base64 line (a short padded tail included), or
+#: the checksum. The dash runs start only at the beginning of a
+#: run, so a comment full of dashes is read once, not once per dash.
+_PRIVATE_KEY_TOKEN = re.compile(
+    r"(?:[A-Za-z0-9+/_-]{4,}={0,2}|[A-Za-z0-9+/_-]{2,}={1,2}"
+    r"|=[A-Za-z0-9+/]{4})")
+_PRIVATE_KEY_ARMOR = re.compile(
+    r"[ \t]*(?:(?<!-)-{3,}[ \t]*END [A-Z0-9 ]*PRIVATE KEY"
+    r"(?: BLOCK)?[ \t]*-{3,}"
+    r"|[A-Za-z][A-Za-z-]*:.*"
+    r"|" + _PRIVATE_KEY_TOKEN.pattern + r")[ \t]*",
     re.IGNORECASE)
+_PRIVATE_KEY_HEADER = re.compile(
+    r"(?<!-)-{3,}[ \t]*BEGIN (" + "|".join(_PRIVATE_KEY_LABELS)
+    + r")[ \t]*-{3,}", re.IGNORECASE)
+_PRIVATE_KEY_FOOTER = re.compile(
+    r"(?<!-)-{3,}[ \t]*END (" + "|".join(_PRIVATE_KEY_LABELS)
+    + r")[ \t]*-{3,}", re.IGNORECASE)
+#: Any armored delimiter, a public key's included: one of these
+#: inside a block ends my walk before it, never joins the body.
+_ARMOR_DELIMITER = re.compile(r"(?<!-)-{3,}[ \t]*(?:BEGIN|END)\b",
+                              re.IGNORECASE)
 #: A board's standing threads ("/hor/ - Horror General", "/ng/ - Nobody
 #: General"): a hangout reposted every few days, never a premise.
 #: Only those standing shapes count: a subject that merely says
@@ -140,6 +153,92 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(data)
 
 
+def _armor_tokens(text: str) -> bool:
+    """True when TEXT is only armored tokens (or nothing): the body
+    of a block written on its header's own line."""
+    return all(_PRIVATE_KEY_TOKEN.fullmatch(token)
+               for token in text.split())
+
+
+def _private_key_end(text: str, header: re.Match[str]) -> int:
+    """Where the block HEADER opens ends. I walk its own armored
+    lines and no further: blank lines go only when an armored line
+    or the footer follows them, and the first line of prose -- a
+    public key's header included -- ends the block before it, so a
+    truncated block never reaches a later block's footer."""
+    line_end = text.find("\n", header.end())
+    if line_end < 0:
+        line_end = len(text)
+    rest = text[header.end():line_end]
+    footer = _PRIVATE_KEY_FOOTER.search(rest)
+    if footer and _armor_tokens(rest[:footer.start()]):
+        return header.end() + footer.end()
+    if rest.strip() and not _armor_tokens(rest):
+        return header.end()
+    end = line_end if rest.strip() else header.end()
+    pos = line_end + 1
+    while pos <= len(text):
+        next_end = text.find("\n", pos)
+        if next_end < 0:
+            next_end = len(text)
+        line = text[pos:next_end]
+        if line.strip():
+            footer = _PRIVATE_KEY_FOOTER.search(line)
+            if footer and _armor_tokens(line[:footer.start()]):
+                return pos + footer.end()
+            if not _PRIVATE_KEY_ARMOR.fullmatch(line):
+                # A body rewrapped with spaces between its groups
+                # reads like prose, so I take it only when the
+                # lines after it are armored too and its own
+                # footer closes the block; prose that merely
+                # stands before a later block stays.
+                if _armor_tokens(line) and not _ARMOR_DELIMITER.search(
+                        line):
+                    ahead = next_end + 1
+                    while ahead <= len(text):
+                        ahead_end = text.find("\n", ahead)
+                        if ahead_end < 0:
+                            ahead_end = len(text)
+                        ahead_line = text[ahead:ahead_end]
+                        if ahead_line.strip():
+                            footer = _PRIVATE_KEY_FOOTER.search(
+                                ahead_line)
+                            if footer and _armor_tokens(
+                                    ahead_line[:footer.start()]):
+                                return ahead + footer.end()
+                            if _ARMOR_DELIMITER.search(ahead_line):
+                                break
+                            if not (_PRIVATE_KEY_ARMOR.fullmatch(
+                                    ahead_line)
+                                    or _armor_tokens(ahead_line)):
+                                break
+                        if ahead_end == len(text):
+                            break
+                        ahead = ahead_end + 1
+                break
+            end = next_end
+        if next_end == len(text):
+            break
+        pos = next_end + 1
+    return end
+
+
+def _take_private_keys(text: str) -> str:
+    """TEXT with every armored private-key block taken out whole,
+    each bounded to its own armored lines."""
+    out: list[str] = []
+    pos = 0
+    while True:
+        header = _PRIVATE_KEY_HEADER.search(text, pos)
+        if header is None:
+            break
+        out.append(text[pos:header.start()])
+        out.append("[private key]")
+        pos = _private_key_end(text, header)
+    out.append(text[pos:])
+    return "".join(out)
+
+
 def plain(value: Any) -> str:
     """A comment as plain text: no reply links, no addresses, nothing
     key-like; lines kept, blank runs folded. "" for a non-string."""
@@ -148,8 +247,11 @@ def plain(value: Any) -> str:
     parser = _Text()
     parser.feed(value)
     parser.close()
-    text = _PRIVATE_KEY.sub("[private key]",
-                            _REPLY_LINK.sub("", "".join(parser.parts)))
+    # I read CRLF (and a lone CR) as the line breaks they are, so a
+    # footerless block written with them loses its body too.
+    raw = ("".join(parser.parts)
+           .replace("\r\n", "\n").replace("\r", "\n"))
+    text = _take_private_keys(_REPLY_LINK.sub("", raw))
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
