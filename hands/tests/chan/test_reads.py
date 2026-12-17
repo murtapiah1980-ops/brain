@@ -103,6 +103,96 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_military_and_veteran_service_identifiers_are_taken_out_from_one_table(self):
+        # A soldier's service number, a veteran's
+        # ID card or a DoD ID is a short run of
+        # letters, digits, hyphens and spaces,
+        # so none of the family reaches scrub's
+        # key-like screen and who served where
+        # left whole -- the number names one
+        # person in uniform. I take every
+        # spelling out from one table; the label
+        # is what tells a real one from a
+        # lookalike -- a salary, a budget, a
+        # benefit amount -- which stays
+        # standing. The examples are built, not
+        # anyone's real numbers.
+        for text, expected in (
+            ('army service number 12345678 ok', 'army service number [key] ok'),
+            ('navy service number NV12345678 ok', 'navy service number [key] ok'),
+            ('naval service number NV-2026-12345 ok', 'naval service number [key] ok'),
+            ('air force service number AF123456789 ok', 'air force service number [key] ok'),
+            ('marine corps service number MC12345678 ok', 'marine corps service number [key] ok'),
+            ('coast guard personnel id CG12345678 ok', 'coast guard personnel id [key] ok'),
+            ('space force service number SF12345678 ok', 'space force service number [key] ok'),
+            ('national guard id number NG123456789 ok', 'national guard id number [key] ok'),
+            ('royal navy service number RN12345678 ok', 'royal navy service number [key] ok'),
+            ('royal air force service number RAF1234567 ok', 'royal air force service number [key] ok'),
+            ('british army regimental number BA12345678 ok', 'british army regimental number [key] ok'),
+            ('armed forces service number 1234 5678 ok', 'armed forces service number [key] ok'),
+            ('defence force service number DF12345678 ok', 'defence force service number [key] ok'),
+            ('military id number MI123456789 ok', 'military id number [key] ok'),
+            ('military service number MS-2026-1234 ok', 'military service number [key] ok'),
+            ('military dependent id card number MD12345678 ok', 'military dependent id card number [key] ok'),
+            ('military spouse id card MS123456789 ok', 'military spouse id card [key] ok'),
+            ('soldier service number 12345678 ok', 'soldier service number [key] ok'),
+            ('sailor service number SL12345678 ok', 'sailor service number [key] ok'),
+            ('airman service number AM123456789 ok', 'airman service number [key] ok'),
+            ('airwoman service number AW12345678 ok', 'airwoman service number [key] ok'),
+            ('marine service number MR12345678 ok', 'marine service number [key] ok'),
+            ('serviceman service number SM123456789 ok', 'serviceman service number [key] ok'),
+            ('servicewoman id number SW12345678 ok', 'servicewoman id number [key] ok'),
+            ('service member id 1234567890 ok', 'service member id [key] ok'),
+            ('servicemember id number SM12345678 ok', 'servicemember id number [key] ok'),
+            ('veteran id card number VT123456789 ok', 'veteran id card number [key] ok'),
+            ('veteran card number VT-2026-12345 ok', 'veteran card number [key] ok'),
+            ('veteran health identification card number VH12345678 ok', 'veteran health identification card number [key] ok'),
+            ('veteran file number VF12345678 ok', 'veteran file number [key] ok'),
+            ('cadet service number CD12345678 ok', 'cadet service number [key] ok'),
+            ('recruit service number RC123456789 ok', 'recruit service number [key] ok'),
+            ('DoD ID 1234567890 ok', 'DoD ID [key] ok'),
+            ('EDIPI number 1234567890 ok', 'EDIPI number [key] ok'),
+            ('DEERS beneficiary number DB12345678 ok', 'DEERS beneficiary number [key] ok'),
+            ('CAC number CA123456789 ok', 'CAC number [key] ok'),
+            ('common access card number CA-2026-12345 ok', 'common access card number [key] ok'),
+            ('VHIC number VH12345678 ok', 'VHIC number [key] ok'),
+            ('uniformed services id card number US12345678 ok', 'uniformed services id card number [key] ok'),
+            ('service number 12345678 ok', 'service number [key] ok'),
+            ('regimental number RG12345678 ok', 'regimental number [key] ok'),
+            ('enlistment number EN123456789 ok', 'enlistment number [key] ok'),
+            ('conscription number CN12345678 ok', 'conscription number [key] ok'),
+            ('national service number NS12345678 ok', 'national service number [key] ok'),
+            ('selective service registration number SS12345678 ok', 'selective service registration number [key] ok'),
+            ('draft registration number DR123456789 ok', 'draft registration number [key] ok'),
+            ('discharge certificate number DC12345678 ok', 'discharge certificate number [key] ok'),
+            ('VA file number VA12345678 ok', 'VA file number [key] ok'),
+            ('army service number is 12345678 ok', 'army service number is [key] ok'),
+            ('ARMY SERVICE NUMBER 1234 5678 ok', 'ARMY SERVICE NUMBER [key] ok'),
+            ('"army_service_number": "12345678" ok', '"army_service_number": "[key]" ok'),
+            ('"militaryIdNumber": "MI12345678" ok', '"militaryIdNumber": "[key]" ok'),
+            ('"serviceNumber": "12345678" ok', '"serviceNumber": "[key]" ok'),
+            ('army service number 12345678 and veteran card number VT12345678 ok', 'army service number [key] and veteran card number [key] ok'),
+            ('army salary 12345678 ok', 'army salary 12345678 ok'),
+            ('navy budget 12345678 ok', 'navy budget 12345678 ok'),
+            ('veteran benefit 12345678 ok', 'veteran benefit 12345678 ok'),
+            ('military pension payment 12345678 ok', 'military pension payment 12345678 ok'),
+            ('veteran discount 12345678 ok', 'veteran discount 12345678 ok'),
+            ('service charge 12345678 ok', 'service charge 12345678 ok'),
+            ('army base 12345678 ok', 'army base 12345678 ok'),
+            ('navy ship number 12345678 ok', 'navy ship number 12345678 ok'),
+            ('military id is pending ok', 'military id is pending ok'),
+            ('service number is pending ok', 'service number is pending ok'),
+            ('army 12345678 ok', 'army 12345678 ok'),
+            ('veteran 12345678 ok', 'veteran 12345678 ok'),
+            ('personnel number 12345678 ok', 'personnel number 12345678 ok'),
+            ('army service number 2026-12-17 ok', 'army service number 2026-12-17 ok'),
+            ('the soldier came home today ok', 'the soldier came home today ok'),
+            ('the number 12345678 is mine ok', 'the number 12345678 is mine ok'),
+            ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):

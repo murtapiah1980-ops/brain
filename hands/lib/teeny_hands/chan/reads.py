@@ -48,6 +48,145 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Military and veteran service identifiers, one
+#: table for the whole family instead of one
+#: pattern per spelling. scrub.py is frozen, and
+#: none of these shapes reaches its key-like
+#: screen: a soldier's service number, a
+#: veteran's ID card or a DoD ID is a short run
+#: of letters, digits, hyphens and spaces, so
+#: who served where left my hand whole -- the
+#: number is the handle a records office, a
+#: benefits desk or a scammer asks for first,
+#: and it names one person in uniform. Each row
+#: is a name, its pattern and the check its
+#: value must pass; a labelled row keeps its
+#: label ("army service number [key]") and
+#: takes only the value, because the label is
+#: the context a bare shape lacks: on its own a
+#: service number is just digits, so there is
+#: no bare row, and a bare "personnel number"
+#: stays -- that may be an employee, which is
+#: not this family. A salary, a budget, a
+#: benefit amount, a pension payment and a
+#: discount are not identifiers and stay. This
+#: is not the employee family's personnel
+#: number (#3367), the voter, benefit and
+#: pension family's claimant number (#3379) or
+#: the professional family's registration
+#: (#3443): what I take here is the number
+#: that names one person's service.
+
+def _is_military_identifier(value: str) -> bool:
+    # A military identifier carries a digit and
+    # is at least six characters of it; a word
+    # after the label ("military id is
+    # pending"), a bare count, a date and a
+    # clock are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    return (6 <= len(compact) <= 32
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
+
+
+_MILITARY_VALUE = (r"(\d{3,6}(?: \d{3,6}){1,4}"
+                   r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
+                   r"|[A-Z0-9]{2,6}(?: [A-Z0-9]{2,6}){1,5}"
+                   r"|[A-Za-z0-9][A-Za-z0-9:/.-]{4,30}[A-Za-z0-9])"
+                   r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
+_MILITARY_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+# The identifier word after the branch or the
+# person is what tells a service number from a
+# salary or a budget, so every row asks for
+# one: a qualifying word or two (service,
+# regimental, health identification) and then
+# the word that names the identifier itself.
+_MILITARY_SUFFIX = (
+    r"(?:[\s_-]?(?i:service|personnel|regimental|serial"
+    r"|identification|identity|health|file|record|member"
+    r"|dependent|spouse|beneficiary|discharge)){0,2}"
+    r"(?:[\s_-]?(?i:id|card|number|no\.?|#|reference"
+    r"|ref\.?)){1,3}")
+_MILITARY_SUFFIX_OPT = (
+    r"(?:[\s_-]?(?i:service|personnel|regimental|serial"
+    r"|identification|identity|health|file|record|member"
+    r"|dependent|spouse|beneficiary|discharge)){0,2}"
+    r"(?:[\s_-]?(?i:id|card|number|no\.?|#|reference"
+    r"|ref\.?)){0,3}")
+# The branches and the people, longest spellings
+# first so a royal air force is not read as an
+# air force and a service member is not read as
+# a member of something else.
+_MILITARY_WHO = (
+    r"(?i:royal[\s_-]?air[\s_-]?force|royal[\s_-]?navy"
+    r"|royal[\s_-]?marines|british[\s_-]?army"
+    r"|marine[\s_-]?corps|coast[\s_-]?guard"
+    r"|national[\s_-]?guard|armed[\s_-]?forces"
+    r"|air[\s_-]?force|space[\s_-]?force"
+    r"|defence[\s_-]?force|defense[\s_-]?force"
+    r"|service[\s_-]?member|uniformed[\s_-]?services"
+    r"|army|navy|naval|marines|military|veteran"
+    r"|soldier|sailor|airman|airwoman|marine"
+    r"|serviceman|servicewoman|servicemember"
+    r"|cadet|recruit)")
+_MILITARY_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an equals,
+        # the word "is", or the quotes of a pasted
+        # JSON pair, and the label may be spaced,
+        # hyphenated, underscored or camelCase.
+        ("branch or service member identifier",
+         r"\b(" + _MILITARY_WHO + _MILITARY_SUFFIX
+         + _MILITARY_SEP + r")" + _MILITARY_VALUE,
+         _is_military_identifier),
+        # The named systems: the acronym is the
+        # label, and it still asks for its
+        # identifier word where it has one, so a
+        # bare acronym in prose stays standing.
+        ("named military system",
+         r"\b((?i:dod|edipi|deers|cac|vhic"
+         r"|common[\s_-]?access[\s_-]?card)"
+         + _MILITARY_SUFFIX_OPT + _MILITARY_SEP + r")"
+         + _MILITARY_VALUE,
+         _is_military_identifier),
+        # The generic spellings. A bare personnel
+        # number is not one of these: the word in
+        # front is what makes it a service one,
+        # and a service charge is not a service
+        # number.
+        ("service, regimental or discharge number",
+         r"\b((?i:(?:service|regimental|enlistment"
+         r"|conscription|national[\s_-]?service)"
+         r"[\s_-]?(?:number|no\.?|id|reference|ref\.?)"
+         r"|selective[\s_-]?service"
+         r"(?:[\s_-]?(?:registration|number|id)){1,2}"
+         r"|draft[\s_-]?(?:registration|number|id)"
+         r"(?:[\s_-]?(?:number|id))?"
+         r"|discharge[\s_-]?(?:certificate|number|id)"
+         r"(?:[\s_-]?(?:number|id))?"
+         r"|va[\s_-]?(?:file|id[\s_-]?card)"
+         r"(?:[\s_-]?(?:number|id))?)"
+         + _MILITARY_SEP + r")" + _MILITARY_VALUE,
+         _is_military_identifier),
+    )
+)
+
+
+def _take_military_identifiers(line: str) -> str:
+    """LINE with every military and veteran
+    service identifier in _MILITARY_IDENTIFIERS
+    taken out, before scrub runs."""
+    for _name, pattern, check in _MILITARY_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +252,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_military_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

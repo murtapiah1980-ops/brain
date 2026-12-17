@@ -1391,7 +1391,17 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+military or veteran service identifier among them: a labelled
+army, navy, air force, marine, soldier, sailor or other branch
+or service member service, regimental or personnel number, a
+veteran ID or health identification card number, a named
+system number (DoD ID, EDIPI, DEERS, CAC, VHIC), and a
+service, regimental, enlistment, conscription, selective
+service or discharge number leaves as `[key]`, from one table
+in `chan/reads.py`; a salary, a budget, a benefit amount, a
+pension payment, a discount and a number with no label are
+not identifiers and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
