@@ -1399,8 +1399,10 @@ probation number leaves as `[address]`, from one table in
 after the scrubber has taken any URL or email whole; a
 case study, a court date, a judgment amount and a number
 with no label are not one and stay. The screens below read
-the text with legal identifiers still standing, so a term
-inside a redacted span still drops its post. Every
+both the text with legal identifiers still standing, so a
+term inside a redacted span still drops its post, and the
+returned text itself, because redaction shortens it before
+the clip and can pull a term into view. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

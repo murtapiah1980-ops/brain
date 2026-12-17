@@ -79,16 +79,23 @@ def _is_legal_number(value: str) -> bool:
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
 
 
-# The spaced form takes alphanumeric groups whole -- digits
-# or a letter code between them ("2026 CR 12345") -- however
-# many groups the number is written in, so no tail is left
-# standing; _take_legal_identifiers trims any plain words
-# the greedy groups swallowed after the last digit-bearing
-# group. The single-token form is measured on the same
-# basis as _is_legal_number: up to 24 alphanumeric
-# characters, however many separators sit between them, so
-# the matcher can produce every value the check accepts.
-_LEGAL_VALUE = (r"([A-Za-z0-9]{1,8}(?: [A-Za-z0-9]{1,8})+"
+# The spaced form takes identifier-code groups whole --
+# digit groups, a mixed code, or a short capital letter
+# code between them ("2026 CR 12345") -- however many
+# groups the number is written in, so no tail is left
+# standing. An ordinary word is never a group: "case
+# number 42 with 2 replies" is prose carrying a count,
+# not an identifier, and the matcher stops before the
+# next label instead of swallowing it ("case number
+# 123456 and docket number 654321" is two numbers, and
+# each label takes its own). The single-token form is
+# measured on the same basis as _is_legal_number: up to
+# 24 alphanumeric characters, however many separators
+# sit between them, so the matcher can produce every
+# value the check accepts.
+_LEGAL_GROUP = (r"(?:\d{1,12}|[A-Za-z]{1,4}\d{1,6}"
+                r"|\d{1,6}[A-Za-z]{1,4}|[A-Z]{1,4})")
+_LEGAL_VALUE = ("(" + _LEGAL_GROUP + r"(?: " + _LEGAL_GROUP + r")+"
                 r"|[A-Za-z0-9][A-Za-z0-9:/-]{4,46}[A-Za-z0-9])"
                 r"(?![A-Za-z0-9:/-])")
 # One optional space at a time: _take_legal_identifiers
@@ -365,7 +372,12 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
     if len(text) < PREMISE_MIN:
         dropped.empty += 1
         return None
-    if hateful(premise(thread, legal=False)):
+    # I screen both readings: the retained one, so a term
+    # inside a redacted span still drops its post, and the
+    # returned one, because redaction shortens the text
+    # before the clip and can pull a term that sat outside
+    # the retained window into the premise I hand back.
+    if hateful(premise(thread, legal=False)) or hateful(text):
         dropped.screened += 1
         return None
     replies = thread.get("replies")
@@ -420,8 +432,13 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
         if not text and not subject:
             dropped.empty += 1
             continue
-        if not clean(f"{_plain(post.get('sub'), legal=False)}\n"
-                     f"{_clip(_plain(post.get('com'), legal=False), _TEXT_CHARS)}"):
+        # Both readings, as in _shape: the retained one
+        # catches a term inside a redacted span, the
+        # returned subject and text catch a term redaction
+        # pulled inside the clip.
+        if not (clean(f"{_plain(post.get('sub'), legal=False)}\n"
+                      f"{_clip(_plain(post.get('com'), legal=False), _TEXT_CHARS)}")
+                and clean(f"{subject}\n{text}")):
             dropped.screened += 1
             continue
         entry: Json = {"no": post_no, "op": resto == 0}

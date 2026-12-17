@@ -186,6 +186,15 @@ class PlainTextTest(Scratch):
             ('case number AB-123456-CD-123456-EF-123456 ok',
              'case number [address] ok'),
             ('case number 12 34 ok', 'case number 12 34 ok'),
+            # An ordinary word is never a group, and the
+            # matcher stops before the next label: prose
+            # cannot make a count pass as an identifier,
+            # and two labelled numbers each keep their
+            # own label.
+            ('case number 42 with 2 replies',
+             'case number 42 with 2 replies'),
+            ('case number 123456 and docket number 654321 ok',
+             'case number [address] and docket number [address] ok'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 
@@ -224,6 +233,28 @@ class PlainTextTest(Scratch):
         self.assertEqual([p["no"] for p in got["posts"]], [8])
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertIn("case number [address]", got["posts"][0]["text"])
+
+    def test_a_term_redaction_pulls_into_the_clip_still_drops_its_post(self):
+        # Redaction shortens the text before the clip, so
+        # a term outside the retained window can land
+        # inside the returned one; I screen the returned
+        # premise and post as well as the retained text,
+        # and either reading drops the post.
+        self.catalog(
+            "x",
+            op(1, com="case number 2026-CR-12345. " * 11 + "retard"),
+            op(2, com="case number 2026-CR-12345 and the moon is a hard drive"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [2])
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.thread(
+            "x", 7,
+            op(7, com="case number 2026-CR-12345. " * 45 + "retard"),
+            {"no": 8, "resto": 7, "time": int(T0),
+             "com": "case number 2026-CR-12345 and the moon is a hard drive"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [8])
+        self.assertEqual(got["dropped"]["screened"], 1)
 
 
 class BoardFenceTest(Scratch):
