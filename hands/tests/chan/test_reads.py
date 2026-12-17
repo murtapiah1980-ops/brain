@@ -143,7 +143,19 @@ class PlainTextTest(Scratch):
             ('superannuation member number SUP1234567 ok', 'superannuation member number [address] ok'),
             ('superannuation number 1234 5678 ok', 'superannuation number [address] ok'),
             ('"pension_number": "123456789" ok', '"pension_number": "[address]" ok'),
+            # Once my label has matched I take the whole
+            # value: digit groups of any size, a token past
+            # any old length bound, and a dash separator.
+            ('voter id 1234567 8901234 ok', 'voter id [address] ok'),
+            ('voter id 1 2345678 90 ok', 'voter id [address] ok'),
+            ('voter registration number 1234 5678 9012 3456 7890 1234 ok', 'voter registration number [address] ok'),
+            ('benefit claimant number CLM123456789012345678 ok', 'benefit claimant number [address] ok'),
+            ('voter id ABCDEFGHIJKLMNOPQRSTUVW ok', 'voter id [address] ok'),
+            ('pension number PEN-12345678901234567890 ok', 'pension number [address] ok'),
+            ('voter id - 123456789 ok', 'voter id - [address] ok'),
+            ('claimant id - CLM123456 ok', 'claimant id - [address] ok'),
             ('my voter id is expired ok', 'my voter id is expired ok'),
+            ('my pension number is unavailable ok', 'my pension number is unavailable ok'),
             ('voter id 42 ok', 'voter id 42 ok'),
             ('voter turnout 123456 ok', 'voter turnout 123456 ok'),
             ('benefit amount is 123456 ok', 'benefit amount is 123456 ok'),

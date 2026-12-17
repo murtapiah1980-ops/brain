@@ -68,25 +68,35 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: named as one, in full, and no bare claim row exists.
 
 def _is_civic_number(value: str) -> bool:
-    # A voter, claimant or pension number carries a digit and
-    # is at least six characters of it; a word after the label
-    # ("voter id is expired"), a bare count ("voter id 42")
-    # and a date are not one.
+    # A voter, claimant or pension number is at least six
+    # characters of it, and I put no ceiling on it: once my
+    # label has matched, a long token is the whole
+    # identifier, not a reason to leave it standing. It
+    # carries a digit, unless it is a letter-only run too
+    # long to be a word; a word after the label ("voter id
+    # is expired"), a bare count ("voter id 42") and a date
+    # are not one.
     compact = [ch for ch in value if ch.isalnum()]
-    return (6 <= len(compact) <= 20
-            and any(ch.isdigit() for ch in compact)
+    return (len(compact) >= 6
+            and (any(ch.isdigit() for ch in compact)
+                 or len(compact) >= 12)
             and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
 
 
-_CIVIC_VALUE = (r"(\d{2,6}(?: \d{2,6}){1,4}"
-                r"|[A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
-                r"(?![A-Za-z0-9-])")
-_CIVIC_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+# The whole value, however it is grouped: digit groups of
+# any size, however many of them, first, so no tail of a
+# spaced number is left standing, then one token of any
+# length, so a long labelled identifier is taken as one
+# value instead of failing a bound and leaving whole.
+_CIVIC_VALUE = (r"(\d+(?:(?:[ \t]+|[ \t]*-[ \t]*)\d+)+"
+                r"|[A-Za-z0-9][A-Za-z0-9-]*[A-Za-z0-9])"
+                r"(?![A-Za-z0-9]|-[A-Za-z0-9])")
+_CIVIC_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+|[:=]\s*|-\s*)?[\"']?"
 _CIVIC_IDENTIFIERS = tuple(
     (name, re.compile(pattern), check)
     for name, pattern, check in (
-        # The separator may be a colon, an equals, the word
-        # "is", or the quotes of a pasted JSON pair. The
+        # The separator may be a colon, an equals, a dash,
+        # the word "is", or the quotes of a pasted JSON pair. The
         # specific rows come before the generic ones, so a
         # named benefit or a pension scheme keeps its whole
         # label.

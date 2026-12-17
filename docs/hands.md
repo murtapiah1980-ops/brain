@@ -1394,7 +1394,8 @@ text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`), a
 voter, benefit or pension identifier among them: a labelled
 voter, electoral, claimant, benefit or pension number leaves
-as `[address]`, from one table in `chan/reads.py`; turnout,
+whole as `[address]`, however long or however its digit
+groups are sized, from one table in `chan/reads.py`; turnout,
 a benefit amount, a pension payment and a number with no
 label are not one and stay. Every
 post is screened by the guard's lexicon at its strictest
