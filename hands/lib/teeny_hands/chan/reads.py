@@ -14,8 +14,11 @@ about, is dropped and only counted. Both screens read the text before the
 stored-value mask below, so masking a code can never hide a word from
 them, and the excerpt that actually leaves, masked and clipped, so the
 clip can never cut a longer word or an exempt idiom down to a match the
-full text did not carry. Nobody's name, tripcode, poster id, country or
-picture is ever read out: on 4chan they are anonymous, and they stay so.
+full text did not carry. I match a code across the lines a comment
+arrives in, so a line break between its label and its value does not
+save it, and masking one code cannot pull a second, line-separated
+code into the excerpt and leave it standing. Nobody's name, tripcode,
+poster id, country or picture is ever read out: on 4chan they are anonymous, and they stay so.
 """
 
 from __future__ import annotations
@@ -102,10 +105,16 @@ def _is_card_pin(value: str) -> bool:
 # long to pass, leaving the code itself standing.
 # The plain branch stays capped at six, so a word
 # and a long number ("balance 12345678", "amount
-# 12345678") never form a code between them.
+# 12345678") never form a code between them. A group
+# may sit on the next line, because a comment's lines
+# are where its <br> tags were: a code split across
+# them is still one code, and a label on one line
+# still names the value on the next. The no-break
+# space is my join mark in _take_subject_and_text_codes
+# below; scrub folds a real one to a space first.
 _STORED_VALUE = (r"((?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}"
-                 r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}){1,5}"
-                 r"|[A-Za-z0-9]{3,6}(?: [A-Za-z0-9]{3,6}){1,5}"
+                 r"(?:[ \n\u00a0](?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}){1,5}"
+                 r"|[A-Za-z0-9]{3,6}(?:[ \n\u00a0][A-Za-z0-9]{3,6}){1,5}"
                  r"|[A-Za-z0-9]{3,}(?:[-_][A-Za-z0-9]{3,}){1,5}"
                  r"|[A-Za-z0-9][A-Za-z0-9:/.-]{6,30}[A-Za-z0-9])"
                  r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
@@ -116,8 +125,12 @@ _STORED_SEP = r"\s*(?:[\"']\s*)?(?:(?i:is)\s+)?(?:[:=]\s*)?[\"']?"
 # code between them and leave as [key]. The eight-digit
 # spellings already stayed, because the plain branch is
 # capped at six; I name the fields so the short ones
-# stay too, in every code row.
-_STORED_FIELD = r"(?!(?i:value|amount)\b)"
+# stay too, in every code row. The field word must
+# stand apart from its number, by a space or a line
+# break: a connected token ("VALUE-1234", "AMOUNT-12345")
+# is one code that happens to begin with the word, not
+# a field, and it goes whole like "ALPHA-1234".
+_STORED_FIELD = r"(?!(?i:value|amount)(?=\s))"
 _STORED_VALUE_CODES = tuple(
     (name, re.compile(pattern), check)
     for name, pattern, check in (
@@ -216,15 +229,21 @@ def _stored_value_span(value: str, check) -> int:
     return 0
 
 
-def _take_stored_value_codes(line: str) -> str:
-    """LINE with every gift card and voucher code in
+def _take_stored_value_codes(text: str) -> str:
+    """TEXT with every gift card and voucher code in
     _STORED_VALUE_CODES taken out. I run this after
-    scrub and the address masks have seen the intact
+    scrub and the address masks have seen each intact
     line, so a URL, an email or an IPv6 address after
     a label leaves whole, never as the fragment my
     match would leave behind; scrub has also folded
     doubled spaces and tabs, so a grouped code with
-    either still matches."""
+    either still matches. I run it on the whole text,
+    not line by line: a label and its code separated
+    by a line break ("voucher code" on one line, the
+    code on the next) are still one labelled code, and
+    masking an earlier code must not pull that second
+    code inside the excerpt's clip and leave it
+    standing there."""
     for _name, pattern, check in _STORED_VALUE_CODES:
         def out(match: re.Match, check=check) -> str:
             value = match.group(2)
@@ -232,8 +251,35 @@ def _take_stored_value_codes(line: str) -> str:
             if not span:
                 return match.group(0)
             return match.group(1) + "[key]" + value[span:]
-        line = pattern.sub(out, line)
-    return line
+        text = pattern.sub(out, text)
+    return text
+
+
+def _take_subject_and_text_codes(subject: str,
+                                 text: str) -> tuple[str, str]:
+    """SUBJECT and TEXT, each already through _plain with
+    stored=False, with every code taken out, including
+    one the two carry between them: a label ending the
+    subject names a code opening the text, and a grouped
+    code may even span the join. I join them on a
+    no-break space -- scrub has folded every real one to
+    a space, so the mark is mine alone -- mask the
+    joined text as one, and split it back on the mark.
+    Only a grouped code spanning the join eats the mark,
+    as a group separator inside its value; then the
+    subject keeps the label and the [key], and the text
+    keeps what followed the code."""
+    joined = subject + "\u00a0" + text
+    masked = _take_stored_value_codes(joined)
+    if "\u00a0" in masked:
+        head, tail = masked.split("\u00a0", 1)
+        return head, tail
+    at = 0
+    while at < min(len(masked), len(joined)) \
+            and masked[at] == joined[at]:
+        at += 1
+    return masked[:at + len("[key]")], \
+        masked[at + len("[key]"):].lstrip(" \n\u00a0")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -299,20 +345,22 @@ def _plain(value: Any, stored: bool = True) -> str:
     text = _REPLY_LINK.sub("", "".join(parser.parts))
     lines = []
     for line in text.split("\n"):
-        line = _MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub(
-            "[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000))))
-        # STORED=False is the text I screen: the same line
-        # before my stored-value mask, so a word the grouped
-        # matcher swallowed beside a code-like group is
-        # still there for the screen to drop the post on.
-        # Masking is for what leaves the hand; it never
-        # decides what may leave.
-        lines.append(_take_stored_value_codes(line) if stored else line)
+        lines.append(_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub(
+            "[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))))
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
             out.append(line)
-    return "\n".join(out).strip()
+    text = "\n".join(out).strip()
+    # STORED=False is the text I screen: the same text
+    # before my stored-value mask, so a word the grouped
+    # matcher swallowed beside a code-like group is
+    # still there for the screen to drop the post on.
+    # Masking is for what leaves the hand; it never
+    # decides what may leave. The mask itself reads the
+    # whole text, so a label and its code on adjoining
+    # lines are taken out together.
+    return _take_stored_value_codes(text) if stored else text
 
 
 def plain(value: Any) -> str:
@@ -385,9 +433,16 @@ def _age_hours(at: Any) -> float | None:
 
 def _premise(thread: Mapping[str, Any], stored: bool = True,
              clip: bool = True) -> str:
-    subject = _plain(thread.get("sub"), stored)
-    body = " / ".join(line for line in
-                      _plain(thread.get("com"), stored).split("\n") if line)
+    subject = _plain(thread.get("sub"), stored=False)
+    body = _plain(thread.get("com"), stored=False)
+    if stored:
+        # The premise is one excerpt, so I mask it as one,
+        # before the clip: a label ending the subject
+        # names a code opening the body, a grouped code
+        # may span that join, and a code the clip pulls
+        # in arrives already taken out.
+        subject, body = _take_subject_and_text_codes(subject, body)
+    body = " / ".join(line for line in body.split("\n") if line)
     text = f"{subject}: {body}" if subject and body else subject or body
     return _clip(text, PREMISE_CHARS) if clip else text
 
@@ -478,8 +533,16 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
                     else resto != number or post_no == number)):
             continue
         seen.add(post_no)
-        text = _clip(plain(post.get("com")), _TEXT_CHARS)
-        subject = plain(post.get("sub"))
+        # Subject and text leave together, so I mask them
+        # together before the clip: a label ending the
+        # subject names a code opening the text, a grouped
+        # code may span that join, and a code the clip
+        # pulls in arrives already taken out,
+        # line-separated label and all.
+        subject, text = _take_subject_and_text_codes(
+            _plain(post.get("sub"), stored=False),
+            _plain(post.get("com"), stored=False))
+        text = _clip(text, _TEXT_CHARS)
         if not text and not subject:
             dropped.empty += 1
             continue

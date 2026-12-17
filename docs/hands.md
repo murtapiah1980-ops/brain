@@ -1396,9 +1396,14 @@ gift card or voucher code among them: a labelled
 gift card, certificate, claim, voucher, prepaid,
 top-up, store credit or credit note number or code,
 and a card PIN, leaves as `[key]`, from one table in
-`chan/reads.py`; a public promo or coupon code, a
-balance, a value or amount field and a code with
-no label are not stored value and stay. The
+`chan/reads.py`, even when a line break separates
+the label from the code, so masking one code cannot
+pull a second, line-separated code into an excerpt
+and leave it standing; a public promo or coupon
+code, a balance, a value or amount field (the word
+standing apart from its number, never a connected
+code beginning with it) and a code with no label
+are not stored value and stay. The
 screens below read a post and a premise before that
 mask, so taking a code out can never hide a word
 from them, and the excerpt that actually leaves,

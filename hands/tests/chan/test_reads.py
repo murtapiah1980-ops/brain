@@ -118,7 +118,14 @@ class PlainTextTest(Scratch):
         # the mask, and the prose after it ("ready") is
         # not part of it: it neither leaves with the code
         # nor keeps the code standing by making the
-        # capture too long to pass. The examples are
+        # capture too long to pass. A value or amount
+        # field stays only while the word stands apart
+        # from its number: a connected token beginning
+        # with the word ("VALUE-1234") is a code, not a
+        # field. A line break does not save a code
+        # either: a label on one line still names the
+        # value on the next, and a grouped code split
+        # across lines goes whole. The examples are
         # built, not anyone's real codes.
         for text, expected in (
             ('gift card number 6032 1234 5678 9012 ok', 'gift card number [key] ok'),
@@ -169,6 +176,25 @@ class PlainTextTest(Scratch):
             ('merchandise credit number MC12345678 ok', 'merchandise credit number [key] ok'),
             ('refund voucher code RF12345678 ok', 'refund voucher code [key] ok'),
             ('rebate voucher code RB123456789 ok', 'rebate voucher code [key] ok'),
+            ('voucher code VALUE-1234 ok', 'voucher code [key] ok'),
+            ('voucher code AMOUNT-12345 ok', 'voucher code [key] ok'),
+            ('gift card code value-1234 ok', 'gift card code [key] ok'),
+            ('prepaid voucher code AMOUNT-12345 ok', 'prepaid voucher code [key] ok'),
+            ('store credit code VALUE-1234 ok', 'store credit code [key] ok'),
+            ('voucher code ALPHA-1234 ok', 'voucher code [key] ok'),
+            ('gift card value is 1234 ok', 'gift card value is 1234 ok'),
+            ('voucher amount is 12345 ok', 'voucher amount is 12345 ok'),
+            ('voucher code<br>ABCD1234 ok', 'voucher code\n[key] ok'),
+            ('voucher<br>code ABCD1234 ok', 'voucher\ncode [key] ok'),
+            ('voucher code:<br>ABCD1234 ok', 'voucher code:\n[key] ok'),
+            ('gift card pin<br>1234 ok', 'gift card pin\n[key] ok'),
+            ('voucher code ABCD1234<br>EFGH5678 ok', 'voucher code [key] ok'),
+            ('voucher code abcd efgh<br>1234 ok', 'voucher code [key] ok'),
+            ('voucher code ABC123 DEF456<br>ready ok', 'voucher code [key]\nready ok'),
+            ('gift card value<br>1234 ok', 'gift card value\n1234 ok'),
+            ('voucher amount<br>12345 ok', 'voucher amount\n12345 ok'),
+            ('voucher code<br>is pending ok', 'voucher code\nis pending ok'),
+            ('gift card<br>balance 12345678 ok', 'gift card\nbalance 12345678 ok'),
             ('promo code WELCOME10 ok', 'promo code WELCOME10 ok'),
             ('discount code SAVE20 ok', 'discount code SAVE20 ok'),
             ('coupon code SAVE20 ok', 'coupon code SAVE20 ok'),
@@ -307,6 +333,30 @@ class CatalogTest(Scratch):
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertNotIn("retard", json.dumps(got))
 
+    def test_masking_one_code_cannot_pull_a_second_into_the_premise(self):
+        # The first, long code masks down to [key] and the
+        # excerpt is measured after that mask, so the
+        # second code -- its label and value separated by
+        # a <br>, beyond PREMISE_CHARS in the source -- is
+        # pulled inside the clip. I match across the lines
+        # a comment arrives in, so the second code arrives
+        # in the premise already taken out, never standing
+        # there whole. A label ending the subject likewise
+        # names a code opening the body.
+        filler = "the moon is a hard drive and it is almost full tonight. "
+        com = ("voucher code ABC123 DEF456 GHI789 JKL012 MNO345 PQR678 "
+               + (filler * 6)[:reads.PREMISE_CHARS - 60]
+               + "<br>voucher code<br>ABCD1234 and the moon is full tonight")
+        self.catalog("x", op(1, com=com),
+                     op(2, sub="voucher code",
+                        com="ABCD1234 and the moon is a hard drive full of secrets"))
+        got = reads.catalog("x", 10)
+        premises = {t["no"]: t["premise"] for t in got["threads"]}
+        self.assertEqual(sorted(premises), [1, 2])
+        self.assertEqual(premises[1].count("[key]"), 2)
+        self.assertTrue(premises[2].startswith("voucher code: [key] "))
+        self.assertNotIn("ABCD1234", json.dumps(got))
+
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
         # 2026-11-22: premises were screened by the whole lexicon at its
         # strictest, and the studio's sparks came through thin. Only a slur
@@ -382,6 +432,28 @@ class ThreadTest(Scratch):
         got = reads.thread("x", 7, 20)
         self.assertEqual([p["no"] for p in got["posts"]], [7, 9])
         self.assertEqual(got["dropped"]["screened"], 1)
+
+    def test_a_label_in_the_subject_takes_out_a_code_opening_the_text(self):
+        # Subject and text leave together, so I mask them
+        # together: a label ending the subject names the
+        # code opening the text, and a grouped code may
+        # even span the join between them. Neither part
+        # alone would take either code out whole.
+        self.thread("x", 7,
+                    op(7, sub="voucher code",
+                       com="ABCD1234 and the moon is a hard drive full of secrets"),
+                    {"no": 8, "resto": 7, "time": int(T0),
+                     "sub": "voucher code ABC123",
+                     "com": "DEF456 and the moon is a hard drive full of secrets"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [7, 8])
+        self.assertEqual(got["posts"][0]["subject"], "voucher code")
+        self.assertTrue(got["posts"][0]["text"].startswith("[key] "))
+        self.assertEqual(got["posts"][1]["subject"], "voucher code [key]")
+        self.assertTrue(got["posts"][1]["text"].startswith("and the moon"))
+        self.assertNotIn("ABCD1234", json.dumps(got))
+        self.assertNotIn("ABC123", json.dumps(got))
+        self.assertNotIn("DEF456", json.dumps(got))
 
     def test_a_word_the_clip_cuts_out_of_a_longer_word_drops_the_post(self):
         # As with a premise: the full post carries no
