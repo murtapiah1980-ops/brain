@@ -48,6 +48,96 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Membership and loyalty identifiers, one table for the whole
+#: family instead of one pattern per spelling. scrub.py is
+#: frozen, and none of these shapes reaches its key-like
+#: screen: a membership number is a short run of letters,
+#: digits and hyphens, so a poster's membership identity left
+#: my hand whole -- the number a club, a library or an airline
+#: would ask for first, and the one that spends their points.
+#: Each row is a name, its pattern and the check its value
+#: must pass; a labelled row keeps its label ("member id
+#: [address]") and takes only the value, because the label is
+#: the context a bare shape lacks: on its own a membership
+#: number is just digits, so there is no bare row. Points,
+#: miles, a member count and a fee are not identifiers and
+#: stay.
+
+def _is_membership_number(value: str) -> bool:
+    # A membership number carries a digit and is at least six
+    # characters of it; a word after the label ("library card
+    # is expired"), a bare count ("member id 42") and a date
+    # are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    return (6 <= len(compact) <= 20
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
+
+
+_MEMBERSHIP_VALUE = (r"(\d{2,6}(?: \d{2,6}){1,4}"
+                     r"|[A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
+                     r"(?![A-Za-z0-9-])")
+_MEMBERSHIP_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+_MEMBERSHIP_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an equals, the word
+        # "is", or the quotes of a pasted JSON pair. The
+        # specific rows come before the generic one, so a gym
+        # or library membership keeps its whole label.
+        ("frequent flyer number",
+         r"\b((?i:frequent[\s_-](?:flyer|traveller|traveler)"
+         r"(?:[\s_-](?:programme|program|scheme))?"
+         r"[\s_-](?:number|no\.?|#|id))"
+         + _MEMBERSHIP_SEP + r")" + _MEMBERSHIP_VALUE,
+         _is_membership_number),
+        ("named loyalty programme number",
+         r"\b((?i:AAdvantage|MileagePlus|SkyMiles|Flying[\s_-]Blue"
+         r"|KrisFlyer|Clubcard|Nectar|Avios)"
+         r"(?:[\s_-]card)?[\s_-](?:number|no\.?|#|id)"
+         + _MEMBERSHIP_SEP + r")" + _MEMBERSHIP_VALUE,
+         _is_membership_number),
+        ("library membership number",
+         r"\b((?i:library(?:[\s_-](?:card|membership))?"
+         r"[\s_-](?:number|no\.?|#|id)"
+         r"|library[\s_-]card)"
+         + _MEMBERSHIP_SEP + r")" + _MEMBERSHIP_VALUE,
+         _is_membership_number),
+        ("gym or club membership number",
+         r"\b((?i:(?:gym|club|season[\s_-]ticket)"
+         r"(?:[\s_-]membership)?(?:[\s_-]card)?"
+         r"[\s_-](?:number|no\.?|#|id))"
+         + _MEMBERSHIP_SEP + r")" + _MEMBERSHIP_VALUE,
+         _is_membership_number),
+        ("loyalty or rewards number",
+         r"\b((?i:(?:customer[\s_-])?(?:loyalty|rewards?)"
+         r"(?:[\s_-](?:programme|program|scheme|account))?"
+         r"(?:[\s_-](?:number|no\.?|#|id)"
+         r"|[\s_-]card(?:[\s_-](?:number|no\.?|#|id))?))"
+         + _MEMBERSHIP_SEP + r")" + _MEMBERSHIP_VALUE,
+         _is_membership_number),
+        ("membership or member number",
+         r"\b((?i:membership(?:[\s_-]card)?"
+         r"[\s_-](?:number|no\.?|#|id)"
+         r"|membership[\s_-]card"
+         r"|member(?:[\s_-]card)?[\s_-](?:number|no\.?|#|id))"
+         + _MEMBERSHIP_SEP + r")" + _MEMBERSHIP_VALUE,
+         _is_membership_number),
+    )
+)
+
+
+def _take_membership_identifiers(line: str) -> str:
+    """LINE with every membership or loyalty identifier in
+    _MEMBERSHIP_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _MEMBERSHIP_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[address]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
+
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +203,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_membership_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

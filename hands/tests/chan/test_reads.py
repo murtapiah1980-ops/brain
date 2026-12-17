@@ -103,6 +103,60 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_membership_identifiers_are_taken_out_from_one_table(self):
+        # A membership identifier is an address: a membership
+        # number is a short run of letters, digits and hyphens,
+        # so none of the family reaches scrub's key-like screen
+        # and a poster's membership identity left my hand whole.
+        # I take every spelling out from one table; the label is
+        # what tells a real one from a lookalike -- points,
+        # miles, a member count, a fee, a bare count -- which
+        # stays standing. The examples are built, not anyone's
+        # real identifiers.
+        for text, expected in (
+            ('my membership number is 123456789 ok', 'my membership number is [address] ok'),
+            ('member id: MEM-88412093 ok', 'member id: [address] ok'),
+            ('member number 1234 5678 9012 ok', 'member number [address] ok'),
+            ('membership card number 123-456-789 ok', 'membership card number [address] ok'),
+            ('membership card 987654321 ok', 'membership card [address] ok'),
+            ('"member_id": "123456789" ok', '"member_id": "[address]" ok'),
+            ('"membership_number": "ABC123456" ok', '"membership_number": "[address]" ok'),
+            ('loyalty number 123456789012 ok', 'loyalty number [address] ok'),
+            ('loyalty card number 6032 1234 5678 ok', 'loyalty card number [address] ok'),
+            ('loyalty programme id LOY-123456 ok', 'loyalty programme id [address] ok'),
+            ('rewards number RWD1234567 ok', 'rewards number [address] ok'),
+            ('reward card 12345678 ok', 'reward card [address] ok'),
+            ('customer loyalty number 123456789 ok', 'customer loyalty number [address] ok'),
+            ('"loyalty_number": "123456789" ok', '"loyalty_number": "[address]" ok'),
+            ('frequent flyer number FF12345678 ok', 'frequent flyer number [address] ok'),
+            ('frequent traveller number 123456789 ok', 'frequent traveller number [address] ok'),
+            ('AAdvantage number 1AB2345 ok', 'AAdvantage number [address] ok'),
+            ('MileagePlus number AB123456 ok', 'MileagePlus number [address] ok'),
+            ('SkyMiles number 1234567890 ok', 'SkyMiles number [address] ok'),
+            ('Clubcard number 6340041234567890 ok', 'Clubcard number [address] ok'),
+            ('Nectar card number 9826301234567890 ok', 'Nectar card number [address] ok'),
+            ('library card number 12345678901234 ok', 'library card number [address] ok'),
+            ('library membership number LIB-123456 ok', 'library membership number [address] ok'),
+            ('gym membership number GYM123456 ok', 'gym membership number [address] ok'),
+            ('club membership id 12345678 ok', 'club membership id [address] ok'),
+            ('season ticket number ST-1234567 ok', 'season ticket number [address] ok'),
+            ('my membership is pending ok', 'my membership is pending ok'),
+            ('member id 42 ok', 'member id 42 ok'),
+            ('loyalty points 123456 ok', 'loyalty points 123456 ok'),
+            ('frequent flyer miles 123456 ok', 'frequent flyer miles 123456 ok'),
+            ('member count 123456 ok', 'member count 123456 ok'),
+            ('club membership fee is 123456 ok', 'club membership fee is 123456 ok'),
+            ('membership number 2026-12-17 ok', 'membership number 2026-12-17 ok'),
+            ('my library card is expired ok', 'my library card is expired ok'),
+            ('the loyalty card is missing ok', 'the loyalty card is missing ok'),
+            ('a frequent flyer is happy ok', 'a frequent flyer is happy ok'),
+            ('nectar is sweet ok', 'nectar is sweet ok'),
+            ('the number 123456789 is mine ok', 'the number 123456789 is mine ok'),
+            ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
