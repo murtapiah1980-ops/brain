@@ -48,6 +48,169 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Business and company registration
+#: identifiers, one table for the whole family
+#: instead of one pattern per spelling.
+#: scrub.py is frozen, and none of these
+#: shapes reaches its key-like screen: a
+#: company number, a charity registration
+#: number or a legal entity identifier is a
+#: short run of letters, digits, hyphens and
+#: spaces, so which registered entity a post
+#: names left my hand whole -- the number is
+#: the handle a registry, a bank or a scammer
+#: asks for first, and it names one entity
+#: exactly. Each row is a name, its pattern
+#: and the check its value must pass; a
+#: labelled row keeps its label ("company
+#: number [key]") and takes only the value,
+#: because the label is the context a bare
+#: shape lacks: on its own a company number
+#: is just digits, so there is no bare row,
+#: and a bare "registration number" stays --
+#: that may be a vehicle, a professional or
+#: something else, which is not this family.
+#: A revenue, a profit, a donation and a
+#: headcount are not identifiers and stay.
+#: This is not the tax family's Australian
+#: business number or employer number
+#: (#3336), the professional family's
+#: registration (#3443) or the membership
+#: family's club number (#3351): what I take
+#: here is the number that names one
+#: registered business, company or charity.
+
+def _is_business_identifier(value: str) -> bool:
+    # A business identifier carries a digit and
+    # is at least six characters of it; a word
+    # after the label ("company number is
+    # pending"), a bare count, a date and a
+    # clock are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    return (6 <= len(compact) <= 32
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
+
+
+_BUSINESS_VALUE = (r"(\d{3,6}(?: \d{3,6}){1,4}"
+                   r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
+                   r"|[A-Z0-9]{2,6}(?: [A-Z0-9]{2,6}){1,5}"
+                   r"|[A-Za-z0-9][A-Za-z0-9:/.-]{4,30}[A-Za-z0-9])"
+                   r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
+_BUSINESS_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+# The identifier word after the entity is what
+# tells a company number from a revenue or a
+# headcount, so every row asks for one: a
+# qualifying word or two (registration,
+# incorporation, licence) and then the word
+# that names the identifier itself.
+_BUSINESS_SUFFIX = (
+    r"(?:[\s_-]?(?i:registration|registered"
+    r"|incorporation|licen[cs]e|permit|entity"
+    r"|identification|identity|certificate)){0,2}"
+    r"(?:[\s_-]?(?i:id|number|no\.?|#|reference"
+    r"|ref\.?|code)){1,3}")
+_BUSINESS_SUFFIX_OPT = (
+    r"(?:[\s_-]?(?i:registration|registered"
+    r"|incorporation|licen[cs]e|permit|entity"
+    r"|identification|identity|certificate)){0,2}"
+    r"(?:[\s_-]?(?i:id|number|no\.?|#|reference"
+    r"|ref\.?|code)){0,3}")
+# The entities, longest spellings first so a
+# limited liability company is not read as a
+# company and a charitable organisation is
+# not read as an organisation of something
+# else.
+_BUSINESS_WHO = (
+    r"(?i:limited[\s_-]?liability[\s_-]?company"
+    r"|limited[\s_-]?liability[\s_-]?partnership"
+    r"|private[\s_-]?limited[\s_-]?company"
+    r"|public[\s_-]?limited[\s_-]?company"
+    r"|charitable[\s_-]?(?:organisation|organization)"
+    r"|non[\s_-]?profit[\s_-]?(?:organisation|organization)?"
+    r"|sole[\s_-]?(?:trader|proprietor(?:ship)?)"
+    r"|limited[\s_-]?partnership"
+    r"|limited[\s_-]?company"
+    r"|company|corporation|corporate|llc|llp"
+    r"|partnership|charity|foundation|trust"
+    r"|co[\s_-]?operative|association|society"
+    r"|organisation|organization)")
+# A business, an enterprise or a firm on its
+# own names too much else -- an Australian
+# business number is the tax family's, and a
+# business plan is not an identifier -- so
+# these ask for their registration, licence
+# or incorporation word before the number.
+_BUSINESS_TRADE = (
+    r"(?i:business|enterprise|firm|trading|trade)"
+    r"(?:[\s_-]?(?i:registration|registered"
+    r"|incorporation|licen[cs]e|permit|entity"
+    r"|identification|identity|certificate)){1,2}"
+    r"(?:[\s_-]?(?i:id|number|no\.?|#|reference"
+    r"|ref\.?|code)){0,3}")
+_BUSINESS_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an equals,
+        # the word "is", or the quotes of a pasted
+        # JSON pair, and the label may be spaced,
+        # hyphenated, underscored or camelCase.
+        ("company, charity or other entity identifier",
+         r"\b(" + _BUSINESS_WHO + _BUSINESS_SUFFIX
+         + _BUSINESS_SEP + r")" + _BUSINESS_VALUE,
+         _is_business_identifier),
+        ("business, enterprise or trading identifier",
+         r"\b(" + _BUSINESS_TRADE
+         + _BUSINESS_SEP + r")" + _BUSINESS_VALUE,
+         _is_business_identifier),
+        # The named systems: the acronym or the
+        # registry is the label, and it still asks
+        # for its identifier word where it has
+        # one, so a bare acronym in prose stays
+        # standing.
+        ("named business registry or system",
+         r"\b((?i:lei|d[\s_-]?u[\s_-]?n[\s_-]?s|uen|crn"
+         r"|acn|nzbn|siren|siret|kvk"
+         r"|legal[\s_-]?entity[\s_-]?identifier"
+         r"|unique[\s_-]?entity[\s_-]?number"
+         r"|new[\s_-]?zealand[\s_-]?business[\s_-]?number"
+         r"|companies[\s_-]?house"
+         r"|chamber[\s_-]?of[\s_-]?commerce)"
+         + _BUSINESS_SUFFIX_OPT + _BUSINESS_SEP + r")"
+         + _BUSINESS_VALUE,
+         _is_business_identifier),
+        # The generic spellings. A bare
+        # registration number is not one of
+        # these: the word in front is what makes
+        # it a company's, and a certificate of
+        # incorporation is the company's own.
+        ("incorporation or registered charity number",
+         r"\b((?i:certificate[\s_-]?of[\s_-]?incorporation"
+         r"|incorporation"
+         r"|registered[\s_-]?charity)"
+         r"(?:[\s_-]?(?:number|no\.?|id|reference"
+         r"|ref\.?|certificate)){1,2}"
+         + _BUSINESS_SEP + r")" + _BUSINESS_VALUE,
+         _is_business_identifier),
+    )
+)
+
+
+def _take_business_identifiers(line: str) -> str:
+    """LINE with every business and company
+    registration identifier in
+    _BUSINESS_IDENTIFIERS taken out, before
+    scrub runs."""
+    for _name, pattern, check in _BUSINESS_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +276,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_business_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

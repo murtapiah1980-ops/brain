@@ -103,6 +103,104 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_business_and_company_registration_identifiers_are_taken_out_from_one_table(self):
+        # A company number, a charity
+        # registration number or a legal
+        # entity identifier is a short run of
+        # letters, digits, hyphens and spaces,
+        # so none of the family reaches
+        # scrub's key-like screen and which
+        # registered entity a post names left
+        # whole -- the number names one
+        # entity exactly. I take every
+        # spelling out from one table; the
+        # label is what tells a real one from
+        # a lookalike -- a revenue, a profit,
+        # a donation -- which stays standing.
+        # The examples are built, not anyone's
+        # real numbers.
+        for text, expected in (
+            ('company number 12345678 ok', 'company number [key] ok'),
+            ('company registration number 12345678 ok', 'company registration number [key] ok'),
+            ('registered company number SC123456 ok', 'registered company number [key] ok'),
+            ('company id number CO-2026-12345 ok', 'company id number [key] ok'),
+            ('limited company number 12345678 ok', 'limited company number [key] ok'),
+            ('private limited company number 12345678 ok', 'private limited company number [key] ok'),
+            ('public limited company registration number 12345678 ok', 'public limited company registration number [key] ok'),
+            ('limited liability company number LLC12345678 ok', 'limited liability company number [key] ok'),
+            ('llc registration number 123456789 ok', 'llc registration number [key] ok'),
+            ('corporation number CP12345678 ok', 'corporation number [key] ok'),
+            ('corporate registration number 12345678 ok', 'corporate registration number [key] ok'),
+            ('partnership registration number PA12345678 ok', 'partnership registration number [key] ok'),
+            ('limited partnership number LP12345678 ok', 'limited partnership number [key] ok'),
+            ('sole trader registration number ST12345678 ok', 'sole trader registration number [key] ok'),
+            ('sole proprietor registration number SP12345678 ok', 'sole proprietor registration number [key] ok'),
+            ('charity number 1234567 ok', 'charity number [key] ok'),
+            ('charity registration number CH12345678 ok', 'charity registration number [key] ok'),
+            ('registered charity number 12345678 ok', 'registered charity number [key] ok'),
+            ('charitable organisation registration number 12345678 ok', 'charitable organisation registration number [key] ok'),
+            ('non-profit registration number NP12345678 ok', 'non-profit registration number [key] ok'),
+            ('nonprofit organization id number NP123456789 ok', 'nonprofit organization id number [key] ok'),
+            ('foundation registration number FD12345678 ok', 'foundation registration number [key] ok'),
+            ('trust registration number TR12345678 ok', 'trust registration number [key] ok'),
+            ('co-operative registration number CO12345678 ok', 'co-operative registration number [key] ok'),
+            ('association registration number AS12345678 ok', 'association registration number [key] ok'),
+            ('society registration number SO12345678 ok', 'society registration number [key] ok'),
+            ('organisation registration number OR12345678 ok', 'organisation registration number [key] ok'),
+            ('business registration number BR12345678 ok', 'business registration number [key] ok'),
+            ('business licence number BL12345678 ok', 'business licence number [key] ok'),
+            ('business license number BL-2026-12345 ok', 'business license number [key] ok'),
+            ('business permit number BP123456789 ok', 'business permit number [key] ok'),
+            ('enterprise registration number EN12345678 ok', 'enterprise registration number [key] ok'),
+            ('firm registration number FR12345678 ok', 'firm registration number [key] ok'),
+            ('trading licence number TL12345678 ok', 'trading licence number [key] ok'),
+            ('trade license number TL123456789 ok', 'trade license number [key] ok'),
+            ('LEI 5493006KJTIIGC8Y1R12 ok', 'LEI [key] ok'),
+            ('legal entity identifier 5493006KJTIIGC8Y1R12 ok', 'legal entity identifier [key] ok'),
+            ('DUNS number 123456789 ok', 'DUNS number [key] ok'),
+            ('D-U-N-S number 12-345-6789 ok', 'D-U-N-S number [key] ok'),
+            ('UEN 201912345A ok', 'UEN [key] ok'),
+            ('unique entity number 201912345A ok', 'unique entity number [key] ok'),
+            ('CRN 12345678 ok', 'CRN [key] ok'),
+            ('ACN 123 456 789 ok', 'ACN [key] ok'),
+            ('NZBN 9429041234567 ok', 'NZBN [key] ok'),
+            ('new zealand business number 9429041234567 ok', 'new zealand business number [key] ok'),
+            ('SIREN 123456789 ok', 'SIREN [key] ok'),
+            ('SIRET 12345678901234 ok', 'SIRET [key] ok'),
+            ('KvK number 12345678 ok', 'KvK number [key] ok'),
+            ('companies house number 12345678 ok', 'companies house number [key] ok'),
+            ('chamber of commerce registration number CC12345678 ok', 'chamber of commerce registration number [key] ok'),
+            ('incorporation number IN12345678 ok', 'incorporation number [key] ok'),
+            ('certificate of incorporation number CI12345678 ok', 'certificate of incorporation number [key] ok'),
+            ('company number is 12345678 ok', 'company number is [key] ok'),
+            ('COMPANY REGISTRATION NUMBER 1234 5678 ok', 'COMPANY REGISTRATION NUMBER [key] ok'),
+            ('"company_registration_number": "12345678" ok', '"company_registration_number": "[key]" ok'),
+            ('"charityNumber": "12345678" ok', '"charityNumber": "[key]" ok'),
+            ('"businessRegistrationNumber": "BR12345678" ok', '"businessRegistrationNumber": "[key]" ok'),
+            ('company number 12345678 and charity number 87654321 ok', 'company number [key] and charity number [key] ok'),
+            ('company revenue 12345678 ok', 'company revenue 12345678 ok'),
+            ('company profit 12345678 ok', 'company profit 12345678 ok'),
+            ('charity donation 12345678 ok', 'charity donation 12345678 ok'),
+            ('company employees 12345678 ok', 'company employees 12345678 ok'),
+            ('business plan 12345678 ok', 'business plan 12345678 ok'),
+            ('business hours 12345678 ok', 'business hours 12345678 ok'),
+            ('company founded 20261217 ok', 'company founded 20261217 ok'),
+            ('company number is pending ok', 'company number is pending ok'),
+            ('business registration is pending ok', 'business registration is pending ok'),
+            ('company 12345678 ok', 'company 12345678 ok'),
+            ('charity 12345678 ok', 'charity 12345678 ok'),
+            ('registration number 12345678 ok', 'registration number 12345678 ok'),
+            ('australian business number 12345678901 ok', 'australian business number 12345678901 ok'),
+            ('vat number 123456789 ok', 'vat number 123456789 ok'),
+            ('employer id number 123456789 ok', 'employer id number 123456789 ok'),
+            ('company number 2026-12-17 ok', 'company number 2026-12-17 ok'),
+            ('the company came home today ok', 'the company came home today ok'),
+            ('the number 12345678 is mine ok', 'the number 12345678 is mine ok'),
+            ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):

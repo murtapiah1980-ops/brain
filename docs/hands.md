@@ -1391,7 +1391,17 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+business or company registration identifier among them: a labelled
+company, corporation, partnership, sole trader, charity, foundation
+or other entity registration or number, a business, enterprise or
+trading registration, licence or permit number, a named registry or
+system number (legal entity identifier, D-U-N-S, UEN, ACN, NZBN,
+SIREN, SIRET, KvK, Companies House, chamber of commerce), and an
+incorporation or registered charity number leaves as `[key]`, from
+one table in `chan/reads.py`; a revenue, a profit, a donation, a
+headcount and a number with no label are not identifiers and stay.
+Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
