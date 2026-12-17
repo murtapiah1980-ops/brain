@@ -1391,7 +1391,12 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+student or employee identifier among them: a labelled student,
+pupil, matriculation, enrolment, employee, staff, personnel or
+payroll number leaves as `[address]`, from one table in
+`chan/reads.py`; a head count, fees, a salary and a number with
+no label are not one and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

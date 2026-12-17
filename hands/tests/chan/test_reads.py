@@ -103,6 +103,61 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_student_and_employee_identifiers_are_taken_out_from_one_table(self):
+        # A student or employee identifier is an address: a
+        # student number is a short run of letters, digits
+        # and hyphens, so none of the family reaches scrub's
+        # key-like screen and a poster's institutional
+        # identity left my hand whole. I take every spelling
+        # out from one table; the label is what tells a real
+        # one from a lookalike -- a head count, fees, a
+        # salary, a bare count -- which stays standing. The
+        # examples are built, not anyone's real identifiers.
+        for text, expected in (
+            ('my student id is 123456789 ok', 'my student id is [address] ok'),
+            ('student number 1234 5678 9012 ok', 'student number [address] ok'),
+            ('student card number 123-456-789 ok', 'student card number [address] ok'),
+            ('student card 987654321 ok', 'student card [address] ok'),
+            ('pupil id: PUP-88412093 ok', 'pupil id: [address] ok'),
+            ('matriculation number 2023123456 ok', 'matriculation number [address] ok'),
+            ('enrolment number ENR1234567 ok', 'enrolment number [address] ok'),
+            ('enrollment number 123456789 ok', 'enrollment number [address] ok'),
+            ('university student id UNI-123456 ok', 'university student id [address] ok'),
+            ('college student number 987654321 ok', 'college student number [address] ok'),
+            ('school student id SCH123456 ok', 'school student id [address] ok'),
+            ('student registration number REG-1234567 ok', 'student registration number [address] ok'),
+            ('"student_id": "123456789" ok', '"student_id": "[address]" ok'),
+            ('"student_number": "ABC123456" ok', '"student_number": "[address]" ok'),
+            ('employee id EMP-88412093 ok', 'employee id [address] ok'),
+            ('employee number 12345678 ok', 'employee number [address] ok'),
+            ('staff id: STF123456 ok', 'staff id: [address] ok'),
+            ('staff number 1234 5678 ok', 'staff number [address] ok'),
+            ('personnel number PER-123456 ok', 'personnel number [address] ok'),
+            ('personnel id 987654321 ok', 'personnel id [address] ok'),
+            ('payroll number PAY1234567 ok', 'payroll number [address] ok'),
+            ('payroll id 123456789 ok', 'payroll id [address] ok'),
+            ('employee badge number BDG-123456 ok', 'employee badge number [address] ok'),
+            ('staff badge id 12345678 ok', 'staff badge id [address] ok'),
+            ('faculty id FAC123456 ok', 'faculty id [address] ok'),
+            ('worker id WRK123456 ok', 'worker id [address] ok'),
+            ('"employee_id": "123456789" ok', '"employee_id": "[address]" ok'),
+            ('my student id is expired ok', 'my student id is expired ok'),
+            ('student id 42 ok', 'student id 42 ok'),
+            ('student count 123456 ok', 'student count 123456 ok'),
+            ('employee count 123456 ok', 'employee count 123456 ok'),
+            ('student fees are 123456 ok', 'student fees are 123456 ok'),
+            ('employee salary is 123456 ok', 'employee salary is 123456 ok'),
+            ('student number 2026-12-17 ok', 'student number 2026-12-17 ok'),
+            ('a student is happy ok', 'a student is happy ok'),
+            ('the employee handbook is missing ok', 'the employee handbook is missing ok'),
+            ('my employee id is pending ok', 'my employee id is pending ok'),
+            ('staff meeting notes are ready ok', 'staff meeting notes are ready ok'),
+            ('the number 123456789 is mine ok', 'the number 123456789 is mine ok'),
+            ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):

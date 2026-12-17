@@ -48,6 +48,85 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Student and employee identifiers, one table for the whole
+#: family instead of one pattern per spelling. scrub.py is
+#: frozen, and none of these shapes reaches its key-like
+#: screen: a student or employee number is a short run of
+#: letters, digits and hyphens, so a poster's institutional
+#: identity left my hand whole -- the number a school, a
+#: university or an employer would ask for first. Each row
+#: is a name, its pattern and the check its value must pass;
+#: a labelled row keeps its label ("student id [address]")
+#: and takes only the value, because the label is the
+#: context a bare shape lacks: on its own a student number
+#: is just digits, so there is no bare row. A head count,
+#: fees and a salary are not identifiers and stay. This is
+#: not the tax family's employer identification number
+#: (#3336): that identifies the employer to a revenue
+#: office, this identifies the person to their institution.
+
+def _is_institutional_number(value: str) -> bool:
+    # A student or employee number carries a digit and is at
+    # least six characters of it; a word after the label
+    # ("student id is expired"), a bare count ("student id
+    # 42") and a date are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    return (6 <= len(compact) <= 20
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
+
+
+_INSTITUTIONAL_VALUE = (r"(\d{2,6}(?: \d{2,6}){1,4}"
+                        r"|[A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
+                        r"(?![A-Za-z0-9-])")
+_INSTITUTIONAL_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+_INSTITUTIONAL_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an equals, the word
+        # "is", or the quotes of a pasted JSON pair. The
+        # specific rows come before the generic ones, so a
+        # university student or an employee badge keeps its
+        # whole label.
+        ("matriculation or enrolment number",
+         r"\b((?i:(?:matriculation|enrolment|enrollment)"
+         r"[\s_-](?:number|no\.?|#|id))"
+         + _INSTITUTIONAL_SEP + r")" + _INSTITUTIONAL_VALUE,
+         _is_institutional_number),
+        ("student number",
+         r"\b((?i:(?:(?:university|college|school|graduate"
+         r"|undergraduate)[\s_-])?(?:student|pupil|learner)"
+         r"(?:[\s_-](?:card|registration))?"
+         r"[\s_-](?:number|no\.?|#|id)"
+         r"|(?:student|pupil)[\s_-]card)"
+         + _INSTITUTIONAL_SEP + r")" + _INSTITUTIONAL_VALUE,
+         _is_institutional_number),
+        ("personnel or payroll number",
+         r"\b((?i:(?:personnel|payroll)"
+         r"[\s_-](?:number|no\.?|#|id))"
+         + _INSTITUTIONAL_SEP + r")" + _INSTITUTIONAL_VALUE,
+         _is_institutional_number),
+        ("employee or staff number",
+         r"\b((?i:(?:employee|staff|faculty|worker)"
+         r"(?:[\s_-]badge)?[\s_-](?:number|no\.?|#|id)"
+         r"|(?:employee|staff)[\s_-]badge)"
+         + _INSTITUTIONAL_SEP + r")" + _INSTITUTIONAL_VALUE,
+         _is_institutional_number),
+    )
+)
+
+
+def _take_institutional_identifiers(line: str) -> str:
+    """LINE with every student or employee identifier in
+    _INSTITUTIONAL_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _INSTITUTIONAL_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[address]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
+
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +192,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_institutional_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
