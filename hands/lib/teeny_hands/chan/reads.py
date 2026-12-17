@@ -182,6 +182,30 @@ _STORED_VALUE_CODES = tuple(
     )
 )
 
+# A label of my own table, standing apart in the text:
+# the grouped matcher can swallow one as prose after a
+# first code, and the span I choose can even eat its
+# first word ("1234 gift" out of "1234 gift card
+# code"), which would leave the second code beside a
+# broken label no rescan can read. So a span never
+# crosses a label that stands apart after the value
+# begins; a label joined by a hyphen or underscore is
+# one code token ("GIFT-CARD-1234"), never a label.
+_STORED_LABEL = re.compile(
+    r"(?i)\b(?:(?:e[\s_-]?|digital[\s_-])?gift[\s_-]?"
+    r"(?:card|certificate|claim|voucher)"
+    r"|(?:travel|meal|food|hotel|flight|holiday"
+    r"|vacation|store|shopping|rebate|refund|credit"
+    r"|prepaid|e)[\s_-]?voucher|voucher"
+    r"|prepaid[\s_-]?(?:card|voucher|code)"
+    r"|top[\s_-]?up[\s_-]?(?:voucher|code)"
+    r"|recharge[\s_-]?(?:voucher|code)"
+    r"|airtime[\s_-]?(?:voucher|code)"
+    r"|store[\s_-]?credit|merchandise[\s_-]?credit"
+    r"|credit[\s_-]?note)"
+    r"(?:[\s_-]?(?:pin|number|no\.?|id|code|reference"
+    r"|ref\.?))?(?![A-Za-z0-9])")
+
 
 def _stored_value_span(value: str, check) -> int:
     """How much of VALUE is the code: the length of the
@@ -229,9 +253,12 @@ def _stored_value_span(value: str, check) -> int:
     return 0
 
 
-def _take_stored_value_codes(text: str) -> str:
+def _take_stored_value_codes(text: str,
+                             join_at: int | None = None,
+                             ) -> tuple[str, int | None]:
     """TEXT with every gift card and voucher code in
-    _STORED_VALUE_CODES taken out. I run this after
+    _STORED_VALUE_CODES taken out, and JOIN_AT carried
+    through every replacement I make. I run this after
     scrub and the address masks have seen each intact
     line, so a URL, an email or an IPv6 address after
     a label leaves whole, never as the fragment my
@@ -243,16 +270,65 @@ def _take_stored_value_codes(text: str) -> str:
     code on the next) are still one labelled code, and
     masking an earlier code must not pull that second
     code inside the excerpt's clip and leave it
-    standing there."""
+    standing there. I resume after the span I actually
+    masked, never after the whole match: the grouped
+    matcher can swallow a second label as prose after
+    a first code ("AB12 CDEF" then "gift card code" on
+    the next line), and a substitution that consumed
+    that label would return it unrescanned, leaving
+    the second code standing beside its own label. A
+    match whose value is no code is stepped over one
+    character at a time for the same reason, so a
+    label inside it is still found. JOIN_AT is the
+    subject-and-text join mark's place in TEXT (see
+    _take_subject_and_text_codes); each replacement
+    before it shifts it, and the replacement whose
+    masked span eats the mark leaves it just after
+    that [key], so an earlier masked code in the
+    subject can never make me split at the wrong one."""
     for _name, pattern, check in _STORED_VALUE_CODES:
-        def out(match: re.Match, check=check) -> str:
-            value = match.group(2)
-            span = _stored_value_span(value, check)
+        out: list[str] = []
+        copied = pos = shift = 0
+        mapped: int | None = None
+        while (match := pattern.search(text, pos)) is not None:
+            span = _stored_value_span(match.group(2), check)
             if not span:
-                return match.group(0)
-            return match.group(1) + "[key]" + value[span:]
-        text = pattern.sub(out, text)
-    return text
+                pos = match.start() + 1
+                continue
+            start = match.start(2)
+            end = start + span
+            # A label standing apart inside the span is
+            # a second code's, never prose of the first:
+            # I choose the span again from the value
+            # before it, and when that is no code on its
+            # own I step to the label and read it there.
+            for label in _STORED_LABEL.finditer(
+                    text, start + 1, end + 40):
+                if label.start() >= end:
+                    break
+                if text[label.start() - 1].isspace():
+                    span = _stored_value_span(
+                        text[start:label.start()], check)
+                    if not span:
+                        pos = label.start()
+                    end = start + span
+                    break
+            if not span:
+                continue
+            out.append(text[copied:start])
+            out.append("[key]")
+            copied = pos = end
+            if join_at is not None and mapped is None:
+                if end <= join_at:
+                    shift += len("[key]") - (end - start)
+                elif start <= join_at < end:
+                    mapped = start + shift + len("[key]")
+        out.append(text[copied:])
+        text = "".join(out)
+        if join_at is not None:
+            join_at = mapped if mapped is not None \
+                else join_at + shift
+    return text, join_at
 
 
 def _take_subject_and_text_codes(subject: str,
@@ -268,18 +344,26 @@ def _take_subject_and_text_codes(subject: str,
     Only a grouped code spanning the join eats the mark,
     as a group separator inside its value; then the
     subject keeps the label and the [key], and the text
-    keeps what followed the code."""
+    keeps what followed the code. I carry the mark's
+    place through every replacement, so a code masked
+    earlier in the subject cannot make me split at
+    that [key] instead and move the rest of the
+    subject into the text."""
     joined = subject + "\u00a0" + text
-    masked = _take_stored_value_codes(joined)
+    masked, at = _take_stored_value_codes(joined,
+                                          len(subject))
+    assert at is not None
     if "\u00a0" in masked:
-        head, tail = masked.split("\u00a0", 1)
-        return head, tail
-    at = 0
-    while at < min(len(masked), len(joined)) \
-            and masked[at] == joined[at]:
-        at += 1
-    return masked[:at + len("[key]")], \
-        masked[at + len("[key]"):].lstrip(" \n\u00a0")
+        # The mark survived, at AT: split on it, so the
+        # subject keeps its label and the text its code.
+        return masked[:at], masked[at + 1:]
+    # A grouped code spanning the join ate the mark as
+    # a group separator inside its value, and AT was
+    # carried to just after that code's [key] through
+    # every replacement before it: the subject keeps
+    # everything up to there, earlier codes and all,
+    # and the text keeps what followed the code.
+    return masked[:at], masked[at:].lstrip(" \n\u00a0")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -360,7 +444,7 @@ def _plain(value: Any, stored: bool = True) -> str:
     # decides what may leave. The mask itself reads the
     # whole text, so a label and its code on adjoining
     # lines are taken out together.
-    return _take_stored_value_codes(text) if stored else text
+    return _take_stored_value_codes(text)[0] if stored else text
 
 
 def plain(value: Any) -> str:

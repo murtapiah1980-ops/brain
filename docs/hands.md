@@ -1399,11 +1399,14 @@ and a card PIN, leaves as `[key]`, from one table in
 `chan/reads.py`, even when a line break separates
 the label from the code, so masking one code cannot
 pull a second, line-separated code into an excerpt
-and leave it standing; a public promo or coupon
-code, a balance, a value or amount field (the word
-standing apart from its number, never a connected
-code beginning with it) and a code with no label
-are not stored value and stay. The
+and leave it standing, and a second labelled code
+after a first is taken out too, never swallowed as
+prose after it with its label left unrescanned; a
+public promo or coupon code, a balance, a value or
+amount field (the word standing apart from its
+number, never a connected code beginning with it)
+and a code with no label are not stored value and
+stay. The
 screens below read a post and a premise before that
 mask, so taking a code out can never hide a word
 from them, and the excerpt that actually leaves,

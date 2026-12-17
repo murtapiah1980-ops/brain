@@ -125,7 +125,13 @@ class PlainTextTest(Scratch):
         # field. A line break does not save a code
         # either: a label on one line still names the
         # value on the next, and a grouped code split
-        # across lines goes whole. The examples are
+        # across lines goes whole. A second labelled
+        # code after a first goes too: the grouped
+        # matcher can swallow its label as prose after
+        # the first code, so I resume after the span I
+        # masked and read that label again, never
+        # returning it unrescanned with its code
+        # standing beside it. The examples are
         # built, not anyone's real codes.
         for text, expected in (
             ('gift card number 6032 1234 5678 9012 ok', 'gift card number [key] ok'),
@@ -194,6 +200,15 @@ class PlainTextTest(Scratch):
             ('gift card value<br>1234 ok', 'gift card value\n1234 ok'),
             ('voucher amount<br>12345 ok', 'voucher amount\n12345 ok'),
             ('voucher code<br>is pending ok', 'voucher code\nis pending ok'),
+            ('gift card code AB12 CDEF<br>gift card code EF34GH56 ok', 'gift card code [key]\ngift card code [key] ok'),
+            ('gift card code AB12 CDEF gift card code EF34GH56 ok', 'gift card code [key] gift card code [key] ok'),
+            ('store credit code AB12 CDEF<br>store credit code EF34GH56 ok', 'store credit code [key]\nstore credit code [key] ok'),
+            ('gift card code AB12 CDEF<br>voucher code EF34GH56 ok', 'gift card code [key]\nvoucher code [key] ok'),
+            ('gift card code AB12 CDEF<br>gift card value is 12345678 ok', 'gift card code [key]\ngift card value is 12345678 ok'),
+            ('gift card code AB12 CDEF<br>promo code WELCOME10 ok', 'gift card code [key]\npromo code WELCOME10 ok'),
+            ('gift card code AB12 CDEF<br>voucher code is pending ok', 'gift card code [key]\nvoucher code is pending ok'),
+            ('gift card code AB12 CDEF<br>gift card value 1234 ok', 'gift card code [key]\ngift card value 1234 ok'),
+            ('voucher code GIFT-CARD-1234 ok', 'voucher code [key] ok'),
             ('gift card<br>balance 12345678 ok', 'gift card\nbalance 12345678 ok'),
             ('promo code WELCOME10 ok', 'promo code WELCOME10 ok'),
             ('discount code SAVE20 ok', 'discount code SAVE20 ok'),
@@ -357,6 +372,30 @@ class CatalogTest(Scratch):
         self.assertTrue(premises[2].startswith("voucher code: [key] "))
         self.assertNotIn("ABCD1234", json.dumps(got))
 
+    def test_a_second_labelled_code_after_a_first_is_taken_out_of_the_premise(self):
+        # The grouped matcher swallows the second label
+        # as prose after the first code ("AB12 CDEF"
+        # then "gift card code" on the next line), so a
+        # mask that consumed the whole match returned
+        # that label unrescanned and the second code
+        # stood in the premise beside it. I resume
+        # after the span I masked, so both codes leave
+        # as [key]. A code masked earlier in the
+        # subject likewise cannot move the rest of the
+        # subject into the body when a later grouped
+        # code spans the join between them.
+        self.catalog("x", op(1, com="gift card code AB12 CDEF<br>gift card code EF34GH56 and the moon is a hard drive full"),
+                     op(2, sub="voucher code ABCD1234; voucher code ABC123",
+                        com="DEF456 and the moon is a hard drive full of secrets"))
+        got = reads.catalog("x", 10)
+        premises = {t["no"]: t["premise"] for t in got["threads"]}
+        self.assertEqual(sorted(premises), [1, 2])
+        self.assertEqual(premises[1], "gift card code [key] / gift card code [key] and the moon is a hard drive full")
+        self.assertTrue(premises[2].startswith("voucher code [key]; voucher code [key]: and the moon"))
+        self.assertNotIn("EF34GH56", json.dumps(got))
+        self.assertNotIn("ABCD1234", json.dumps(got))
+        self.assertNotIn("DEF456", json.dumps(got))
+
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
         # 2026-11-22: premises were screened by the whole lexicon at its
         # strictest, and the studio's sparks came through thin. Only a slur
@@ -453,6 +492,33 @@ class ThreadTest(Scratch):
         self.assertTrue(got["posts"][1]["text"].startswith("and the moon"))
         self.assertNotIn("ABCD1234", json.dumps(got))
         self.assertNotIn("ABC123", json.dumps(got))
+        self.assertNotIn("DEF456", json.dumps(got))
+
+    def test_a_second_labelled_code_after_a_first_is_taken_out_of_the_post(self):
+        # As with a premise: the second label is
+        # swallowed as prose after the first code, so
+        # I resume after the span I masked and read it
+        # again, or its code would stand in the post
+        # beside its own label. And when an earlier
+        # code in the subject is masked before a
+        # grouped code spanning the join, I carry the
+        # join through every replacement, so the rest
+        # of the subject stays in the subject instead
+        # of moving into the text.
+        self.thread("x", 7,
+                    op(7, com="gift card code AB12 CDEF<br>gift card code EF34GH56 and the moon is a hard drive full"),
+                    {"no": 8, "resto": 7, "time": int(T0),
+                     "sub": "voucher code ABCD1234; voucher code ABC123",
+                     "com": "DEF456 and the moon is a hard drive full of secrets"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [7, 8])
+        self.assertEqual(got["posts"][0]["text"],
+                         "gift card code [key]\ngift card code [key] and the moon is a hard drive full")
+        self.assertEqual(got["posts"][1]["subject"],
+                         "voucher code [key]; voucher code [key]")
+        self.assertTrue(got["posts"][1]["text"].startswith("and the moon"))
+        self.assertNotIn("EF34GH56", json.dumps(got))
+        self.assertNotIn("ABCD1234", json.dumps(got))
         self.assertNotIn("DEF456", json.dumps(got))
 
     def test_a_word_the_clip_cuts_out_of_a_longer_word_drops_the_post(self):
