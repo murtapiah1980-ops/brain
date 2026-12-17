@@ -51,14 +51,32 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
-#: A Mongolian Gauss-Kruger coordinate, decimal fractions
-#: optional: a zone-18-to-20
-#: easting, then a northing of roughly 4600-5799 km.
+#: A Mongolian Gauss-Kruger coordinate, decimal fractions (point
+#: or comma) optional, in either order: a zone-18-to-20 easting
+#: (a zero offset is no real place, so it stays) and a northing
+#: of roughly 4600-5799 km, split by a comma, fullwidth comma,
+#: semicolon, slash, hyphen or colon, or by whitespace alone.
 #: No URL, email, IP or key-like run matches it, so a location
 #: was left whole. A key-like run glued to either end goes with
 #: it whole, so taking the coordinate out cannot leave the rest
-#: of a key standing below scrub's length threshold.
-_MONGOLIAN_GK = re.compile(r"(?<![\d.])(?:(?<![A-Za-z0-9_-])(?:(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{24,}))?(?:(?:1[8-9]|20)\d{6})(?:\.\d+)?(?:\s*[,，;]\s*|\s+)(?:(?:4[6-9]|5[0-7])\d{5})(?:\.\d+)?(?:@[\w.-]+\.[^\W\d_]{2,})?(?:[A-Za-z0-9_-]{25,})?(?!\d|\.\d)")
+#: of a key standing below scrub's 32-character threshold: the
+#: glued lengths differ by end because the easting is eight
+#: digits and the northing seven (24 + 8 and 25 + 7 reach 32),
+#: and they swap with the order.
+_MONGOLIAN_GK = re.compile(
+    r"(?<![\d.])(?:"
+    r"(?:(?<![A-Za-z0-9_-])(?:(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{24,}))?"
+    r"(?:1[8-9]|20)(?!000000)\d{6}(?:[.,]\d+)?"
+    r"(?:\s*[,，;/:\-]\s*|\s+)"
+    r"(?:4[6-9]|5[0-7])\d{5}(?:[.,]\d+)?"
+    r"(?:@[\w-]+(?:\.[\w-]+)*)?(?:[A-Za-z0-9_-]{25,})?"
+    r"|"
+    r"(?:(?<![A-Za-z0-9_-])(?:(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{25,}))?"
+    r"(?:4[6-9]|5[0-7])\d{5}(?:[.,]\d+)?"
+    r"(?:\s*[,，;/:\-]\s*|\s+)"
+    r"(?:1[8-9]|20)(?!000000)\d{6}(?:[.,]\d+)?"
+    r"(?:@[\w-]+(?:\.[\w-]+)*)?(?:[A-Za-z0-9_-]{24,})?"
+    r")(?!\d|[.,]\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.

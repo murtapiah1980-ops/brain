@@ -80,6 +80,61 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("see 1.18483210.12, 5283210.87 ok"),
             "see 1.18483210.12, 5283210.87 ok")
+        # The northing-first spelling goes too, as do slash, hyphen
+        # and colon separators and decimal-comma fractions.
+        for text in ("meet at 5283210, 18483210 ok",
+                     "meet at 5283210.87, 18483210.12 ok",
+                     "meet at 18483210/5283210 ok",
+                     "meet at 18483210-5283210 ok",
+                     "meet at 18483210 - 5283210 ok",
+                     "meet at 18483210:5283210 ok",
+                     "meet at 18483210; 5283210 ok",
+                     "meet at 18483210,12, 5283210,87 ok",
+                     "meet at 18483210,12 5283210,87 ok",
+                     "meet at 5283210,87, 18483210,12 ok",
+                     "mail 18483210,5283210@example ok",
+                     "meet at 18483210, 4600000 ok",
+                     "meet at 18483210, 5799999 ok"):
+            self.assertEqual(
+                reads.plain(text),
+                ("meet at [address] ok" if text.startswith("meet")
+                 else "mail [address] ok"), text)
+        self.assertEqual(
+            reads.plain("mail 18483210,5283210@example. ok"),
+            "mail [address]. ok")
+        # The boundaries stand: a zero-offset easting is no real
+        # place, zone 17/21 eastings and northings just below
+        # 4600 km or above 5799 km are ordinary number pairs.
+        for text in ("meet at 18000000, 5283210 ok",
+                     "meet at 20000000, 5283210 ok",
+                     "meet at 5283210, 18000000 ok",
+                     "meet at 17483210, 5283210 ok",
+                     "meet at 21483210, 5283210 ok",
+                     "meet at 18483210, 4599999 ok",
+                     "meet at 18483210, 5800000 ok"):
+            self.assertEqual(reads.plain(text), text, text)
+        # A glued key-like run goes whole only where it reaches
+        # scrub's 32 characters with the number it touches
+        # (24 + the 8-digit easting, 25 + the 7-digit northing,
+        # swapping with the order); one character short stays.
+        self.assertEqual(
+            reads.plain("key " + "a" * 23 + "18483210 5283210 ok"),
+            "key " + "a" * 23 + "[address] ok")
+        self.assertEqual(
+            reads.plain("meet at 18483210, 5283210" + "b" * 24 + " ok"),
+            "meet at [address]" + "b" * 24 + " ok")
+        self.assertEqual(
+            reads.plain("key " + "a" * 25 + "5283210, 18483210 ok"),
+            "key [address] ok")
+        self.assertEqual(
+            reads.plain("key " + "a" * 24 + "5283210, 18483210 ok"),
+            "key " + "a" * 24 + "[address] ok")
+        self.assertEqual(
+            reads.plain("meet at 5283210, 18483210" + "b" * 24 + " ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 5283210, 18483210" + "b" * 23 + " ok"),
+            "meet at [address]" + "b" * 23 + " ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
