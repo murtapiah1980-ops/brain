@@ -10,7 +10,9 @@ A thread's premise (`catalog`, the studio's sparks) is dropped only for a
 slur (teeny_hands.slurs); every reply a `thread` read gives is screened by the
 guard's lexicon at its strictest reading (outbound: what Teeny would itself
 say), and a post with any match, even one the guard would ask its judge
-about, is dropped and only counted. Nobody's name, tripcode, poster id, country or
+about, is dropped and only counted. Both screens read the text before the
+stored-value mask below, so masking a code can never hide a word from
+them. Nobody's name, tripcode, poster id, country or
 picture is ever read out: on 4chan they are anonymous, and they stay so.
 """
 
@@ -89,11 +91,20 @@ def _is_card_pin(value: str) -> bool:
     return re.fullmatch(r"\d{4,8}", value) is not None
 
 
-_STORED_VALUE = (r"(\d{3,6}(?: \d{3,6}){1,4}"
-                 r"|[A-Za-z0-9]{3,}(?:[-_][A-Za-z0-9]{3,}){1,5}"
-                 r"|[A-Za-z0-9]{3,6}(?: [A-Za-z0-9]{3,6}){1,5}"
-                 r"|(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}"
+# The digit-bearing spaced branch comes first, at
+# every group length I support, three to eight: when
+# the plain branch ran first it took "ab12 cd34" and
+# left a longer last group ("ef567890") standing
+# beside the mask, and it swallowed the prose after
+# a code ("... MNO345 ready") into a capture too
+# long to pass, leaving the code itself standing.
+# The plain branch stays capped at six, so a word
+# and a long number ("balance 12345678", "amount
+# 12345678") never form a code between them.
+_STORED_VALUE = (r"((?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}"
                  r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}){1,5}"
+                 r"|[A-Za-z0-9]{3,6}(?: [A-Za-z0-9]{3,6}){1,5}"
+                 r"|[A-Za-z0-9]{3,}(?:[-_][A-Za-z0-9]{3,}){1,5}"
                  r"|[A-Za-z0-9][A-Za-z0-9:/.-]{6,30}[A-Za-z0-9])"
                  r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
 _STORED_SEP = r"\s*(?:[\"']\s*)?(?:(?i:is)\s+)?(?:[:=]\s*)?[\"']?"
@@ -149,6 +160,48 @@ _STORED_VALUE_CODES = tuple(
 )
 
 
+def _stored_value_span(value: str, check) -> int:
+    """How much of VALUE is the code: the length of the
+    prefix I mask, or 0 when no prefix is one. I choose
+    the span without the prose after it: a plain word
+    the grouped match swallowed ("... MNO345 ready")
+    is not part of the code, and it must not push a
+    valid code past the length check and leave the
+    whole thing standing. So I drop trailing plain
+    words while what is left still passes CHECK, and
+    when the whole capture still fails I fall back to
+    the longest prefix that passes, leaving the rest
+    standing. A capture too long for CHECK whose every
+    group is code-like -- it carries a digit, or it is
+    all capitals -- is a long code, not prose, and I
+    take it whole."""
+    groups = [(m.group(), m.end())
+              for m in re.finditer(r"[A-Za-z0-9]+", value)]
+    if not groups:
+        return 0
+    end = len(groups)
+    while end > 1:
+        word = groups[end - 1][0]
+        if not (word.isalpha() and not word.isupper()
+                and check(value[:groups[end - 2][1]])):
+            break
+        end -= 1
+    span = groups[end - 1][1]
+    if check(value[:span]):
+        return span
+    compact = [ch for ch in value[:span] if ch.isalnum()]
+    if (len(compact) > 32
+            and any(ch.isdigit() for ch in compact)
+            and all(any(ch.isdigit() for ch in word)
+                    or word.isupper()
+                    for word, _end in groups[:end])):
+        return span
+    for i in range(end - 1, 0, -1):
+        if check(value[:groups[i - 1][1]]):
+            return groups[i - 1][1]
+    return 0
+
+
 def _take_stored_value_codes(line: str) -> str:
     """LINE with every gift card and voucher code in
     _STORED_VALUE_CODES taken out. I run this after
@@ -160,8 +213,11 @@ def _take_stored_value_codes(line: str) -> str:
     either still matches."""
     for _name, pattern, check in _STORED_VALUE_CODES:
         def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
+            value = match.group(2)
+            span = _stored_value_span(value, check)
+            if not span:
+                return match.group(0)
+            return match.group(1) + "[key]" + value[span:]
         line = pattern.sub(out, line)
     return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
@@ -220,21 +276,35 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(data)
 
 
-def plain(value: Any) -> str:
-    """A comment as plain text: no reply links, no addresses, nothing
-    key-like; lines kept, blank runs folded. "" for a non-string."""
+def _plain(value: Any, stored: bool = True) -> str:
     if not isinstance(value, str):
         return ""
     parser = _Text()
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_take_stored_value_codes(_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000))))) for line in text.split("\n")]
+    lines = []
+    for line in text.split("\n"):
+        line = _MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub(
+            "[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000))))
+        # STORED=False is the text I screen: the same line
+        # before my stored-value mask, so a word the grouped
+        # matcher swallowed beside a code-like group is
+        # still there for the screen to drop the post on.
+        # Masking is for what leaves the hand; it never
+        # decides what may leave.
+        lines.append(_take_stored_value_codes(line) if stored else line)
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
             out.append(line)
     return "\n".join(out).strip()
+
+
+def plain(value: Any) -> str:
+    """A comment as plain text: no reply links, no addresses, nothing
+    key-like; lines kept, blank runs folded. "" for a non-string."""
+    return _plain(value)
 
 
 def _clip(text: str, chars: int) -> str:
@@ -299,12 +369,18 @@ def _age_hours(at: Any) -> float | None:
     return age if math.isfinite(age) else None
 
 
+def _premise(thread: Mapping[str, Any], stored: bool = True,
+             clip: bool = True) -> str:
+    subject = _plain(thread.get("sub"), stored)
+    body = " / ".join(line for line in
+                      _plain(thread.get("com"), stored).split("\n") if line)
+    text = f"{subject}: {body}" if subject and body else subject or body
+    return _clip(text, PREMISE_CHARS) if clip else text
+
+
 def premise(thread: Mapping[str, Any]) -> str:
     """A thread's subject and its first post, on one line, clipped."""
-    subject = plain(thread.get("sub"))
-    body = " / ".join(line for line in plain(thread.get("com")).split("\n") if line)
-    text = f"{subject}: {body}" if subject and body else subject or body
-    return _clip(text, PREMISE_CHARS)
+    return _premise(thread)
 
 
 class Dropped:
@@ -324,14 +400,18 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
     if thread.get("sticky") or thread.get("closed"):
         dropped.pinned += 1
         return None
-    if _GENERAL.search(plain(thread.get("sub"))):
+    if _GENERAL.search(_plain(thread.get("sub"), stored=False)):
         dropped.general += 1
         return None
     text = premise(thread)
     if len(text) < PREMISE_MIN:
         dropped.empty += 1
         return None
-    if hateful(text):
+    # I screen the premise before my mask and before the
+    # clip, so neither can hide a slur the matcher took
+    # in beside a code; TEXT, masked and clipped, is
+    # only what leaves the hand.
+    if hateful(_premise(thread, stored=False, clip=False)):
         dropped.screened += 1
         return None
     replies = thread.get("replies")
@@ -386,7 +466,13 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
         if not text and not subject:
             dropped.empty += 1
             continue
-        if not clean(f"{subject}\n{text}"):
+        # As with a premise, I screen the post before my
+        # stored-value mask and before the clip: a lexicon
+        # word the grouped matcher swallowed beside a
+        # code-like group still drops the post, even
+        # though what would have left the hand is [key].
+        if not clean(f"{_plain(post.get('sub'), stored=False)}\n"
+                     f"{_plain(post.get('com'), stored=False)}"):
             dropped.screened += 1
             continue
         entry: Json = {"no": post_no, "op": resto == 0}

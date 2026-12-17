@@ -112,8 +112,14 @@ class PlainTextTest(Scratch):
         # spend it. I take every spelling out from one
         # table; the label is what tells a real one from
         # a lookalike -- a public promo code, a balance,
-        # a value -- which stays standing. The examples
-        # are built, not anyone's real codes.
+        # a value -- which stays standing. A grouped code
+        # goes whole across its group lengths, never as a
+        # shorter prefix with the last group left beside
+        # the mask, and the prose after it ("ready") is
+        # not part of it: it neither leaves with the code
+        # nor keeps the code standing by making the
+        # capture too long to pass. The examples are
+        # built, not anyone's real codes.
         for text, expected in (
             ('gift card number 6032 1234 5678 9012 ok', 'gift card number [key] ok'),
             ('gift card code ABCD-1234-EFGH-5678 ok', 'gift card code [key] ok'),
@@ -141,6 +147,11 @@ class PlainTextTest(Scratch):
             ('voucher code Ab12 Cd34 Ef56 ok', 'voucher code [key] ok'),
             ('voucher code abcd efgh 1234 ok', 'voucher code [key] ok'),
             ('voucher code abcd1234 efgh5678 ok', 'voucher code [key] ok'),
+            ('voucher code ab12 cd34 ef567890 ok', 'voucher code [key] ok'),
+            ('voucher code ABC123 DEF456 GHI789 JKL012 MNO345 ready ok', 'voucher code [key] ready ok'),
+            ('gift card code ABC123 DEF456 GHI789 JKL012 MNO345 ready ok', 'gift card code [key] ready ok'),
+            ('prepaid voucher code ABC123 DEF456 GHI789 JKL012 MNO345 ready ok', 'prepaid voucher code [key] ready ok'),
+            ('store credit code ABC123 DEF456 GHI789 JKL012 MNO345 ready ok', 'store credit code [key] ready ok'),
             ('gift card number 6032  1234  5678  9012 ok', 'gift card number [key] ok'),
             ('gift card number 6032\t1234\t5678\t9012 ok', 'gift card number [key] ok'),
             ('"voucher_code": "VCH12345678" ok', '"voucher_code": "[key]" ok'),
@@ -263,6 +274,18 @@ class CatalogTest(Scratch):
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertNotIn("nazi", json.dumps(got))
 
+    def test_a_slur_the_masker_swallowed_still_drops_the_premise(self):
+        # The grouped matcher takes "nazi 1234" for a code
+        # and the premise that would leave the hand reads
+        # clean, so I screen the premise before the mask:
+        # masking decides what leaves, never what may.
+        self.catalog("x", op(1, com="voucher code nazi 1234 and the moon is a hard drive full of secrets"),
+                     op(2, com="the moon is a hard drive and it is almost full tonight"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [2])
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertNotIn("nazi", json.dumps(got))
+
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
         # 2026-11-22: premises were screened by the whole lexicon at its
         # strictest, and the studio's sparks came through thin. Only a slur
@@ -324,6 +347,20 @@ class ThreadTest(Scratch):
         got = reads.thread("x", 7, 20)
         self.assertEqual([p["no"] for p in got["posts"]], [7, 8, 11])
         self.assertEqual(got["dropped"], {"screened": 1, "empty": 1, "pinned": 0, "general": 0})
+
+    def test_a_lexicon_word_the_masker_swallowed_still_drops_the_post(self):
+        # As with a premise: "retard 1234" leaves as [key],
+        # so the post is screened before the mask and the
+        # word the matcher swallowed still drops it.
+        self.thread("x", 7,
+                    op(7, com="my fridge hums in morse code"),
+                    {"no": 8, "resto": 7, "time": int(T0),
+                     "com": "voucher code retard 1234 ok"},
+                    {"no": 9, "resto": 7, "time": int(T0),
+                     "com": "it says buy eggs"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [7, 9])
+        self.assertEqual(got["dropped"]["screened"], 1)
 
     def test_only_this_threads_numbered_posts_leave_the_hand(self):
         # The catalog already refuses a bool or out-of-range thread number;
