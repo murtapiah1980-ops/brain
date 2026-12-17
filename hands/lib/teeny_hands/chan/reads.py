@@ -145,9 +145,22 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: inside one ("student id person123@private.example.com", a
 #: "sk-..." token after a label) would replace only the part it
 #: recognises and leave the rest of a value scrub used to remove
-#: entire standing in the open.
+#: entire standing in the open. A host goes whole before the
+#: key-like pass for the same reason, in scrub's own order: that
+#: pass would otherwise take a host's last group with a long
+#: hyphenated suffix ("192.0.2.1-" and thirty letters) and leave
+#: the rest of the address standing, where scrub removed the
+#: complete host first.
 _URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
 _KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{32,}")
+#: A dotted-quad host, in scrub's own shape.
+_HOST = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
+#: An IPv6 literal ending in a dotted quad, compressed forms
+#: included ("::ffff:192.0.2.1"), in scrub's own shape: the
+#: key-like pass must not clip the quad before this sees it.
+_IPV6_QUAD = re.compile(r"(?<![0-9A-Za-z_:])(?:(?:[0-9A-Fa-f]{1,4}:){6}"
+                        r"|(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?::(?:[0-9A-Fa-f]{1,4}:)*)"
+                        r"(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -209,8 +222,12 @@ def plain(value: Any, _for_screening: bool = False) -> str:
     institutional table left out: a qualifying value can carry a
     lexicon term as one hyphenated word, and masking it before the
     post and premise screens run would remove the very evidence
-    their drop rule decides on. The screens decide on this reading,
-    unclipped; only the text a reader receives is masked."""
+    their drop rule decides on. The screens decide on the clipped
+    excerpt in both readings (see _shape and thread): words past
+    the cutoff cannot complete an exempt idiom for a term the
+    excerpt itself carries, and masking cannot pull a term into
+    the excerpt unscreened. Only the text a reader receives is
+    masked."""
     if not isinstance(value, str):
         return ""
     parser = _Text()
@@ -222,11 +239,19 @@ def plain(value: Any, _for_screening: bool = False) -> str:
         # Whitespace folds first, as scrub folds it, so grouped
         # identifiers group the same however they were spaced.
         line = " ".join(line.split())
-        line = _EMBEDDED.sub("[host]", line)
-        # Whole values before the table: a URL, an email and a
-        # key-like string leave entire, never in pieces.
-        line = _KEYISH.sub("[redacted]", _EMAIL.sub(
-            "[address]", _URL.sub("[url]", line)))
+        # Whole values before the table, in scrub's own order: a
+        # URL and an email leave entire, then a complete IPv4 or
+        # IPv6 host (and a MAC address) before the key-like pass
+        # can clip its last group with a long suffix, then a
+        # key-like string entire, never in pieces. No step here
+        # clips an institutional identifier: a value with a dot
+        # or a colon in it is not one the table would take.
+        line = _EMAIL.sub("[address]", _URL.sub("[url]", line))
+        line = _MAC.sub("[address]", _HOST.sub(
+            "[host]", _IPV6.sub(
+                "[host]", _IPV6_QUAD.sub(
+                    "[host]", _EMBEDDED.sub("[host]", line)))))
+        line = _KEYISH.sub("[redacted]", line)
         if not _for_screening:
             line = _take_institutional_identifiers(line)
         return _MAC.sub("[address]", _IPV6.sub(
@@ -311,14 +336,18 @@ def premise(thread: Mapping[str, Any]) -> str:
 
 
 def _premise_screening(thread: Mapping[str, Any]) -> str:
-    """The premise as the slur screen must see it: unclipped, and
-    with institutional identifiers unmasked, so masking one cannot
-    hide a term the drop rule would have caught."""
+    """The premise as the slur screen must also see it: clipped
+    exactly as the emitted premise is clipped, but with
+    institutional identifiers unmasked, so masking one cannot
+    hide a term the drop rule would have caught -- and words
+    past the cutoff cannot complete an exempt idiom for a term
+    inside it, as they could when this reading was unclipped."""
     subject = plain(thread.get("sub"), _for_screening=True)
     body = " / ".join(
         line for line in plain(
             thread.get("com"), _for_screening=True).split("\n") if line)
-    return f"{subject}: {body}" if subject and body else subject or body
+    text = f"{subject}: {body}" if subject and body else subject or body
+    return _clip(text, PREMISE_CHARS)
 
 
 class Dropped:
@@ -345,7 +374,12 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
     if len(text) < PREMISE_MIN:
         dropped.empty += 1
         return None
-    if hateful(_premise_screening(thread)):
+    # Both clipped readings must pass: the unmasked one, so an
+    # identifier cannot hide a term (and an idiom completed past
+    # the cutoff cannot exempt one inside it), and the emitted
+    # one, so masking a long identifier cannot pull a term past
+    # the cutoff into the excerpt unscreened.
+    if hateful(text) or hateful(_premise_screening(thread)):
         dropped.screened += 1
         return None
     replies = thread.get("replies")
@@ -400,9 +434,15 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
         if not text and not subject:
             dropped.empty += 1
             continue
-        if not clean("{}\n{}".format(
-                plain(post.get("sub"), _for_screening=True),
-                plain(post.get("com"), _for_screening=True))):
+        # Both clipped readings must pass, as for a premise: the
+        # unmasked excerpt, so an identifier cannot hide a term
+        # and an idiom completed past the cutoff cannot exempt
+        # one inside it, and the emitted excerpt itself.
+        screening = "{}\n{}".format(
+            plain(post.get("sub"), _for_screening=True),
+            _clip(plain(post.get("com"), _for_screening=True),
+                  _TEXT_CHARS))
+        if not clean(screening) or not clean(f"{subject}\n{text}"):
             dropped.screened += 1
             continue
         entry: Json = {"no": post_no, "op": resto == 0}

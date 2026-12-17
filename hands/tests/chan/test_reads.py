@@ -102,6 +102,30 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
                          "aa:bb-cc:dd-ee:ff")
 
+    def test_a_host_goes_whole_before_the_key_like_pass(self):
+        # A complete IPv4 or IPv6 host leaves before the key-like
+        # pass can take its last group with a long hyphenated
+        # suffix and leave the rest of the address standing, as
+        # scrub removed the whole host first. The compressed
+        # dotted-quad forms and a MAC address go whole too, in
+        # both readings; an email still leaves entire.
+        suffix = "-" + "A" * 30
+        for text, expected in (
+            ("host 2001:0db8:85a3:0000:0000:8a2e:0370:7334"
+             + suffix + " ok", "host [host]" + suffix + " ok"),
+            ("host 192.0.2.1" + suffix + " ok",
+             "host [host]" + suffix + " ok"),
+            ("host ::ffff:192.0.2.1" + suffix + " ok",
+             "host [host]" + suffix + " ok"),
+            ("host 2001:db8::192.0.2.1" + suffix + " ok",
+             "host [host]" + suffix + " ok"),
+            ("mac aa:bb:cc:dd:ee:ff" + suffix + " ok",
+             "mac [address]" + suffix + " ok"),
+            ("mail 192.0.2.1@example.com ok", "mail [address] ok"),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+            self.assertEqual(
+                reads.plain(text, _for_screening=True), expected, text)
 
     def test_student_and_employee_identifiers_are_taken_out_from_one_table(self):
         # A student or employee identifier is an address: a
@@ -277,6 +301,30 @@ class CatalogTest(Scratch):
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertNotIn("nazi", json.dumps(got))
 
+    def test_an_idiom_completed_past_the_premise_cutoff_exempts_nothing(self):
+        # The screen decides on the clipped excerpt in both
+        # readings. A term inside the cutoff whose exempt idiom
+        # is completed only past it drops the premise, whether
+        # the term stands visible, rides inside a masked
+        # identifier, or is pulled into the excerpt when a long
+        # grouped identifier is masked shorter.
+        visible = (" ".join(["moon"] * 54)
+                   + " spic and span and the moon is a hard drive")
+        inside = (" ".join(["moon"] * 51)
+                  + " student id 123-spic and span"
+                  + " and the moon is a hard drive")
+        pulled = ("student number " + " ".join(["1234"] * 12)
+                  + " " + " ".join(["moon"] * 49)
+                  + " spic and span and the moon is a hard drive")
+        self.catalog("x", op(1, com=visible), op(2, com=inside),
+                     op(3, com=pulled),
+                     op(4, com="the government is hiding a second"
+                               " moon behind the first one"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [4])
+        self.assertEqual(got["dropped"]["screened"], 3)
+        self.assertNotIn("spic", json.dumps(got))
+
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
         # 2026-11-22: premises were screened by the whole lexicon at its
         # strictest, and the studio's sparks came through thin. Only a slur
@@ -338,6 +386,27 @@ class ThreadTest(Scratch):
         got = reads.thread("x", 7, 20)
         self.assertEqual([p["no"] for p in got["posts"]], [7, 8, 11])
         self.assertEqual(got["dropped"], {"screened": 1, "empty": 1, "pinned": 0, "general": 0})
+
+    def test_an_idiom_completed_past_the_post_cutoff_exempts_nothing(self):
+        # As for a premise, a post's screen decides on the
+        # clipped excerpt in both readings: a term inside the
+        # cutoff, visible or inside a masked identifier, drops
+        # the post when its exempt idiom completes only past it.
+        visible = (" ".join(["moon"] * 238)
+                   + " spic and span and more moon words here")
+        inside = (" ".join(["moon"] * 235)
+                  + " student id 123-spic and span"
+                  + " and more moon words here")
+        self.thread("x", 7,
+                    op(7, com=visible),
+                    {"no": 8, "resto": 7, "time": int(T0),
+                     "com": inside},
+                    {"no": 9, "resto": 7, "time": int(T0),
+                     "com": "it says buy eggs"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [9])
+        self.assertEqual(got["dropped"]["screened"], 2)
+        self.assertNotIn("spic", json.dumps(got))
 
     def test_only_this_threads_numbered_posts_leave_the_hand(self):
         # The catalog already refuses a bool or out-of-range thread number;
