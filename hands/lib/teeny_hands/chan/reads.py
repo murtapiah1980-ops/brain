@@ -48,6 +48,155 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+#: Professional registration and licence
+#: identifiers, one table for the whole family
+#: instead of one pattern per spelling. scrub.py
+#: is frozen, and none of these shapes reaches
+#: its key-like screen: a doctor's licence
+#: number, a nurse's PIN or a solicitor's
+#: practising certificate is a short run of
+#: letters, digits, hyphens and spaces, so who
+#: may practise what left my hand whole -- the
+#: number is the handle a regulator, an employer
+#: or a scammer asks for first, and it names
+#: one person on a public register. Each row is
+#: a name, its pattern and the check its value
+#: must pass; a labelled row keeps its label
+#: ("doctor licence number [key]") and takes
+#: only the value, because the label is the
+#: context a bare shape lacks: on its own a
+#: licence number is just letters and digits,
+#: so there is no bare row, and a bare "licence
+#: number" or "registration number" stays --
+#: that may be a driving licence or a vehicle,
+#: which are not this family. A fee, an expiry,
+#: a salary and a cost are not identifiers and
+#: stay. This is not the software family's
+#: licence key (#3284), the travel family's
+#: driving licence (#3132), the employee
+#: family's staff identifier (#3367) or the
+#: membership family's card (#3351): what I
+#: take here is the registration that lets one
+#: named person practise.
+
+def _is_professional_identifier(value: str) -> bool:
+    # A professional identifier carries a digit
+    # and is at least six characters of it; a
+    # word after the label ("doctor licence is
+    # pending"), a bare count, a date and a
+    # clock are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    return (6 <= len(compact) <= 32
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
+
+
+_PROFESSIONAL_VALUE = (r"(\d{3,6}(?: \d{3,6}){1,4}"
+                       r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
+                       r"|[A-Z0-9]{2,6}(?: [A-Z0-9]{2,6}){1,5}"
+                       r"|[A-Za-z0-9][A-Za-z0-9:/.-]{4,30}[A-Za-z0-9])"
+                       r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
+_PROFESSIONAL_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+_PROFESSIONAL_SUFFIX = (
+    r"(?:[\s_-]?(?i:licence|license|registration|register"
+    r"|accreditation|certificate|commission|card|bar|pin"
+    r"|practising|practicing|practice|number|no\.?|#|id"
+    r"|reference|ref\.?)){1,3}")
+_PROFESSIONAL_SUFFIX_OPT = (
+    r"(?:[\s_-]?(?i:licence|license|registration|register"
+    r"|accreditation|certificate|commission|card|bar|pin"
+    r"|practising|practicing|practice|number|no\.?|#|id"
+    r"|reference|ref\.?)){0,2}")
+# The professions, longest spellings first so a
+# veterinary surgeon is not read as a vet and a
+# gas engineer is not read as an engineer. The
+# identifier word after the profession is what
+# tells a registration from a fee or a salary,
+# so every profession row asks for one.
+_PROFESSIONS = (
+    r"(?i:veterinary[\s_-]?surgeon|occupational[\s_-]?therapist"
+    r"|speech[\s_-]?therapist|insolvency[\s_-]?practitioner"
+    r"|financial[\s_-]?(?:adviser|advisor)"
+    r"|mortgage[\s_-]?(?:adviser|advisor)"
+    r"|insurance[\s_-]?broker|patent[\s_-]?attorney"
+    r"|trade[\s_-]?mark[\s_-]?attorney"
+    r"|trademark[\s_-]?attorney|legal[\s_-]?executive"
+    r"|structural[\s_-]?engineer|civil[\s_-]?engineer"
+    r"|gas[\s_-]?engineer|heating[\s_-]?engineer"
+    r"|security[\s_-]?guard|door[\s_-]?supervisor"
+    r"|private[\s_-]?investigator"
+    r"|driving[\s_-]?instructor|social[\s_-]?worker"
+    r"|estate[\s_-]?agent|letting[\s_-]?agent"
+    r"|tax[\s_-]?(?:adviser|advisor)|foster[\s_-]?carer"
+    r"|doctor|physician|surgeon|dentist|pharmacist|nurse"
+    r"|midwife|paramedic|physiotherapist|psychologist"
+    r"|psychiatrist|optometrist|optician|osteopath"
+    r"|chiropractor|podiatrist|dietitian|dietician"
+    r"|radiographer|veterinarian|vet|therapist"
+    r"|counsellor|counselor|solicitor|barrister|attorney"
+    r"|lawyer|notary|accountant|auditor|actuary|valuer"
+    r"|appraiser|architect|engineer|surveyor|electrician"
+    r"|plumber|builder|contractor|roofer|carpenter"
+    r"|locksmith|teacher|childminder)")
+_PROFESSIONAL_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an equals,
+        # the word "is", or the quotes of a pasted
+        # JSON pair, and the label may be spaced,
+        # hyphenated, underscored or camelCase.
+        ("profession licence or registration",
+         r"\b(" + _PROFESSIONS + _PROFESSIONAL_SUFFIX
+         + _PROFESSIONAL_SEP + r")" + _PROFESSIONAL_VALUE,
+         _is_professional_identifier),
+        # The named registers: the acronym is the
+        # label, and it still asks for its
+        # identifier word, so guidance, a fee or a
+        # bare acronym stays standing.
+        ("named professional register",
+         r"\b((?i:gmc|nmc|gdc|gphc|hcpc|rcvs|sra|arb|rics"
+         r"|fca|adi|trn)"
+         + _PROFESSIONAL_SUFFIX + _PROFESSIONAL_SEP + r")"
+         + _PROFESSIONAL_VALUE,
+         _is_professional_identifier),
+        # The occupational cards and schemes.
+        ("occupational card or scheme",
+         r"\b((?i:cscs|sia|gas[\s_-]?safe|niceic|oftec|fensa)"
+         + _PROFESSIONAL_SUFFIX + _PROFESSIONAL_SEP + r")"
+         + _PROFESSIONAL_VALUE,
+         _is_professional_identifier),
+        # The generic spellings. A bare licence or
+        # registration number is not one of these:
+        # the word in front is what makes it a
+        # professional one.
+        ("professional licence or registration",
+         r"\b((?i:professional[\s_-]?(?:licence|license"
+         r"|registration|accreditation)"
+         r"|(?:practising|practicing|practice)[\s_-]?certificate"
+         r"|(?:licence|license)[\s_-]?to[\s_-]?(?:practise|practice)"
+         r"|(?:medical|dental|nursing|veterinary|legal|teaching"
+         r"|engineering)[\s_-]?(?:licence|license|registration))"
+         + _PROFESSIONAL_SUFFIX_OPT + _PROFESSIONAL_SEP + r")"
+         + _PROFESSIONAL_VALUE,
+         _is_professional_identifier),
+    )
+)
+
+
+def _take_professional_identifiers(line: str) -> str:
+    """LINE with every professional registration
+    and licence identifier in
+    _PROFESSIONAL_IDENTIFIERS taken out, before
+    scrub runs."""
+    for _name, pattern, check in _PROFESSIONAL_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +262,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_professional_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

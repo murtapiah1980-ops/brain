@@ -103,6 +103,101 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_professional_registration_and_licence_identifiers_are_taken_out_from_one_table(self):
+        # A doctor's licence number, a nurse's PIN
+        # or a solicitor's practising certificate
+        # is a short run of letters, digits,
+        # hyphens and spaces, so none of the
+        # family reaches scrub's key-like screen
+        # and who may practise what left whole --
+        # the number names one person on a
+        # register. I take every spelling out
+        # from one table; the label is what tells
+        # a real one from a lookalike -- a fee,
+        # an expiry, a salary -- which stays
+        # standing. The examples are built, not
+        # anyone's real numbers.
+        for text, expected in (
+            ('doctor licence number 7654321 ok', 'doctor licence number [key] ok'),
+            ('physician registration number PH12345678 ok', 'physician registration number [key] ok'),
+            ('surgeon licence reference SG-2026-12345 ok', 'surgeon licence reference [key] ok'),
+            ('dentist registration number DN12345678 ok', 'dentist registration number [key] ok'),
+            ('pharmacist licence number PM123456789 ok', 'pharmacist licence number [key] ok'),
+            ('nurse PIN 12A3456B ok', 'nurse PIN [key] ok'),
+            ('midwife registration number MW12345678 ok', 'midwife registration number [key] ok'),
+            ('paramedic registration number PA12345678 ok', 'paramedic registration number [key] ok'),
+            ('physiotherapist registration id PT12345678 ok', 'physiotherapist registration id [key] ok'),
+            ('psychologist licence number PS123456789 ok', 'psychologist licence number [key] ok'),
+            ('optometrist licence reference OP-2026-1234 ok', 'optometrist licence reference [key] ok'),
+            ('veterinary surgeon registration number VS12345678 ok', 'veterinary surgeon registration number [key] ok'),
+            ('social worker registration number SW123456789 ok', 'social worker registration number [key] ok'),
+            ('solicitor practising certificate number PC-2026-12345 ok', 'solicitor practising certificate number [key] ok'),
+            ('barrister practising certificate reference BC12345678 ok', 'barrister practising certificate reference [key] ok'),
+            ('attorney bar number 12345678 ok', 'attorney bar number [key] ok'),
+            ('lawyer licence number LW123456789 ok', 'lawyer licence number [key] ok'),
+            ('notary commission number NT12345678 ok', 'notary commission number [key] ok'),
+            ('accountant licence number AC12345678 ok', 'accountant licence number [key] ok'),
+            ('auditor registration number AU-2026-12345 ok', 'auditor registration number [key] ok'),
+            ('financial adviser reference number FA12345678 ok', 'financial adviser reference number [key] ok'),
+            ('mortgage adviser reference MA123456789 ok', 'mortgage adviser reference [key] ok'),
+            ('insolvency practitioner licence number IP12345678 ok', 'insolvency practitioner licence number [key] ok'),
+            ('patent attorney registration number PT123456789 ok', 'patent attorney registration number [key] ok'),
+            ('architect registration number AR/2026/12345 ok', 'architect registration number [key] ok'),
+            ('structural engineer licence number SE12345678 ok', 'structural engineer licence number [key] ok'),
+            ('surveyor registration reference SV-2026-1234 ok', 'surveyor registration reference [key] ok'),
+            ('electrician licence number EL123456789 ok', 'electrician licence number [key] ok'),
+            ('plumber licence id PL12345678 ok', 'plumber licence id [key] ok'),
+            ('gas engineer registration number GE123456789 ok', 'gas engineer registration number [key] ok'),
+            ('builder licence number BU12345678 ok', 'builder licence number [key] ok'),
+            ('locksmith licence reference LK123456789 ok', 'locksmith licence reference [key] ok'),
+            ('security guard licence number 1234567890123456 ok', 'security guard licence number [key] ok'),
+            ('driving instructor licence number DI12345678 ok', 'driving instructor licence number [key] ok'),
+            ('teacher reference number AB12 CD34 EF56 ok', 'teacher reference number [key] ok'),
+            ('childminder registration number CM123456789 ok', 'childminder registration number [key] ok'),
+            ('GMC number 7654321 ok', 'GMC number [key] ok'),
+            ('NMC PIN 12A3456B ok', 'NMC PIN [key] ok'),
+            ('GDC number 123456 ok', 'GDC number [key] ok'),
+            ('GPhC registration number 1234567 ok', 'GPhC registration number [key] ok'),
+            ('HCPC registration number PH123456 ok', 'HCPC registration number [key] ok'),
+            ('RCVS number 12345678 ok', 'RCVS number [key] ok'),
+            ('SRA ID 123456 ok', 'SRA ID [key] ok'),
+            ('ARB number 123456 ok', 'ARB number [key] ok'),
+            ('CSCS card number 1234567890123 ok', 'CSCS card number [key] ok'),
+            ('SIA licence number 1234567890123456 ok', 'SIA licence number [key] ok'),
+            ('Gas Safe registration number 1234567 ok', 'Gas Safe registration number [key] ok'),
+            ('NICEIC registration number NE12345678 ok', 'NICEIC registration number [key] ok'),
+            ('professional licence number PR12345678 ok', 'professional licence number [key] ok'),
+            ('professional registration reference PR-2026-12345 ok', 'professional registration reference [key] ok'),
+            ('practising certificate number PC123456789 ok', 'practising certificate number [key] ok'),
+            ('licence to practise number LP12345678 ok', 'licence to practise number [key] ok'),
+            ('medical licence number MD123456789 ok', 'medical licence number [key] ok'),
+            ('nursing registration number NR12345678 ok', 'nursing registration number [key] ok'),
+            ('teaching licence number TL-2026-1234 ok', 'teaching licence number [key] ok'),
+            ('doctor licence number is 7654321 ok', 'doctor licence number is [key] ok'),
+            ('DOCTOR LICENCE NUMBER 1234 5678 ok', 'DOCTOR LICENCE NUMBER [key] ok'),
+            ('"doctor_licence_number": "7654321" ok', '"doctor_licence_number": "[key]" ok'),
+            ('"nursePin": "12A3456B" ok', '"nursePin": "[key]" ok'),
+            ('nurse PIN 12A3456B and GMC number 7654321 ok', 'nurse PIN [key] and GMC number [key] ok'),
+            ('doctor licence fee 12345678 ok', 'doctor licence fee 12345678 ok'),
+            ('nurse registration expires 12345678 ok', 'nurse registration expires 12345678 ok'),
+            ('teacher salary 12345678 ok', 'teacher salary 12345678 ok'),
+            ('solicitor costs 12345678 ok', 'solicitor costs 12345678 ok'),
+            ('professional licence period 12345678 ok', 'professional licence period 12345678 ok'),
+            ('architect fee 12345678 ok', 'architect fee 12345678 ok'),
+            ('doctor licence is pending ok', 'doctor licence is pending ok'),
+            ('nurse PIN is pending ok', 'nurse PIN is pending ok'),
+            ('doctor 12345678 ok', 'doctor 12345678 ok'),
+            ('GMC guidance 12345678 ok', 'GMC guidance 12345678 ok'),
+            ('licence number 12345678 ok', 'licence number 12345678 ok'),
+            ('registration number 12345678 ok', 'registration number 12345678 ok'),
+            ('doctor licence number 2026-12-17 ok', 'doctor licence number 2026-12-17 ok'),
+            ('the doctor is signed today ok', 'the doctor is signed today ok'),
+            ('the number 7654321 is mine ok', 'the number 7654321 is mine ok'),
+            ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
