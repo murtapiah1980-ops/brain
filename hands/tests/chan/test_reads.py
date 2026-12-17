@@ -242,8 +242,28 @@ class PlainTextTest(Scratch):
             ('trail: 10000 meters', 'trail: 10000 meters'),
             ('park id PP123456', 'park id [key]'),
             ('hunting licence number 2020 01 01', 'hunting licence number 2020 01 01'),
+            # A fee word joined to its digits
+            # or set in capitals is the
+            # identifier itself, not a fee;
+            # a URL of a custom scheme leaves
+            # whole for scrub, query and all,
+            # whichever alternative could
+            # have taken its head.
+            ('hunter id TAX-123456', 'hunter id [key]'),
+            ('hunter id FEE-123456', 'hunter id [key]'),
+            ('hunter id DUE-123456', 'hunter id [key]'),
+            ('hunter id TAX 123456', 'hunter id [key]'),
+            ('hunting licence tax 12345678', 'hunting licence tax 12345678'),
+            ('hunter id ab12-cd34+://example.com/?ref=secret123', 'hunter id [url]'),
+            ('hunter id xx1234+://example.com/?ref=secret123', 'hunter id [url]'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
+        # A long run of x's after a label
+        # is not split between the masked
+        # prefix and its tail every way
+        # there is; it returns at once.
+        self.assertEqual(reads.plain('hunter id ' + 'x' * 4000 + '@'),
+                         'hunter id [redacted]@')
 
 
 class BoardFenceTest(Scratch):
