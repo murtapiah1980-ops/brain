@@ -83,12 +83,15 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 
 def _is_business_identifier(value: str) -> bool:
     # A business identifier carries a digit and
-    # is at least six characters of it; a word
+    # is at least five characters of it -- a
+    # five-digit charity number is one, and
+    # four characters after a label is a count
+    # or a year, not an identifier; a word
     # after the label ("company number is
-    # pending"), a bare count, a date and a
-    # clock are not one.
+    # pending"), a date and a clock are not
+    # one either.
     compact = [ch for ch in value if ch.isalnum()]
-    return (6 <= len(compact) <= 32
+    return (5 <= len(compact) <= 32
             and any(ch.isdigit() for ch in compact)
             and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
             and not re.fullmatch(
@@ -96,12 +99,33 @@ def _is_business_identifier(value: str) -> bool:
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
 
 
-_BUSINESS_VALUE = (r"(\d{3,6}(?: \d{3,6}){1,4}"
-                   r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
-                   r"|[A-Z0-9]{2,6}(?: [A-Z0-9]{2,6}){1,5}"
-                   r"|[A-Za-z0-9][A-Za-z0-9:/.-]{4,30}[A-Za-z0-9])"
-                   r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
-_BUSINESS_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+# A spaced value goes whole, never a prefix
+# of it: digit groups of any supported
+# length, alphanumeric groups each carrying
+# a digit (so a prose word after the value
+# is not swallowed), or an uppercase letter
+# prefix group before digit-carrying groups
+# ("AB 12345678"). A value with a scheme is
+# a URL, not an identifier: it stays whole
+# for scrub's [url], query and all, instead
+# of leaving "?token=..." behind a [key].
+_BUSINESS_VALUE = (
+    r"(?!\S*://)"
+    r"(\d{2,16}(?: \d{2,16}){1,11}"
+    r"|(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,16}"
+    r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,16}){1,11}"
+    r"|[A-Z]{2,6}"
+    r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,16}){1,11}"
+    r"|[A-Za-z0-9]{2,16}(?:[-_][A-Za-z0-9]{2,16}){1,11}"
+    r"|[A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9])"
+    r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
+# The line is whitespace-normalized before
+# matching (see _take_business_identifiers),
+# so no separator here partitions a long
+# whitespace run.
+_BUSINESS_SEP = (r"(?:[\"''] ?| ?)"
+                 r"(?:(?i:is) ?[:=]? ?|[:=] ?)?"
+                 r"[\"'']?")
 # The identifier word after the entity is what
 # tells a company number from a revenue or a
 # headcount, so every row asks for one: a
@@ -109,13 +133,13 @@ _BUSINESS_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
 # incorporation, licence) and then the word
 # that names the identifier itself.
 _BUSINESS_SUFFIX = (
-    r"(?:[\s_-]?(?i:registration|registered"
+    r"(?:[\s_-]?(?i:registration|registered|reg\.?"
     r"|incorporation|licen[cs]e|permit|entity"
     r"|identification|identity|certificate)){0,2}"
     r"(?:[\s_-]?(?i:id|number|no\.?|#|reference"
     r"|ref\.?|code)){1,3}")
 _BUSINESS_SUFFIX_OPT = (
-    r"(?:[\s_-]?(?i:registration|registered"
+    r"(?:[\s_-]?(?i:registration|registered|reg\.?"
     r"|incorporation|licen[cs]e|permit|entity"
     r"|identification|identity|certificate)){0,2}"
     r"(?:[\s_-]?(?i:id|number|no\.?|#|reference"
@@ -147,7 +171,7 @@ _BUSINESS_WHO = (
 # or incorporation word before the number.
 _BUSINESS_TRADE = (
     r"(?i:business|enterprise|firm|trading|trade)"
-    r"(?:[\s_-]?(?i:registration|registered"
+    r"(?:[\s_-]?(?i:registration|registered|reg\.?"
     r"|incorporation|licen[cs]e|permit|entity"
     r"|identification|identity|certificate)){1,2}"
     r"(?:[\s_-]?(?i:id|number|no\.?|#|reference"
@@ -172,15 +196,23 @@ _BUSINESS_IDENTIFIERS = tuple(
         # for its identifier word where it has
         # one, so a bare acronym in prose stays
         # standing.
+        # A bare acronym asks for its identifier
+        # word or a separator after it, so an
+        # unlabelled token that merely starts
+        # with one ("LEISURE123456") is not read
+        # as LEI plus a value; a camelCase label
+        # ("leiNumber") still carries its word.
         ("named business registry or system",
-         r"\b((?i:lei|d[\s_-]?u[\s_-]?n[\s_-]?s|uen|crn"
-         r"|acn|nzbn|siren|siret|kvk"
-         r"|legal[\s_-]?entity[\s_-]?identifier"
+         r"\b((?:(?i:lei|d[\s_-]?u[\s_-]?n[\s_-]?s|uen|crn"
+         r"|acn|nzbn|siren|siret|kvk)"
+         r"(?:" + _BUSINESS_SUFFIX + r"|(?=[\s\"'':=]))"
+         r"|(?i:legal[\s_-]?entity[\s_-]?identifier"
          r"|unique[\s_-]?entity[\s_-]?number"
          r"|new[\s_-]?zealand[\s_-]?business[\s_-]?number"
          r"|companies[\s_-]?house"
          r"|chamber[\s_-]?of[\s_-]?commerce)"
-         + _BUSINESS_SUFFIX_OPT + _BUSINESS_SEP + r")"
+         + _BUSINESS_SUFFIX_OPT + r")"
+         + _BUSINESS_SEP + r")"
          + _BUSINESS_VALUE,
          _is_business_identifier),
         # The generic spellings. A bare
@@ -192,7 +224,7 @@ _BUSINESS_IDENTIFIERS = tuple(
          r"\b((?i:certificate[\s_-]?of[\s_-]?incorporation"
          r"|incorporation"
          r"|registered[\s_-]?charity)"
-         r"(?:[\s_-]?(?:number|no\.?|id|reference"
+         r"(?:[\s_-]?(?i:number|no\.?|id|reference"
          r"|ref\.?|certificate)){1,2}"
          + _BUSINESS_SEP + r")" + _BUSINESS_VALUE,
          _is_business_identifier),
@@ -204,7 +236,15 @@ def _take_business_identifiers(line: str) -> str:
     """LINE with every business and company
     registration identifier in
     _BUSINESS_IDENTIFIERS taken out, before
-    scrub runs."""
+    scrub runs. Intra-line whitespace is
+    normalized first -- a double space, a tab
+    or a decoded &nbsp; inside a label or a
+    spaced value must not hide it, and a long
+    whitespace run must not be partitioned
+    by the separator; scrub folds the same
+    whitespace in what leaves, and the line
+    boundary is the caller's, kept."""
+    line = " ".join(line.split())
     for _name, pattern, check in _BUSINESS_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
             return (match.group(1) + "[key]"
