@@ -169,6 +169,24 @@ class PlainTextTest(Scratch):
              'mail [address] please'),
             ('mail me at jane.doe@example.com please',
              'mail me at [address] please'),
+            # A whole URL and a whole key-like token go before
+            # the tax table too: a bare GSTIN in a custom
+            # scheme's last segment, or bounded by a hyphen or
+            # an underscore inside a long token, must not be
+            # replaced first, or the bracket breaks scrub's
+            # recognition and the path and query, or the
+            # token's fragments, stand. An ordinary URL and an
+            # ordinary key-like token still go whole.
+            ('see app-22ABCDE1234F1Z5://private.example/path?q=hello please',
+             'see [url] please'),
+            ('see https://example.com/path?q=hello please',
+             'see [url] please'),
+            ('key abcdefgh_22ABCDE1234F1Z5_ijklmnop ok',
+             'key [redacted] ok'),
+            ('key abcdefgh-22ABCDE1234F1Z5-ijklmnop ok',
+             'key [redacted] ok'),
+            ('key abcdefghijklmnopqrstuvwxyz0123456789 ok',
+             'key [redacted] ok'),
             ('my tax id is pending ok', 'my tax id is pending ok'),
             ('tax id 42 ok', 'tax id 42 ok'),
             ('VAT is 20 percent ok', 'VAT is 20 percent ok'),

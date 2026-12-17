@@ -205,6 +205,16 @@ def _take_tax_identifiers(line: str) -> str:
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
+#: A URL and a key-like string, in scrub's own shapes. I take
+#: both out whole before the tax table runs, as I do an email:
+#: a bare GSTIN can sit in a custom scheme's last segment
+#: ("app-22ABCDE1234F1Z5://...") or inside a long key-like
+#: token, bounded by a hyphen or an underscore, and replacing
+#: it first would leave brackets where scrub's URL and
+#: key-like screens no longer recognise the whole -- the
+#: path and query, or the token's two fragments, would stand.
+_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
+_KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{32,}")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -276,8 +286,11 @@ def plain(value: Any) -> str:
     # table runs too: a tax label or a bare GSTIN inside an
     # address must not be replaced first, or the bracket I
     # insert breaks the address and its prefix and domain
-    # survive every later email match.
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_tax_identifiers(_EMAIL.sub("[address]", " ".join(_EMBEDDED.sub("[host]", line).split()))), 10_000)))) for line in text.split("\n")]
+    # survive every later email match. A whole URL and a
+    # whole key-like token go first for the same reason: a
+    # GSTIN inside either must not be replaced before scrub
+    # can recognise the span it sits in.
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_tax_identifiers(_KEYISH.sub("[redacted]", _EMAIL.sub("[address]", _URL.sub("[url]", " ".join(_EMBEDDED.sub("[host]", line).split()))))), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
