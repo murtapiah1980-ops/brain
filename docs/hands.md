@@ -1403,12 +1403,16 @@ in `chan/reads.py`; a salary, a budget, a benefit amount, a
 pension payment, a discount and a number with no label are
 not identifiers and stay. A spaced value goes whole, a word
 that merely starts with a label (`caching123456`, `service
-numberplate123456`) is not one and stays, and a URL after a
-label leaves whole as `[url]`, query and all. Every
+numberplate123456`) is not one and stays, a URL after a
+label leaves whole as `[url]`, query and all, and an email
+after a label leaves whole as `[address]`, local part and
+all. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it), on the text before
 any identifier is masked, so masking never changes whether
-a post drops, and a post with any match, even one
+a post drops, and on the masked text that leaves, whose
+clipped window masking can lengthen, so nothing shown
+goes unchecked; a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
 (`dropped.screened`). A premise is dropped only for a slur
 (`teeny_hands/slurs.py`). Pinned and closed threads (`dropped.pinned`), a

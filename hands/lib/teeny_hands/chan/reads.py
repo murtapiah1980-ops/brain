@@ -102,15 +102,22 @@ def _is_military_identifier(value: str) -> bool:
 # a digit among them. A value that begins
 # with one of my own label words glued to
 # more letters ("numberplate123456") is a
-# longer word, not a value, and stays.
+# longer word, not a value, and stays. A
+# group carrying a digit is read one way
+# only -- its letters, its first digit, the
+# rest -- and bounded, so a run of thousands
+# of digits after a label cannot make my
+# pattern try every split of it before it
+# fails: that read took longer the longer
+# the run, squared.
 _MILITARY_VALUE = (
     r"(?!(?i:number|reference|registration|service"
     r"|personnel|regimental|identification"
     r"|certificate|discharge)[A-Za-z])"
     r"([A-Z0-9]{2,32}(?: [A-Z0-9]{2,32}){1,15}"
-    r"|[A-Za-z]{2,8}(?: [A-Za-z0-9]*\d[A-Za-z0-9]*){1,15}"
-    r"|[A-Za-z0-9]*\d[A-Za-z0-9]*"
-    r"(?: [A-Za-z0-9]*\d[A-Za-z0-9]*){1,15}"
+    r"|[A-Za-z]{2,8}(?: [A-Za-z]{0,31}\d[A-Za-z0-9]{0,31}){1,15}"
+    r"|[A-Za-z]{0,31}\d[A-Za-z0-9]{0,31}"
+    r"(?: [A-Za-z]{0,31}\d[A-Za-z0-9]{0,31}){1,15}"
     r"|[A-Za-z0-9]{2,32}(?:[-_][A-Za-z0-9]{2,32}){1,15}"
     r"|[A-Za-z0-9][A-Za-z0-9:/.-]{4,30}[A-Za-z0-9])"
     r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
@@ -233,6 +240,14 @@ def _take_military_identifiers(line: str) -> str:
     # groups are the ones I keep.
     line = " ".join(line.split())
     line = _MILITARY_URL.sub("[url]", line)
+    # An email after a label is an address, not
+    # an identifier with a tail: left to my
+    # table, "abc123+tag@example.com" reads as
+    # the value "abc123" and leaves
+    # "[key]+[address]" where "[address]" alone
+    # should stand. I take the whole address
+    # out first, as I do a URL.
+    line = _EMAIL.sub("[address]", line)
     for _name, pattern, check in _MILITARY_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
             value, rest = match.group(2), ""
@@ -430,12 +445,16 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
     # I decide on the unmasked reading and show
     # the masked one, so taking an identifier
     # out cannot change whether a premise is
-    # dropped (see plain).
+    # dropped (see plain). I screen the masked
+    # reading too: masking shortens the text,
+    # so the clipped window I show can reach a
+    # word past the unmasked window I screened,
+    # and nothing I show goes unchecked.
     screened = premise(thread, military=False)
     if len(screened) < PREMISE_MIN:
         dropped.empty += 1
         return None
-    if hateful(screened):
+    if hateful(screened) or hateful(text):
         dropped.screened += 1
         return None
     replies = thread.get("replies")
@@ -490,15 +509,20 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
         # The guard reads the unmasked text, as it
         # did before my table, so masking an
         # identifier cannot admit a post it would
-        # have dropped (see plain). What leaves
-        # is still the masked reading.
+        # have dropped (see plain). It reads the
+        # masked text too: masking shortens it,
+        # so the clipped window that leaves can
+        # reach a word past the unmasked window,
+        # and nothing that leaves goes unchecked.
+        # What leaves is still the masked reading.
         screened_text = _clip(plain(post.get("com"), military=False),
                               _TEXT_CHARS)
         screened_subject = plain(post.get("sub"), military=False)
         if not screened_text and not screened_subject:
             dropped.empty += 1
             continue
-        if not clean(f"{screened_subject}\n{screened_text}"):
+        if not (clean(f"{screened_subject}\n{screened_text}")
+                and clean(f"{subject}\n{text}")):
             dropped.screened += 1
             continue
         entry: Json = {"no": post_no, "op": resto == 0}

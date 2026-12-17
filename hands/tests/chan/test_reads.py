@@ -204,11 +204,31 @@ class PlainTextTest(Scratch):
             # A URL after a label leaves whole, as
             # scrub takes it, query and all.
             ('army service number https://example.com/12345678?q=abcdef ok', 'army service number [url] ok'),
+            # An email after a label is an address
+            # whole, local part and all, not a value
+            # with a tail left standing.
+            ('army service number abc123+tag@example.com ok', 'army service number [address] ok'),
+            ('army service number abc123%tag@example.com ok', 'army service number [address] ok'),
             # A label trailing into a long blank is
             # just a label, and reads back at once.
             ('army service number' + ' ' * 400, 'army service number'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
+
+    def test_a_long_digit_run_after_a_label_reads_back_at_once(self):
+        # A run of thousands of digits after a
+        # label is no identifier, and my value
+        # pattern must not try every split of it
+        # before it fails: that read grew with
+        # the square of the run. Each group is
+        # read one way only and bounded, so both
+        # lengths read back at once.
+        import time
+
+        for digits in (2000, 4000):
+            started = time.perf_counter()
+            reads.plain('army service number ' + '1' * digits + '@')
+            self.assertLess(time.perf_counter() - started, 1.0, digits)
 
 
 class BoardFenceTest(Scratch):
@@ -293,12 +313,20 @@ class CatalogTest(Scratch):
         # grouped identifier my table masks. I
         # screen the unmasked reading, so masking
         # cannot change whether a premise drops.
+        # The fourth premise hides its slur past
+        # the unmasked clip: masking the grouped
+        # identifier shortens the text, so the
+        # masked window I show reaches it. I
+        # screen the masked reading too, so
+        # nothing I show goes unchecked.
         self.catalog("x", op(1, com="the government is hiding a nazi moon base under the ice"),
                      op(2, com="the government is hiding a second moon behind the first one"),
-                     op(3, com="army service number NAZI 12345678 and the moon is a hard drive"))
+                     op(3, com="army service number NAZI 12345678 and the moon is a hard drive"),
+                     op(4, com="army service number AB1234 56789012 ok "
+                               + "a " * 121 + "nazi end"))
         got = reads.catalog("x", 10)
         self.assertEqual([t["no"] for t in got["threads"]], [2])
-        self.assertEqual(got["dropped"]["screened"], 2)
+        self.assertEqual(got["dropped"]["screened"], 3)
         self.assertNotIn("nazi", json.dumps(got).lower())
 
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
@@ -374,12 +402,21 @@ class ThreadTest(Scratch):
                     {"no": 8, "resto": 7, "time": int(T0),
                      "com": "army service number NAZI 12345678 and more words here"},
                     {"no": 9, "resto": 7, "time": int(T0),
-                     "com": "army service number AB1234 56789012 and more words here"})
+                     "com": "army service number AB1234 56789012 and more words here"},
+                    # Past the unmasked clip, inside the
+                    # masked one: masking shortens the
+                    # post, so the window that leaves
+                    # reaches a word the unmasked
+                    # window never held. The guard
+                    # reads the masked text too.
+                    {"no": 10, "resto": 7, "time": int(T0),
+                     "com": "army service number AB1234 56789012 ok "
+                            + "a " * 581 + "nazi end"})
         got = reads.thread("x", 7, 20)
         self.assertEqual([p["no"] for p in got["posts"]], [7, 9])
         self.assertEqual(got["posts"][1]["text"],
                          "army service number [key] and more words here")
-        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertEqual(got["dropped"]["screened"], 2)
 
     def test_only_this_threads_numbered_posts_leave_the_hand(self):
         # The catalog already refuses a bool or out-of-range thread number;
