@@ -120,6 +120,11 @@ class PlainTextTest(Scratch):
         # long it runs and on one joined by
         # underscores, while a labelled word with no
         # digit and the same shapes with no label stay.
+        # Two capital letter groups between digit
+        # groups go whole too, in the shape I allow
+        # before the first group, and a year-first
+        # date stays after an identifier or a label,
+        # whichever separator it uses.
         # An email or a URL after a label leaves whole
         # first, as "[address]" or "[url]". The examples
         # are built, not anyone's real identifiers.
@@ -215,6 +220,21 @@ class PlainTextTest(Scratch):
             ('property id abcdefghijklmnopqrstuvwxyzabcd ok', 'property id abcdefghijklmnopqrstuvwxyzabcd ok'),
             ('property id AB_12 ok', 'property id AB_12 ok'),
             ('the code PROP_123456 is mine ok', 'the code PROP_123456 is mine ok'),
+            # Two capital letter groups between digit
+            # groups: I take the whole grouping, never
+            # reject it and hand the identifier back.
+            ('property id 123456 AB CD 123456 ok', 'property id [address] ok'),
+            ('title number DN123456 AB CD 123456 ok', 'title number [address] ok'),
+            # A year-first date is not a group, with a
+            # slash or a dot as well as a hyphen, after
+            # an identifier or after the label itself;
+            # a date with more joined to it is not
+            # just a date and fails closed.
+            ('property id 123456 2026/12/17 ok', 'property id [address] 2026/12/17 ok'),
+            ('property id 123456 2026.12.17 ok', 'property id [address] 2026.12.17 ok'),
+            ('property id 2026/12/17 ok', 'property id 2026/12/17 ok'),
+            ('property id 2026.12.17 ok', 'property id 2026.12.17 ok'),
+            ('property id 2026/12/17-123456 ok', 'property id [address] ok'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
         # A long run of spaces after a label folds

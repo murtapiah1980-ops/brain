@@ -1398,9 +1398,9 @@ plan or folio number out as `[address]`, from one
 table in `chan/reads.py`, a spaced grouping whole,
 however long it runs and underscores and all; an
 email or a URL after a label leaves whole first, as
-`[address]` or `[url]`. A property value, a delivery
-parcel, an auction lot and a number with no label are
-not one and stay. Every
+`[address]` or `[url]`, and a date after one stays. A
+property value, a delivery parcel, an auction lot and
+a number with no label are not one and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

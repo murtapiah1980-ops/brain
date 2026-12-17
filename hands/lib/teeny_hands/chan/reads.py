@@ -81,7 +81,8 @@ def _is_property_number(value: str) -> bool:
     compact = [ch for ch in value if ch.isalnum()]
     return (6 <= len(compact)
             and any(ch.isdigit() for ch in compact)
-            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+            and not re.fullmatch(
+                r"\d{4}[./-]\d{2}[./-]\d{2}", value)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
@@ -94,15 +95,19 @@ def _is_property_number(value: str) -> bool:
 # left standing. A group I take carries a digit, with
 # a short letter group allowed before the first digit
 # group (two, when both are capitals: "AB CD 123456")
-# or between digit groups, so the words after an
+# or between digit groups, in the same shape in both
+# places, so my end check never rejects a complete
+# value for a continuation I cannot take and hand
+# the whole identifier back. The words after an
 # identifier ("... 123456 ok") stay standing. A date
 # or a clock is not a group, after a label or after
-# an identifier. An underscore joins a value the way
+# an identifier, whichever separator a year-first
+# date uses. An underscore joins a value the way
 # a hyphen does ("PROP_123456"), leading and doubled
 # ones included, so no underscore tail is left
 # standing either.
 _PROPERTY_GROUP = (
-    r"(?![0-9]{4}-[0-9]{2}-[0-9]{2}"
+    r"(?![0-9]{4}[./-][0-9]{2}[./-][0-9]{2}"
     r"(?![A-Za-z0-9]|[:/._-]+[A-Za-z0-9]))"
     r"(?![0-9]{1,2}[./-][0-9]{1,2}[./-][0-9]{2,4}"
     r"(?![A-Za-z0-9]|[:/._-]+[A-Za-z0-9]))"
@@ -114,7 +119,7 @@ _PROPERTY_LETTERS = (r"(?:[A-Z]{1,6} [A-Z]{1,6} "
                      r"|[A-Za-z]{1,6} )")
 _PROPERTY_VALUE = (
     r"(" + _PROPERTY_LETTERS + r"?" + _PROPERTY_GROUP
-    + r"(?: (?:[A-Za-z]{1,6} )?" + _PROPERTY_GROUP
+    + r"(?: " + _PROPERTY_LETTERS + r"?" + _PROPERTY_GROUP
     + r")*)"
     r"(?![A-Za-z0-9]|[:/._-]+[A-Za-z0-9]"
     r"| " + _PROPERTY_LETTERS + r"?" + _PROPERTY_GROUP
