@@ -112,7 +112,8 @@ def _is_civil_identifier(value: str) -> bool:
             and (not spaced or all(
                 any(ch.isdigit() for ch in group)
                 or len(group) <= 2
-                for group in value.split(" ")))
+                or (i == 0 and masked)
+                for i, group in enumerate(value.split(" "))))
             and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
@@ -127,12 +128,32 @@ def _is_civil_identifier(value: str) -> bool:
 # separator's alternatives are mutually
 # exclusive, so no whitespace run is ever
 # split across several unbounded fields.
-_CIVIL_VALUE = (r"((?:[*\u2022]{2,}|[xX]{2,})[- ]?\d{3,}"
-                r"|\d{3,8}(?: \d{3,8}){1,5}"
+# A spaced group carries a digit (hyphenated
+# parts and all) or is a short letter prefix,
+# so the capture runs whole over every group
+# of the value -- however many, however wide,
+# whatever case -- and stops before ordinary
+# prose after it ("AB12 CD34 RECEIVED" keeps
+# RECEIVED standing, "AB12 CD34 EF" does not
+# leave EF behind). A masked value may carry
+# further digit groups after its visible tail.
+# A URL after the label is refused whole, so
+# scrub still takes it out with its query
+# instead of the matcher detaching the query.
+_CIVIL_GROUP = (r"(?:[A-Za-z0-9]*\d[A-Za-z0-9]*"
+                r"(?:[-_][A-Za-z0-9]+)*"
+                r"|[A-Za-z]{1,4}[-_][A-Za-z0-9]*\d"
+                r"[A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*)")
+_CIVIL_VALUE = (r"((?![A-Za-z][A-Za-z0-9+.-]*://)"
+                r"(?!(?:www\.)?[A-Za-z0-9-]+"
+                r"(?:\.[A-Za-z0-9-]+)+/)"
+                r"(?:(?:[*\u2022]{2,}|[xX]{2,})[- ]?\d{3,}"
+                r"(?: \d+)*"
+                r"|(?:" + _CIVIL_GROUP + r"|[A-Za-z]{1,2})"
+                r"(?: (?:" + _CIVIL_GROUP + r"|[A-Z]{1,2}))+"
                 r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
-                r"|[A-Z0-9]{2,8}(?: [A-Z0-9]{2,8}){1,5}"
                 r"|[A-Za-z0-9][A-Za-z0-9:/.-]{4,30}[A-Za-z0-9])"
-                r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
+                r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9]))")
 _CIVIL_SEP = (r'(?:\s*["\']\s*[:=]\s*["\']?'
               r'|\s+(?i:is)(?:\s+|\s*[:=]\s*)["\']?'
               r'|\s*[:=]\s*["\']?'
