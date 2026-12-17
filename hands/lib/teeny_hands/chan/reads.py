@@ -272,7 +272,12 @@ def plain(value: Any) -> str:
     # spelled with a non-breaking space, a tab or a repeated
     # space between its groups is the same identifier, and
     # the table only has to know the single-space spelling.
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_tax_identifiers(" ".join(_EMBEDDED.sub("[host]", line).split())), 10_000)))) for line in text.split("\n")]
+    # I take a complete email address out before the tax
+    # table runs too: a tax label or a bare GSTIN inside an
+    # address must not be replaced first, or the bracket I
+    # insert breaks the address and its prefix and domain
+    # survive every later email match.
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_tax_identifiers(_EMAIL.sub("[address]", " ".join(_EMBEDDED.sub("[host]", line).split()))), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

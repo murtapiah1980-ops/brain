@@ -155,6 +155,20 @@ class PlainTextTest(Scratch):
             ("tax id = '123456789' ok", "tax id = '[address]' ok"),
             ('tax id is: 123456789 ok', 'tax id is: [address] ok'),
             ('TIN123456789 ok', 'TIN[address] ok'),
+            # A complete email address goes whole before the
+            # tax table runs: a tax label or a bare GSTIN
+            # inside one must not be replaced first, or the
+            # bracket breaks the address and its prefix and
+            # domain survive. An ordinary email and an
+            # ordinary tax identifier still go as before.
+            ('mail abc-TIN123456789@example.com please',
+             'mail [address] please'),
+            ('mail user@22ABCDE1234F1Z5.example.com please',
+             'mail [address] please'),
+            ('mail 22ABCDE1234F1Z5@example.com please',
+             'mail [address] please'),
+            ('mail me at jane.doe@example.com please',
+             'mail me at [address] please'),
             ('my tax id is pending ok', 'my tax id is pending ok'),
             ('tax id 42 ok', 'tax id 42 ok'),
             ('VAT is 20 percent ok', 'VAT is 20 percent ok'),
