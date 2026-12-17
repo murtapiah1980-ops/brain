@@ -48,6 +48,173 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Lottery and gaming identifiers, one
+#: table for the whole family instead of
+#: one pattern per spelling. scrub.py is
+#: frozen, and none of these shapes
+#: reaches its key-like screen: a lottery
+#: ticket number, a scratch card serial,
+#: a prize claim code or a betting
+#: account number is a short run of
+#: letters, digits, hyphens and spaces,
+#: so the number a lottery, a casino or
+#: a bookmaker asks for, and the handle
+#: a prize is claimed by, left my hand
+#: whole. Each row is a name, its
+#: pattern and the check its value must
+#: pass; a labelled row keeps its label
+#: ("lottery ticket number [key]") and
+#: takes only the value, because the
+#: label is the context a bare shape
+#: lacks: on its own a ticket number or
+#: an account number is just a run of
+#: digits, so there is no bare row (a
+#: gift card or voucher code is the gift
+#: card family's, a membership number
+#: the membership family's, a gaming
+#: licence the professional licence
+#: family's). A lottery fee, a ticket
+#: price, a casino bonus, the winning
+#: numbers and a jackpot amount are not
+#: identifiers and stay. A masked value
+#: ("****67890") is taken too, so the
+#: visible tail does not leave standing,
+#: and a query tail glued to a value
+#: goes with it, so no tail is left.
+
+def _is_lottery_identifier(value: str) -> bool:
+    # A lottery or gaming identifier
+    # carries a digit and is at least
+    # five characters of it (a masked
+    # tail counts its mask); a word after
+    # the label ("lottery ticket is
+    # pending"), a bare year, a date and
+    # a clock are not one, and a URL or
+    # an address after a label is left
+    # for scrub to take whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL whole
+        # but leaves a bare www. host, so
+        # I take that one here, query tail
+        # and all.
+        return True
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
+
+
+_LOTTERY_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|(?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+_LOTTERY_SEP = r'\s*["\']?\s*(?:(?i:is)\s+)?[:=]?\s*["\']?'
+# The ticket, claim or account word
+# after the name is what tells a lottery
+# ticket number from a lottery fee or a
+# jackpot amount, so every row asks for
+# one, or for the compound that names
+# the identifier itself.
+_LOTTERY_SUFFIX = (
+    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|card|serial|ticket|slip"
+    r"|entry|claim|account|player"
+    r"|subscription|draw|barcode"
+    r"|registration)(?![a-z])){0,2}")
+_LOTTERY_SUFFIX1 = _LOTTERY_SUFFIX.replace("{0,2}", "{1,3}")
+_LOTTERY_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the
+        # quotes of a pasted JSON pair, and
+        # the label may be spaced,
+        # hyphenated, underscored or
+        # camelCase. The lookahead refuses
+        # an "@", so an email after a label
+        # still leaves whole as "[address]"
+        # with its local part intact, and a
+        # spaced value's groups each carry
+        # a digit, so the words after it
+        # stay. The named games and houses
+        # first: the lotteries and draws, a
+        # raffle, a sweepstakes, bingo and
+        # keno, and the casino, sportsbook
+        # and poker account a player holds.
+        ("lottery, raffle, casino or poker identifier",
+         r"\b((?:(?i:mega)[\s_-]?(?i:millions)"
+         r"|(?i:powerball|euromillions|eurojackpot"
+         r"|lotto|lottery|keno|bingo|raffle"
+         r"|sweepstakes|casino|sportsbook|poker"
+         r"|gamstop))"
+         + _LOTTERY_SUFFIX1 + _LOTTERY_SEP + r")"
+         + _LOTTERY_VALUE,
+         _is_lottery_identifier),
+        # The spelled-out family: a scratch
+        # or instant ticket, a winning
+        # ticket and the prize claim it is
+        # claimed by, a bet slip, a parlay
+        # or accumulator ticket, a draw
+        # ticket or entry, and the
+        # self-exclusion registration.
+        ("scratch ticket, prize claim or bet slip",
+         r"\b((?:(?i:scratch)[\s_-]?(?i:card|off)"
+         r"(?:[\s_-]?(?i:ticket))?"
+         r"|(?i:instant)[\s_-]?"
+         r"(?:(?i:win)[\s_-]?)?(?i:ticket)"
+         r"|(?i:winning)[\s_-]?(?i:ticket)"
+         r"|(?i:prize)[\s_-]?(?i:claim)"
+         r"|(?i:bet|betting)[\s_-]?(?i:slip)"
+         r"|(?i:sports)[\s_-]?(?i:betting)"
+         r"|(?i:draw)[\s_-]?(?i:ticket|entry)"
+         r"|(?i:parlay)[\s_-]?(?i:ticket)"
+         r"|(?i:accumulator)[\s_-]?(?i:bet)"
+         r"|(?i:self)[\s_-]?(?i:exclusion)"
+         r")"
+         + _LOTTERY_SUFFIX + _LOTTERY_SEP + r")"
+         + _LOTTERY_VALUE,
+         _is_lottery_identifier),
+        # The bare nouns need their ticket,
+        # claim or account word: "my
+        # lottery is 12345678" is an amount
+        # or a count, not a ticket, and a
+        # jackpot amount is the prize, not
+        # the claim, so this row asks for
+        # one.
+        ("gaming, betting, wager or jackpot identifier",
+         r"\b((?i:gaming|gambling|betting|wagering"
+         r"|wager|jackpot|prize)"
+         + _LOTTERY_SUFFIX1 + _LOTTERY_SEP + r")"
+         + _LOTTERY_VALUE,
+         _is_lottery_identifier),
+    )
+)
+
+
+def _take_lottery_identifiers(line: str) -> str:
+    """LINE with every lottery and gaming
+    identifier in _LOTTERY_IDENTIFIERS
+    taken out, before scrub runs."""
+    for _name, pattern, check in _LOTTERY_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +280,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_lottery_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

@@ -1391,7 +1391,15 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+lottery or gaming identifier among them: a labelled lottery or
+lotto ticket number, scratch card serial, raffle or sweepstakes
+entry number, prize or jackpot claim code, casino, gaming or
+betting account number, bet slip or wager id leaves as `[key]`,
+from one table in `chan/reads.py`; a lottery fee, a ticket
+price, a casino bonus, the winning numbers and a number with
+no label are not identifiers and stay.
+Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

@@ -103,6 +103,125 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_lottery_identifiers_are_taken_out_from_one_table(self):
+        # A lottery ticket number, a
+        # scratch card serial, a prize
+        # claim code or a betting account
+        # number is a short run of
+        # letters, digits, hyphens and
+        # spaces, so none of the family
+        # reaches scrub's key-like screen
+        # and the number a lottery, a
+        # casino or a bookmaker asks for,
+        # and the handle a prize is
+        # claimed by, left whole. I take
+        # every spelling out from one
+        # table; the label is what tells a
+        # real one from a lookalike -- a
+        # lottery fee, a ticket price, a
+        # casino bonus, the winning
+        # numbers -- which stays standing.
+        # The examples are built, not
+        # anyone's real numbers.
+        for text, expected in (
+            ('my lottery ticket number is LT1234567890', 'my lottery ticket number is [key]'),
+            ('lottery ticket serial number LT1234567890', 'lottery ticket serial number [key]'),
+            ('lottery ticket LT1234567890', 'lottery ticket [key]'),
+            ('lotto ticket number LT12345678', 'lotto ticket number [key]'),
+            ('powerball ticket number PB12345678', 'powerball ticket number [key]'),
+            ('mega millions ticket number MM12345678', 'mega millions ticket number [key]'),
+            ('euromillions ticket number EM12345678', 'euromillions ticket number [key]'),
+            ('eurojackpot ticket number EJ12345678', 'eurojackpot ticket number [key]'),
+            ('lottery account number LA12345678', 'lottery account number [key]'),
+            ('lottery player id LP12345678', 'lottery player id [key]'),
+            ('lottery subscription number LS12345678', 'lottery subscription number [key]'),
+            ('lottery claim number LC12345678', 'lottery claim number [key]'),
+            ('draw ticket number DT12345678', 'draw ticket number [key]'),
+            ('draw entry number DE12345678', 'draw entry number [key]'),
+            ('keno ticket number KN12345678', 'keno ticket number [key]'),
+            ('scratch card number SC1234567890', 'scratch card number [key]'),
+            ('scratchcard serial number SC1234567890', 'scratchcard serial number [key]'),
+            ('scratch-off ticket number SC12345678', 'scratch-off ticket number [key]'),
+            ('scratch card SC12345678', 'scratch card [key]'),
+            ('instant ticket number IT12345678', 'instant ticket number [key]'),
+            ('instant win ticket number IT12345678', 'instant win ticket number [key]'),
+            ('raffle ticket number RF12345678', 'raffle ticket number [key]'),
+            ('sweepstakes entry number SW12345678', 'sweepstakes entry number [key]'),
+            ('sweepstakes entry code SW12345678', 'sweepstakes entry code [key]'),
+            ('prize claim number PC12345678', 'prize claim number [key]'),
+            ('prize claim code PC12345678', 'prize claim code [key]'),
+            ('jackpot claim number JC12345678', 'jackpot claim number [key]'),
+            ('winning ticket number WT12345678', 'winning ticket number [key]'),
+            ('winning ticket claim code WT12345678', 'winning ticket claim code [key]'),
+            ('bingo ticket number BG12345678', 'bingo ticket number [key]'),
+            ('bingo card number BG12345678', 'bingo card number [key]'),
+            ('casino account number CA12345678', 'casino account number [key]'),
+            ('casino player id CP12345678', 'casino player id [key]'),
+            ('gaming account number GA12345678', 'gaming account number [key]'),
+            ('gambling account number GA12345678', 'gambling account number [key]'),
+            ('betting account number BA12345678', 'betting account number [key]'),
+            ('sportsbook account number SB12345678', 'sportsbook account number [key]'),
+            ('sports betting account number SB12345678', 'sports betting account number [key]'),
+            ('wagering account number WA12345678', 'wagering account number [key]'),
+            ('poker account number PK12345678', 'poker account number [key]'),
+            ('poker player id PK12345678', 'poker player id [key]'),
+            ('bet slip number BS12345678', 'bet slip number [key]'),
+            ('betting slip id BS12345678', 'betting slip id [key]'),
+            ('wager id WG12345678', 'wager id [key]'),
+            ('wager number WG12345678', 'wager number [key]'),
+            ('parlay ticket number PT12345678', 'parlay ticket number [key]'),
+            ('accumulator bet id AB12345678', 'accumulator bet id [key]'),
+            ('gamstop id GS12345678', 'gamstop id [key]'),
+            ('self-exclusion registration number SE12345678', 'self-exclusion registration number [key]'),
+            ('lottery_ticket_number=LT1234567890', 'lottery_ticket_number=[key]'),
+            ('lotteryTicketNumber: LT1234567890', 'lotteryTicketNumber: [key]'),
+            ('"lottery ticket number": "LT1234567890"', '"lottery ticket number": "[key]"'),
+            ('lottery-ticket-number LT1234567890', 'lottery-ticket-number [key]'),
+            ('Lottery Ticket Number LT1234567890', 'Lottery Ticket Number [key]'),
+            ('lottery ticket number lt12345d', 'lottery ticket number [key]'),
+            ('lottery ticket number ****67890', 'lottery ticket number [key]'),
+            ('scratch card number xx-1234567', 'scratch card number [key]'),
+            ('lottery ticket number LT1234567890.', 'lottery ticket number [key].'),
+            ('lottery ticket number LT12345678, casino account number CA12345678', 'lottery ticket number [key], casino account number [key]'),
+            ('lottery ticket number 1234 5678 9012', 'lottery ticket number [key]'),
+            ('lottery ticket number ab12 cd34 ef56', 'lottery ticket number [key]'),
+            ('lottery ticket number AB12 CD34 EF56', 'lottery ticket number [key]'),
+            ('prize claim code PC12345678?ref=abc123', 'prize claim code [key]'),
+            ('lottery ticket number https://example.com/claim?id=LT12345678', 'lottery ticket number [url]'),
+            ('lottery ticket number john.doe@example.com', 'lottery ticket number [address]'),
+            ('lottery ticket number www.example.com/claim?id=LT12345678', 'lottery ticket number [key]'),
+            ('prize claim code PC12345678&ref=abc123', 'prize claim code [key]'),
+            ('lottery fee 12345678', 'lottery fee 12345678'),
+            ('lottery ticket price 12345678', 'lottery ticket price 12345678'),
+            ('scratch card price 12345678', 'scratch card price 12345678'),
+            ('casino bonus 12345678', 'casino bonus 12345678'),
+            ('poker hand 12345678', 'poker hand 12345678'),
+            ('bingo night 12345678', 'bingo night 12345678'),
+            ('betting odds 12345678', 'betting odds 12345678'),
+            ('raffle prize 12345678', 'raffle prize 12345678'),
+            ('sweepstakes winner 12345678', 'sweepstakes winner 12345678'),
+            ('jackpot amount 12345678', 'jackpot amount 12345678'),
+            ('my lottery is 12345678', 'my lottery is 12345678'),
+            ('winning numbers 12 34 56 78', 'winning numbers 12 34 56 78'),
+            ('lottery draw 2026', 'lottery draw 2026'),
+            ('lottery ticket is pending', 'lottery ticket is pending'),
+            ('casino account is active', 'casino account is active'),
+            ('lottery ticket 2026', 'lottery ticket 2026'),
+            ('draw ticket number 2026-01-01', 'draw ticket number 2026-01-01'),
+            ('gaming licence number GL12345678', 'gaming licence number GL12345678'),
+            ('gift card number GC1234567890', 'gift card number GC1234567890'),
+            ('voucher code VC12345678', 'voucher code VC12345678'),
+            ('membership number MB12345678', 'membership number MB12345678'),
+            ('bonus code BN12345678', 'bonus code BN12345678'),
+            ('ticket number TK12345678', 'ticket number TK12345678'),
+            ('account number AC12345678', 'account number AC12345678'),
+            ('player id PL12345678', 'player id PL12345678'),
+            ('the lottery letter came today', 'the lottery letter came today'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
