@@ -1396,10 +1396,13 @@ firearm identifier among them: a labelled firearm, gun, rifle or
 pistol serial, registration, licence or permit number, an FFL or
 federal firearms licence number, a concealed carry permit, FOID
 card, NFA tax stamp or NICS transaction number leaves as `[key]`,
-from one table in `chan/reads.py`; a gun price, a gun count, a
-rifle model, a hunting or fishing licence and a number with no
-label are not identifiers and stay, and a URL after a label
-still leaves whole as `[url]`, query and all. Every
+from one table in `chan/reads.py`, a possessive label ("my gun's
+serial number", "the serial number of my gun") among them; a gun
+price, a gun count, a licence fee, a rifle model, a hunting or
+fishing licence and a number with no label are not identifiers
+and stay, and a URL, an email or a long key-like string leaves
+whole before the table runs, so the table cannot split one and
+leave its head standing. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

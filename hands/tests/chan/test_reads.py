@@ -222,6 +222,43 @@ class PlainTextTest(Scratch):
             ('gunLicenceNumberGL123456', 'gunLicenceNumber[key]'),
             ('gun permit number https://a.co/12345?token=abc123', 'gun permit number [url]'),
             ('gun licence' + ' ' * 500 + '!', 'gun licence !'),
+            # A possessive label and the number
+            # "of my gun" name the same firearm,
+            # and I take those too; a possessive
+            # price and another thing's serial
+            # stay standing.
+            ("my gun's serial number is ABC123456", "my gun's serial number is [key]"),
+            ("firearm's licence number FL123456", "firearm's licence number [key]"),
+            ('my gun\u2019s serial number is ABC123456', 'my gun\u2019s serial number is [key]'),
+            ("concealed carry permit's number CC123456", "concealed carry permit's number [key]"),
+            ('serial number of my gun is ABC123456', 'serial number of my gun is [key]'),
+            ('licence number of my firearm is FL123456', 'licence number of my firearm is [key]'),
+            ("my gun's price is 12345678", "my gun's price is 12345678"),
+            ('serial number of my car is ABC123456', 'serial number of my car is ABC123456'),
+            # No spaced group of mine is a fee, a
+            # price, a cost or a count, however
+            # short the number after it, and a
+            # spaced value stops before "and" and
+            # my next label, so both identifiers
+            # in one line go.
+            ('firearm licence fee 12345', 'firearm licence fee 12345'),
+            ('gun permit price 12345', 'gun permit price 12345'),
+            ('gun licence cost 12345', 'gun licence cost 12345'),
+            ('gun licence count 12345', 'gun licence count 12345'),
+            ('gun serial number AB123 and gun licence number GL123456', 'gun serial number [key] and gun licence number [key]'),
+            ('gun serial number ab123 gun licence number gl123456', 'gun serial number [key] gun licence number [key]'),
+            # An email and a long key-like string
+            # go whole before my table runs, even
+            # with my label glued inside one, so
+            # I cannot split one and leave its
+            # head standing.
+            ('mail jane.gunLicenceNumberGL123456+tag@example.com please', 'mail [address] please'),
+            ('aaaaaaaaaa-gunLicenceNumberGL123456', '[redacted]'),
+            # A short word my screens would drop
+            # a post for stays standing beside my
+            # [key], so the screen still sees it.
+            ('gun serial number abc123 nazi', 'gun serial number [key] nazi'),
+            ('gun licence number nazi 123456', 'gun licence number nazi [key]'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 

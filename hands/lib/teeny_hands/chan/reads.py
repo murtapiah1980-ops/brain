@@ -104,18 +104,42 @@ def _is_firearm_identifier(value: str) -> bool:
 # the same serial as "SG 1234 AB"), and
 # a masked value keeps its grouped tail
 # ("****1234-AB"), so no tail of mine
-# is left standing after "[key]".
+# is left standing after "[key]". No
+# spaced group of mine is a fee, a price,
+# a cost or a count, in any position, and
+# none is "and" or the start of my next
+# label either: "gun serial number AB123
+# and gun licence number GL123456" holds
+# two identifiers, and I take both, not
+# the first with the second's label
+# swallowed into its value.
+_FIREARM_NOT_VALUE = (
+    r"(?!(?i:fee|price|cost|count|and"
+    r"|firearms?|guns?|rifles?|pistols?"
+    r"|handguns?|shotguns?|revolvers?"
+    r"|carbines?|weapons?|arms|suppressors?"
+    r"|silencers?|serial|licen[cs]e|permit"
+    r"|certificate|number|ffl|ccw|chl|cwp"
+    r"|foid|nfa|nics|atf|carry|tax|stamp"
+    r"|concealed|federal|background)\b)")
 _FIREARM_VALUE = (
     r"((?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
     r"(?:[-_][A-Za-z0-9]{2,})*"
     r"|\d{3,10}(?: \d{2,10}){1,5}"
     r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
-    r"|(?!(?i:fee|price|cost|count)\b)"
-    r"[A-Za-z0-9]{2,6}(?: [A-Za-z0-9]{2,6}){0,3}"
-    r" \d{7,12}(?: [A-Za-z0-9]{2,6}){0,3}"
+    r"|" + _FIREARM_NOT_VALUE
+    + r"[A-Za-z0-9]{2,6}"
+    r"(?: " + _FIREARM_NOT_VALUE
+    + r"[A-Za-z0-9]{2,6}){0,3}"
+    r" \d{7,12}"
+    r"(?: " + _FIREARM_NOT_VALUE
+    + r"[A-Za-z0-9]{2,6}){0,3}"
     r"|[A-Za-z0-9]{7,12}"
     r"(?: [A-Za-z0-9]{0,11}\d[A-Za-z0-9]{0,11}){1,5}"
-    r"|[A-Za-z0-9]{2,6}(?: [A-Za-z0-9]{2,6}){1,5}"
+    r"|" + _FIREARM_NOT_VALUE
+    + r"[A-Za-z0-9]{2,6}"
+    r"(?: " + _FIREARM_NOT_VALUE
+    + r"[A-Za-z0-9]{2,6}){1,5}"
     r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
     r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
 # I match each run of spaces in one
@@ -138,9 +162,23 @@ _FIREARM_SEP = (
 #: I take a URL out whole before my table
 #: runs, as scrub would have, so my value
 #: pattern cannot eat a URL's head and
-#: leave its query standing behind it.
+#: leave its query standing behind it. I
+#: take an email and a long key-like string
+#: out whole first for the same reason: a
+#: label glued inside one
+#: ("jane.gunLicenceNumberGL123456+tag@"
+#: "example.com", a 32-plus run with my
+#: label hyphenated into it) is scrub's to
+#: take whole, and my table rewriting its
+#: middle would leave its head standing
+#: where scrub would have left nothing.
 _FIREARM_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+",
                           re.IGNORECASE)
+_FIREARM_EMAIL = re.compile(
+    r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
+_FIREARM_KEYISH = re.compile(
+    r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)"
+    r"[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{32,}")
 # The document word after the firearm is
 # what tells a gun licence number from a
 # gun price or a gun count, so every row
@@ -161,17 +199,32 @@ _FIREARM_IDENTIFIERS = tuple(
         # "@", so an email after a label still
         # leaves whole as "[address]" with its
         # local part intact.
+        # A possessive names the same firearm
+        # ("my gun's serial number is ...",
+        # "firearm's licence number ..."), and
+        # so does the number "of my gun": I
+        # take those labels too, or the common
+        # phrasing walks past my whole table.
         ("firearm, gun, rifle or pistol serial, licence or permit",
-         r"\b((?i:firearms?|guns?|rifles?|pistols?"
+         r"\b((?:(?i:firearms?|guns?|rifles?|pistols?"
          r"|handguns?|shotguns?|revolvers?|carbines?"
          r"|muzzleloaders?|airguns?|weapons?|arms"
-         r"|suppressors?|silencers?)"
+         r"|suppressors?|silencers?)(?:['\u2019]s?)?"
          r"(?:[\s_-]?(?i:dealer|owner|import|export"
          r"|purchase|transfer|sale))?"
          r"(?:[\s_-]?(?i:serial|registration"
          r"|licen[cs]e|permit|certificate"
          r"|identification|background[\s_-]?check)"
+         r"(?:['\u2019]s)?"
          + _FIREARM_SUFFIX + r"|" + _FIREARM_SUFFIX1 + r")"
+         r"|(?i:serial|registration|licen[cs]e|permit)"
+         r"[\s_-]?(?i:number|no\.?|id)[\s_-]+(?i:of)"
+         r"[\s_-]+(?:(?i:my|the|a|an|this|that|his"
+         r"|her|their)[\s_-]+)?"
+         r"(?i:firearms?|guns?|rifles?|pistols?"
+         r"|handguns?|shotguns?|revolvers?|carbines?"
+         r"|muzzleloaders?|airguns?|weapons?"
+         r"|suppressors?|silencers?)(?:['\u2019]s?)?)"
          + _FIREARM_SEP + r")" + _FIREARM_VALUE,
          _is_firearm_identifier),
         # The named licences, permits and
@@ -200,7 +253,7 @@ _FIREARM_IDENTIFIERS = tuple(
          r"|(?i:tax)[\s_-]?(?i:stamp)"
          r"|(?i:nics)(?:[\s_-]?(?i:transaction))?"
          r"|(?i:background)[\s_-]?(?i:check)"
-         r"[\s_-]?(?i:transaction))"
+         r"[\s_-]?(?i:transaction))(?:['\u2019]s)?"
          + _FIREARM_SUFFIX + _FIREARM_SEP + r")"
          + _FIREARM_VALUE,
          _is_firearm_identifier),
@@ -213,10 +266,35 @@ def _take_firearm_identifiers(line: str) -> str:
     _FIREARM_IDENTIFIERS taken out, before
     scrub runs."""
     line = _FIREARM_URL.sub("[url]", line)
+    line = _FIREARM_EMAIL.sub("[address]", line)
+    line = _FIREARM_KEYISH.sub("[redacted]", line)
     for _name, pattern, check in _FIREARM_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
+            value = match.group(2)
+            if not check(value):
+                return match.group(0)
+            if " " in value:
+                # A short word my screens would
+                # drop a post for is not part of
+                # my identifier to swallow: I
+                # leave it standing, so the
+                # screen still sees it and drops
+                # the post as it would have
+                # before my table ran, and I take
+                # the rest of my value out.
+                tokens = value.split(" ")
+                bad = [token.isalpha()
+                       and not clean(token)
+                       for token in tokens]
+                if any(bad):
+                    parts: list[str] = []
+                    for token, is_bad in zip(tokens, bad):
+                        if is_bad:
+                            parts.append(token)
+                        elif not parts or parts[-1] != "[key]":
+                            parts.append("[key]")
+                    return match.group(1) + " ".join(parts)
+            return match.group(1) + "[key]"
         line = pattern.sub(out, line)
     return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
