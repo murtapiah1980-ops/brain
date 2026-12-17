@@ -103,6 +103,71 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_property_and_parcel_identifiers_are_taken_out_from_one_table(self):
+        # A property or parcel identifier is an address:
+        # a parcel, title or cadastral number is a short
+        # run of letters, digits, hyphens, dots and
+        # slashes, so none of the family reaches scrub's
+        # key-like screen and a poster's home left my
+        # hand whole. I take every spelling out from one
+        # table; the label is what tells a real one from
+        # a lookalike -- a property value, a head count,
+        # a delivery parcel, an auction lot -- which
+        # stays standing. The examples are built, not
+        # anyone's real identifiers.
+        for text, expected in (
+            ('assessor parcel number 123-45-678.901 ok', 'assessor parcel number [address] ok'),
+            ("assessor's parcel number: 123456789012 ok", "assessor's parcel number: [address] ok"),
+            ('APN 123-456-78-901 ok', 'APN [address] ok'),
+            ('land parcel id LP-1234567 ok', 'land parcel id [address] ok'),
+            ('parcel identification number 12-34-56-7890 ok', 'parcel identification number [address] ok'),
+            ('property id PROP123456 ok', 'property id [address] ok'),
+            ('property number 123456789 ok', 'property number [address] ok'),
+            ('property reference PR-2026-12345 ok', 'property reference [address] ok'),
+            ('unique property reference number 100012345678 ok', 'unique property reference number [address] ok'),
+            ('UPRN 100012345678 ok', 'UPRN [address] ok'),
+            ('property index number 12-34-567-890 ok', 'property index number [address] ok'),
+            ('"uprn": "100012345678" ok', '"uprn": "[address]" ok'),
+            ('land registry title number DN123456 ok', 'land registry title number [address] ok'),
+            ('title number TGL1234567 ok', 'title number [address] ok'),
+            ('title deed number TD-2026-1234 ok', 'title deed number [address] ok'),
+            ('deed number D123456789 ok', 'deed number [address] ok'),
+            ('certificate of title number CT-1234567 ok', 'certificate of title number [address] ok'),
+            ('registered title number RT12345678 ok', 'registered title number [address] ok'),
+            ('freehold title number FH-123456 ok', 'freehold title number [address] ok'),
+            ('leasehold title reference LH1234567 ok', 'leasehold title reference [address] ok'),
+            ('strata title number ST-1234567 ok', 'strata title number [address] ok'),
+            ('sectional title number SCT123456 ok', 'sectional title number [address] ok'),
+            ('unit title reference UT-2026-12345 ok', 'unit title reference [address] ok'),
+            ('Torrens title number TT1234567 ok', 'Torrens title number [address] ok'),
+            ('"title_number": "DN123456" ok', '"title_number": "[address]" ok'),
+            ('cadastral reference 1234567AB1234C0001AB ok', 'cadastral reference [address] ok'),
+            ('cadastral number CAD-123456 ok', 'cadastral number [address] ok'),
+            ('cadastral parcel identifier CPI1234567 ok', 'cadastral parcel identifier [address] ok'),
+            ('deposited plan number DP1234567 ok', 'deposited plan number [address] ok'),
+            ('survey plan number SP-2026-1234 ok', 'survey plan number [address] ok'),
+            ('strata plan number SP12345678 ok', 'strata plan number [address] ok'),
+            ('lot and plan 12/SP123456 ok', 'lot and plan [address] ok'),
+            ('title folio number TF-123456 ok', 'title folio number [address] ok'),
+            ('land folio number LF1234567 ok', 'land folio number [address] ok'),
+            ('my property id is pending ok', 'my property id is pending ok'),
+            ('property id 42 ok', 'property id 42 ok'),
+            ('property value is 123456 ok', 'property value is 123456 ok'),
+            ('property count 123456 ok', 'property count 123456 ok'),
+            ('parcel id P123456789 ok', 'parcel id P123456789 ok'),
+            ('lot number 123456 ok', 'lot number 123456 ok'),
+            ('cadastral reference is pending ok', 'cadastral reference is pending ok'),
+            ('cadastral map shows 123456 plots ok', 'cadastral map shows 123456 plots ok'),
+            ('the deed is signed today ok', 'the deed is signed today ok'),
+            ('the title is 123456 pages ok', 'the title is 123456 pages ok'),
+            ('property id 2026-12-17 ok', 'property id 2026-12-17 ok'),
+            ('UPRN is pending ok', 'UPRN is pending ok'),
+            ('the number DN123456 is mine ok', 'the number DN123456 is mine ok'),
+            ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
