@@ -92,19 +92,55 @@ def _is_firearm_identifier(value: str) -> bool:
     return ((5 <= len(compact) <= 32
              or (masked and 3 <= len(compact) <= 32))
             and any(ch.isdigit() for ch in compact)
-            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+            and not re.fullmatch(
+                r"\d{4}[./-]\d{1,2}[./-]\d{1,2}", value)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
 
 
-_FIREARM_VALUE = (r"((?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
-                  r"|\d{3,6}(?: \d{3,6}){1,4}"
-                  r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
-                  r"|[A-Z0-9]{2,6}(?: [A-Z0-9]{2,6}){1,5}"
-                  r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-                  r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
-_FIREARM_SEP = r'\s*["\']?\s*(?:(?i:is)\s+)?[:=]?\s*["\']?'
+# I read a spaced value whole, in lower
+# case as well as upper ("sg 1234 ab" is
+# the same serial as "SG 1234 AB"), and
+# a masked value keeps its grouped tail
+# ("****1234-AB"), so no tail of mine
+# is left standing after "[key]".
+_FIREARM_VALUE = (
+    r"((?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
+    r"(?:[-_][A-Za-z0-9]{2,})*"
+    r"|\d{3,10}(?: \d{2,10}){1,5}"
+    r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
+    r"|(?!(?i:fee|price|cost|count)\b)"
+    r"[A-Za-z0-9]{2,6}(?: [A-Za-z0-9]{2,6}){0,3}"
+    r" \d{7,12}(?: [A-Za-z0-9]{2,6}){0,3}"
+    r"|[A-Za-z0-9]{7,12}"
+    r"(?: [A-Za-z0-9]{0,11}\d[A-Za-z0-9]{0,11}){1,5}"
+    r"|[A-Za-z0-9]{2,6}(?: [A-Za-z0-9]{2,6}){1,5}"
+    r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+    r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
+# I match each run of spaces in one
+# place only, so a long run after my
+# label cannot be split among optional
+# tokens and stall my read; and with no
+# separator at all I refuse a value that
+# starts with a lower-case letter, so a
+# longer word my label is only the start
+# of ("gun serializable12345", "gun
+# identity12345") stays whole, while a
+# camelCase label glued to its value
+# ("gunLicenceNumberGL123456") still goes.
+_FIREARM_SEP = (
+    r'(?:\s+(?:["\']\s*)?(?:(?i:is)\s+)?'
+    r'(?:[:=]\s*)?["\']?'
+    r'|["\']?\s*[:=]\s*["\']?'
+    r'|["\']'
+    r'|(?![a-z]))')
+#: I take a URL out whole before my table
+#: runs, as scrub would have, so my value
+#: pattern cannot eat a URL's head and
+#: leave its query standing behind it.
+_FIREARM_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+",
+                          re.IGNORECASE)
 # The document word after the firearm is
 # what tells a gun licence number from a
 # gun price or a gun count, so every row
@@ -176,6 +212,7 @@ def _take_firearm_identifiers(line: str) -> str:
     """LINE with every firearm identifier in
     _FIREARM_IDENTIFIERS taken out, before
     scrub runs."""
+    line = _FIREARM_URL.sub("[url]", line)
     for _name, pattern, check in _FIREARM_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
             return (match.group(1) + "[key]"

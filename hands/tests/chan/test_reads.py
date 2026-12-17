@@ -199,6 +199,29 @@ class PlainTextTest(Scratch):
             ('gun licence number 2020-01-01', 'gun licence number 2020-01-01'),
             ('the gun licence came today', 'the gun licence came today'),
             ('12345678', '12345678'),
+            # I take a spaced serial in lower
+            # case too, and my whole spaced or
+            # masked value goes, tail and all;
+            # my dates, my longer words and a
+            # URL after my label stay whole.
+            ('shotgun serial number sg 1234 ab', 'shotgun serial number [key]'),
+            ('pistol serial number abc 123 def', 'pistol serial number [key]'),
+            ('gun licence number gl 123456', 'gun licence number [key]'),
+            ('concealed carry permit number cc 123456', 'concealed carry permit number [key]'),
+            ('gun licence is pending review', 'gun licence is pending review'),
+            ('gun serial number 2020/01/01', 'gun serial number 2020/01/01'),
+            ('gun serial number 2020.01.01', 'gun serial number 2020.01.01'),
+            ('gun serial number ****1234-AB', 'gun serial number [key]'),
+            ('gun serial number ****1234-ab', 'gun serial number [key]'),
+            ('gun serial number 1234567 1234', 'gun serial number [key]'),
+            ('gun serial number ABC1234 5678', 'gun serial number [key]'),
+            ('shotgun serial number sg 1234567 ab', 'shotgun serial number [key]'),
+            ('gun licence number gl 12345678', 'gun licence number [key]'),
+            ('gun serializable12345', 'gun serializable12345'),
+            ('gun identity12345', 'gun identity12345'),
+            ('gunLicenceNumberGL123456', 'gunLicenceNumber[key]'),
+            ('gun permit number https://a.co/12345?token=abc123', 'gun permit number [url]'),
+            ('gun licence' + ' ' * 500 + '!', 'gun licence !'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 

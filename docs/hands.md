@@ -1398,7 +1398,8 @@ federal firearms licence number, a concealed carry permit, FOID
 card, NFA tax stamp or NICS transaction number leaves as `[key]`,
 from one table in `chan/reads.py`; a gun price, a gun count, a
 rifle model, a hunting or fishing licence and a number with no
-label are not identifiers and stay. Every
+label are not identifiers and stay, and a URL after a label
+still leaves whole as `[url]`, query and all. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
