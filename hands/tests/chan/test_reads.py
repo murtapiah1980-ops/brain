@@ -102,6 +102,49 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
                          "aa:bb-cc:dd-ee:ff")
 
+    def test_utility_identifiers_are_taken_out_from_one_table(self):
+        # A utility or service account identifier is an address:
+        # an account or meter number is a short run of letters,
+        # digits and hyphens, so none of the family reaches
+        # scrub's key-like screen and a poster's supply account
+        # left my hand whole. I take every spelling out from one
+        # table; the label is what tells a real one from a
+        # lookalike -- a meter reading, a bill amount, a bare
+        # count -- which stays standing. The examples are built,
+        # not anyone's real identifiers.
+        for text, expected in (
+            ('my utility account number is UT-48291037 ok', 'my utility account number is [address] ok'),
+            ('electric account number: 1234567890 ok', 'electric account number: [address] ok'),
+            ('gas account no. GAS-2026-8841 ok', 'gas account no. [address] ok'),
+            ('water utility account id WTR88412093 ok', 'water utility account id [address] ok'),
+            ('energy customer account number EN-77120934 ok', 'energy customer account number [address] ok'),
+            ('"utility_account_number": "UT48291037" ok', '"utility_account_number": "[address]" ok'),
+            ('"electric_account_number": "1234567890" ok', '"electric_account_number": "[address]" ok'),
+            ('utility account number 123456 7890 renews soon ok', 'utility account number [address] renews soon ok'),
+            ('meter number 1234 5678 9012 ok', 'meter number [address] ok'),
+            ('broadband account number BB-77120934 ok', 'broadband account number [address] ok'),
+            ('internet service account number INT-55231098 ok', 'internet service account number [address] ok'),
+            ('mobile account number MOB-31029485 ok', 'mobile account number [address] ok'),
+            ('service account number SVC-66412093 ok', 'service account number [address] ok'),
+            ('smart meter serial number SM-99887766 ok', 'smart meter serial number [address] ok'),
+            ('gas meter number GM12345678 ok', 'gas meter number [address] ok'),
+            ('meter point reference 1234567890123 ok', 'meter point reference [address] ok'),
+            ('MPAN: 1234567890123 ok', 'MPAN: [address] ok'),
+            ('"mprn": "1234567890" ok', '"mprn": "[address]" ok'),
+            ('premise number PRM-2026-004512 ok', 'premise number [address] ok'),
+            ('service point id SP-00998877 ok', 'service point id [address] ok'),
+            ('the utility account is expensive ok', 'the utility account is expensive ok'),
+            ('utility account number is pending ok', 'utility account number is pending ok'),
+            ('meter reading is 123456 ok', 'meter reading is 123456 ok'),
+            ('meter number 42 ok', 'meter number 42 ok'),
+            ('utility account number 2026-12-16 ok', 'utility account number 2026-12-16 ok'),
+            ('the gas meter is leaking ok', 'the gas meter is leaking ok'),
+            ('electric bill is 123456 ok', 'electric bill is 123456 ok'),
+            ('the number UT48291037 is mine ok', 'the number UT48291037 is mine ok'),
+            ('meet at 12:34:56 on 2026-12-16', 'meet at 12:34:56 on 2026-12-16'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
 
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):

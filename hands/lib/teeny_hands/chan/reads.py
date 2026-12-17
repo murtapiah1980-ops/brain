@@ -48,6 +48,88 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Utility and service account identifiers, one table for the
+#: whole family instead of one pattern per spelling. scrub.py is
+#: frozen, and none of these shapes reaches its key-like screen:
+#: a utility account or meter number is a short run of letters,
+#: digits and hyphens, so a poster's supply account left my hand
+#: whole -- the number a supplier would ask for first, and the
+#: one that ties a post to a home. Each row is a name, its
+#: pattern and the check its value must pass; a labelled row
+#: keeps its label ("utility account number [address]") and
+#: takes only the value, because the label is the context a bare
+#: shape lacks: on its own an account number is just
+#: alphanumerics, so I take no bare row. A meter reading is not
+#: a meter number and stays, and so does a bill amount.
+
+def _is_utility_number(value: str) -> bool:
+    # A utility, service, meter or supply-point number carries
+    # a digit and is at least six characters of it; a word after
+    # the label ("utility account number is pending"), a bare
+    # count ("meter number 42") and a date are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    return (6 <= len(compact) <= 20
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
+
+
+_UTILITY_VALUE = (r"(\d{2,6}(?: \d{2,6}){1,4}"
+                  r"|[A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
+                  r"(?![A-Za-z0-9-])")
+_UTILITY_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+_UTILITY_KIND = (r"(?:(?i:utility|electric|electricity|gas|water|"
+                 r"sewer|energy|power|heating)[\s_-])")
+_UTILITY_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an equals, the word
+        # "is", or the quotes of a pasted JSON pair.
+        ("utility account number",
+         r"\b((?i:" + _UTILITY_KIND +
+         r"(?:customer[\s_-])?(?:utility[\s_-])?"
+         r"(?:account|acct)[\s_-]"
+         r"(?:number|no\.?|#|id|reference|ref\.?))"
+         + _UTILITY_SEP + r")" + _UTILITY_VALUE,
+         _is_utility_number),
+        ("service account number",
+         r"\b((?i:(?:broadband|internet|cable|mobile|cellular|"
+         r"telecom)[\s_-](?:service[\s_-])?"
+         r"(?:account|acct)[\s_-]"
+         r"(?:number|no\.?|#|id|reference|ref\.?)"
+         r"|service[\s_-](?:account|acct)[\s_-]"
+         r"(?:number|no\.?|#|id|reference|ref\.?))"
+         + _UTILITY_SEP + r")" + _UTILITY_VALUE,
+         _is_utility_number),
+        ("meter number",
+         r"\b((?i:(?:smart[\s_-]|electric[\s_-]|gas[\s_-]|"
+         r"water[\s_-])?meter[\s_-]"
+         r"(?:serial[\s_-](?:number|no\.?|#|id)"
+         r"|point[\s_-](?:reference|ref\.?|number|no\.?|#|id)"
+         r"|number|no\.?|#|id|reference|ref\.?)"
+         r"|(?:MPAN|MPRN)(?:[\s_-](?:number|no\.?|#|id))?)"
+         + _UTILITY_SEP + r")" + _UTILITY_VALUE,
+         _is_utility_number),
+        ("supply point number",
+         r"\b((?i:(?:premise|service[\s_-]point|"
+         r"supply[\s_-]point)[\s_-]"
+         r"(?:number|no\.?|#|id|reference|ref\.?))"
+         + _UTILITY_SEP + r")" + _UTILITY_VALUE,
+         _is_utility_number),
+    )
+)
+
+
+def _take_utility_identifiers(line: str) -> str:
+    """LINE with every utility or service account identifier in
+    _UTILITY_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _UTILITY_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[address]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
+
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +195,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_utility_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
