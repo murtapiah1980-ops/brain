@@ -103,6 +103,72 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_warranty_repair_and_return_identifiers_are_taken_out_from_one_table(self):
+        # A warranty number, a repair reference or a
+        # return authorisation is a short run of
+        # letters, digits, hyphens and spaces, so
+        # none of the family reaches scrub's key-like
+        # screen and who owns what left whole -- the
+        # number names the cover and the repair. I
+        # take every spelling out from one table; the
+        # label is what tells a real one from a
+        # lookalike -- a period, a price, a cost --
+        # which stays standing. The examples are
+        # built, not anyone's real numbers.
+        for text, expected in (
+            ('warranty number WA12345678 ok', 'warranty number [key] ok'),
+            ('warranty reference WA-2026-12345 ok', 'warranty reference [key] ok'),
+            ('extended warranty number EW123456789 ok', 'extended warranty number [key] ok'),
+            ('manufacturer warranty reference MW12345678 ok', 'manufacturer warranty reference [key] ok'),
+            ('warranty registration number WR123456789 ok', 'warranty registration number [key] ok'),
+            ('warranty claim reference WC-2026-1234 ok', 'warranty claim reference [key] ok'),
+            ('guarantee reference GT12345678 ok', 'guarantee reference [key] ok'),
+            ('guarantee registration number GR123456789 ok', 'guarantee registration number [key] ok'),
+            ('product registration number PR12345678 ok', 'product registration number [key] ok'),
+            ('warranty: WA1234567890 ok', 'warranty: [key] ok'),
+            ('warranty number is WA12345678 ok', 'warranty number is [key] ok'),
+            ('WARRANTY NUMBER 123456789012 ok', 'WARRANTY NUMBER [key] ok'),
+            ('"warranty_number": "123456789012" ok', '"warranty_number": "[key]" ok'),
+            ('"warrantyNumber": "WA12345678" ok', '"warrantyNumber": "[key]" ok'),
+            ('warranty number 1234 5678 9012 ok', 'warranty number [key] ok'),
+            ('repair reference RP12345678 ok', 'repair reference [key] ok'),
+            ('repair job number RJ-2026-12345 ok', 'repair job number [key] ok'),
+            ('repair order number RO123456789 ok', 'repair order number [key] ok'),
+            ('repair ticket id RT12345678 ok', 'repair ticket id [key] ok'),
+            ('service job reference SJ123456789 ok', 'service job reference [key] ok'),
+            ('service request number SR-2026-1234 ok', 'service request number [key] ok'),
+            ('service reference SV12345678 ok', 'service reference [key] ok'),
+            ('maintenance contract number MC123456789 ok', 'maintenance contract number [key] ok'),
+            ('service contract reference SC12345678 ok', 'service contract reference [key] ok'),
+            ('service plan agreement SP123456789 ok', 'service plan agreement [key] ok'),
+            ('installation reference IN12345678 ok', 'installation reference [key] ok'),
+            ('rma number RM12345678 ok', 'rma number [key] ok'),
+            ('return authorisation number RA-2026-12345 ok', 'return authorisation number [key] ok'),
+            ('return authorization reference RZ123456789 ok', 'return authorization reference [key] ok'),
+            ('return merchandise authorization number RM123456789 ok', 'return merchandise authorization number [key] ok'),
+            ('replacement reference RL12345678 ok', 'replacement reference [key] ok'),
+            ('exchange reference EX123456789 ok', 'exchange reference [key] ok'),
+            ('"repair_reference": "RP12345678" ok', '"repair_reference": "[key]" ok'),
+            ('warranty number WA12345678 and repair reference RP12345678 ok', 'warranty number [key] and repair reference [key] ok'),
+            ('warranty period 12345678 ok', 'warranty period 12345678 ok'),
+            ('warranty price 12345678 ok', 'warranty price 12345678 ok'),
+            ('warranty expires 12345678 ok', 'warranty expires 12345678 ok'),
+            ('repair cost 12345678 ok', 'repair cost 12345678 ok'),
+            ('repair status is pending ok', 'repair status is pending ok'),
+            ('service charge 12345678 ok', 'service charge 12345678 ok'),
+            ('guarantee 12345678 ok', 'guarantee 12345678 ok'),
+            ('my warranty is pending ok', 'my warranty is pending ok'),
+            ('warranty 42 ok', 'warranty 42 ok'),
+            ('repair reference is pending ok', 'repair reference is pending ok'),
+            ('warranty number 2026-12-17 ok', 'warranty number 2026-12-17 ok'),
+            ('the warranty is signed today ok', 'the warranty is signed today ok'),
+            ('the number WA12345678 is mine ok', 'the number WA12345678 is mine ok'),
+            ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
+            ('return policy 12345678 ok', 'return policy 12345678 ok'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):

@@ -48,6 +48,110 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+#: Warranty, repair and return identifiers, one table
+#: for the whole family instead of one pattern per
+#: spelling. scrub.py is frozen, and none of these
+#: shapes reaches its key-like screen: a warranty
+#: number, a repair reference or a return
+#: authorisation is a short run of letters, digits,
+#: hyphens and spaces, so who owns what, and where a
+#: broken thing is going, left my hand whole -- the
+#: number is the handle a maker, a repairer or a
+#: scammer asks for first. Each row is a name, its
+#: pattern and the check its value must pass; a
+#: labelled row keeps its label ("warranty number
+#: [key]") and takes only the value, because the label
+#: is the context a bare shape lacks: on its own a
+#: warranty number is just letters and digits, so
+#: there is no bare row. A period, a price, an expiry
+#: and a repair cost are not identifiers and stay.
+#: This is not the device family's serial number
+#: (#3092), the order family's booking or rental
+#: reference (#3194) or the insurance family's claim
+#: (#3304): what I take here is the cover, the repair
+#: and the return itself.
+
+def _is_warranty_identifier(value: str) -> bool:
+    # A warranty, repair or return identifier carries a
+    # digit and is at least eight characters of it; a
+    # word after the label ("repair reference is
+    # pending"), a bare count ("warranty 42"), a date
+    # and a clock are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    return (8 <= len(compact) <= 32
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
+
+
+_WARRANTY_VALUE = (r"(\d{3,6}(?: \d{3,6}){1,4}"
+                   r"|[A-Za-z0-9]{3,}(?:[-_][A-Za-z0-9]{3,}){1,5}"
+                   r"|[A-Z0-9]{3,6}(?: [A-Z0-9]{3,6}){1,5}"
+                   r"|[A-Za-z0-9][A-Za-z0-9:/.-]{6,30}[A-Za-z0-9])"
+                   r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
+_WARRANTY_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+_WARRANTY_SUFFIX = (r"(?:[\s_-]?(?i:account|agreement|number|no\.?|#"
+                    r"|id|reference|ref\.?|registration|claim"
+                    r"|job|order|ticket|request|contract|plan)){0,2}")
+# A bare guarantee, service or return number reads as
+# an amount, a charge or a policy, so those rows ask
+# for their identifier word.
+_WARRANTY_SUFFIX_REQ = (
+    r"(?:[\s_-]?(?i:account|agreement|number|no\.?|#"
+    r"|id|reference|ref\.?|registration|claim"
+    r"|job|order|ticket|request|contract|plan)){1,2}")
+_WARRANTY_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an equals, the
+        # word "is", or the quotes of a pasted JSON pair,
+        # and the label may be spaced, hyphenated,
+        # underscored or camelCase.
+        ("warranty number or registration",
+         r"\b((?i:(?:extended|manufacturer|makers?|lifetime"
+         r"|limited)?[\s_-]?warranty)"
+         + _WARRANTY_SUFFIX + _WARRANTY_SEP + r")"
+         + _WARRANTY_VALUE,
+         _is_warranty_identifier),
+        ("guarantee or product registration",
+         r"\b((?i:guarantee|product[\s_-]?registration)"
+         + _WARRANTY_SUFFIX_REQ + _WARRANTY_SEP + r")"
+         + _WARRANTY_VALUE,
+         _is_warranty_identifier),
+        ("repair or service job",
+         r"\b((?i:repair|service[\s_-]?(?:job|request|contract"
+         r"|plan|agreement)|maintenance[\s_-]?(?:contract|plan"
+         r"|agreement)|installation)"
+         + _WARRANTY_SUFFIX + _WARRANTY_SEP + r")"
+         + _WARRANTY_VALUE,
+         _is_warranty_identifier),
+        ("service reference",
+         r"\b((?i:service)" + _WARRANTY_SUFFIX_REQ
+         + _WARRANTY_SEP + r")" + _WARRANTY_VALUE,
+         _is_warranty_identifier),
+        ("return authorisation or replacement",
+         r"\b((?i:rma|return[\s_-]?(?:merchandise[\s_-]?)?"
+         r"(?:authorisation|authorization)"
+         r"|replacement|exchange)"
+         + _WARRANTY_SUFFIX + _WARRANTY_SEP + r")"
+         + _WARRANTY_VALUE,
+         _is_warranty_identifier),
+    )
+)
+
+
+def _take_warranty_identifiers(line: str) -> str:
+    """LINE with every warranty, repair and return
+    identifier in _WARRANTY_IDENTIFIERS taken out,
+    before scrub runs."""
+    for _name, pattern, check in _WARRANTY_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +217,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_warranty_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
