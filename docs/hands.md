@@ -1400,9 +1400,10 @@ spelling policy -- whole metres or decimals (a decimal comma when
 the separator is not itself a comma), either axis order, comma,
 semicolon, slash or whitespace between them, an optional E/N/Y/X
 label -- generates the pattern for every row. A coordinate
-overlapping a URL, email, embedded-IPv6 address, key-like run or
-another coordinate pair sharing an axis takes the whole overlapping
-span with it. Every post is
+overlapping a URL, email, MAC address, embedded-IPv6 address,
+key-like run or another coordinate pair sharing an axis takes the
+whole overlapping span with it, and the longest pair at a start
+wins over a shorter reading of the same run. Every post is
 screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

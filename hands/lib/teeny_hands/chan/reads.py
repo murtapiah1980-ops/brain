@@ -163,7 +163,7 @@ _COORDINATE_SPELLINGS = (
 )
 
 
-def _coordinate_pattern() -> re.Pattern[str]:
+def _coordinate_patterns() -> tuple[re.Pattern[str], tuple[re.Pattern[str], ...]]:
     pairs = []
     for _name, easting, northing in _COORDINATE_SYSTEMS:
         for decimal, separator in _COORDINATE_SPELLINGS:
@@ -174,16 +174,24 @@ def _coordinate_pattern() -> re.Pattern[str]:
     # No digit or dot before the pair, so a dotted lookalike
     # ("1.654321.12, 3321098.12") stays; no digit or dotted tail after
     # it either. An email domain glued straight on goes with the pair.
-    return re.compile(
-        r"(?<![\d.])(?:" + "|".join(pairs) + r")"
-        r"(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+    suffix = r"(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)"
+    combined = re.compile(r"(?<![\d.])(?:" + "|".join(pairs) + r")" + suffix)
+    # The combined pattern finds the earliest start, but at that start
+    # it takes the first alternative that matches, not the longest:
+    # "654321,3321098; 012345,12" matched the short Nepalese pair and
+    # left the Swiss decimal-comma pair's northing standing. So I keep
+    # each pair on its own too, and at a start I take the longest
+    # match any of them makes there.
+    each = tuple(re.compile(r"(?<![\d.])(?:" + pair + r")" + suffix)
+                 for pair in dict.fromkeys(pairs))
+    return combined, each
 
 
-_COORDINATE = _coordinate_pattern()
+_COORDINATE, _COORDINATE_PAIRS = _coordinate_patterns()
 
 
 def _take_out_coordinates(text: str) -> str:
-    """I take out each projected coordinate, and any URL, email,
+    """I take out each projected coordinate, and any URL, email, MAC,
     embedded-IPv6 or key-like span overlapping it or each other, whole:
     I collect every
     span on the original text first, then merge the ones that overlap
@@ -202,9 +210,23 @@ def _take_out_coordinates(text: str) -> str:
         match = _COORDINATE.search(text, at)
         if match is None:
             break
-        spans.append((match.start(), match.end(), "[address]", True))
+        # The longest pair starting here, not the first alternative
+        # the combined pattern settled for (see _coordinate_patterns).
+        end = match.end()
+        for pair in _COORDINATE_PAIRS:
+            longer = pair.match(text, match.start())
+            if longer is not None and longer.end() > end:
+                end = longer.end()
+        spans.append((match.start(), end, "[address]", True))
         at = match.start() + 1
+    # A MAC address is collected here too, on the original text: its
+    # first octet can be the two-digit fraction of a coordinate axis
+    # ("3321098.12:34:56:78:9a:bc"), and taking the coordinate out
+    # first left the other five octets where the later MAC pass in
+    # plain() could no longer see a whole address. Merging the spans
+    # takes the coordinate and the hardware address out together.
     for pattern, label in ((_URL_SPAN, "[url]"), (_EMAIL, "[address]"),
+                           (_MAC, "[address]"),
                            (_EMBEDDED, "[host]"), (_IPV6_QUAD, "[host]"),
                            (_IPV6, "[host]"),
                            (_KEYISH, "[redacted]")):

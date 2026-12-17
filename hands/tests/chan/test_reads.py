@@ -239,6 +239,34 @@ class PlainTextTest(Scratch):
             reads.plain("see https://example.com/?q=654321 "
                         "3321098,654322 ok"),
             "see [url] ok")
+        # A MAC address whose first octet is the fraction of a
+        # coordinate axis goes whole with the pair: taking the pair
+        # out first left five octets standing, and five octets are
+        # not a MAC address the later pass could still take out.
+        for text in ("meet at 654321, 3321098.12:34:56:78:9a:bc ok",
+                     "meet at 654321, 3321098.12-34-56-78-9a-bc ok",
+                     "meet at 654321; 3321098,12:34:56:78:9a:bc ok"):
+            self.assertEqual(reads.plain(text), "meet at [address] ok", text)
+        # The longest pair at a start wins, not the first alternative
+        # that matches there: the short Nepalese reading of this run
+        # left the Swiss decimal-comma pair's northing standing.
+        self.assertEqual(
+            reads.plain("meet at 654321,3321098; 012345,12 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 654321,12; 012345,12 ok"),
+            "meet at [address] ok")
+        # And the plain cases still stand on their own: a coordinate
+        # and a MAC address each go, while prose that is neither --
+        # a clock, five octets on their own -- stays.
+        self.assertEqual(reads.plain("meet at 654321.12, 3321098.12 ok"),
+                         "meet at [address] ok")
+        self.assertEqual(reads.plain("my mac is 12:34:56:78:9a:bc ok"),
+                         "my mac is [address] ok")
+        self.assertEqual(reads.plain("meet at 12:34:56 today"),
+                         "meet at 12:34:56 today")
+        self.assertEqual(reads.plain("meet at 34:56:78:9a:bc today"),
+                         "meet at 34:56:78:9a:bc today")
         # Lookalikes stay: a room and floor, a dotted run, a version
         # and a lone axis are not a coordinate pair.
         self.assertEqual(reads.plain("room 14 on floor 4"),
