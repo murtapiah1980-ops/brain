@@ -48,6 +48,246 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Building, planning and works
+#: permit identifiers, one table for
+#: the whole family instead of one
+#: pattern per spelling. scrub.py is
+#: frozen, and none of these shapes
+#: reaches its key-like screen: a
+#: building permit number, a planning
+#: application reference or an
+#: occupancy certificate number is a
+#: short run of letters, digits,
+#: hyphens, slashes and spaces, so
+#: the number a council, a building
+#: inspector or a utility asks for,
+#: and the handle one plot, one
+#: building and one set of works is
+#: filed under, left my hand whole.
+#: Each row is a name, its pattern
+#: and the check its value must
+#: pass; a labelled row keeps its
+#: label ("building permit number
+#: [key]") and takes only the value,
+#: because the label is the context
+#: a bare shape lacks: on its own a
+#: permit number or an application
+#: number is just a run of digits,
+#: so there is no bare row (a parcel
+#: or property reference is the
+#: property family's, a contractor or
+#: electrician licence the
+#: professional family's). A building
+#: price, a permit fee, a planning
+#: meeting and a construction cost
+#: are not identifiers and stay. A
+#: masked value ("****67890") is
+#: taken too, so the visible tail
+#: does not leave standing, and a
+#: query tail glued to a value goes
+#: with it, so no tail is left.
+
+def _is_permit_identifier(value: str) -> bool:
+    # A building, planning or works
+    # permit identifier carries a
+    # digit and is at least five
+    # characters of it (a masked tail
+    # counts its mask); a word after
+    # the label ("building permit is
+    # pending"), a bare year, a date
+    # and a clock are not one, and a
+    # URL or an address after a label
+    # is left for scrub to take whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL whole
+        # but leaves a bare www. host, so
+        # I take that one here, query
+        # tail and all.
+        return True
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
+
+
+_PERMIT_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|(?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time, each
+# with a single run of spaces, so a
+# long blank after a label cannot
+# backtrack through nested repeats:
+# the word "is", a colon or equals
+# (with the quotes of a pasted JSON
+# pair), or plain spaces.
+_PERMIT_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# The permit, application or
+# certificate word after the name is
+# what tells a building permit number
+# from a building price or a permit
+# fee, so every row asks for one, or
+# for the compound that names the
+# identifier itself.
+_PERMIT_SUFFIX = (
+    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|application|permit|approval"
+    r"|certificate|consent|notice|licence|license"
+    r"|warrant|variance)(?![a-z])){0,2}")
+_PERMIT_SUFFIX1 = _PERMIT_SUFFIX.replace("{0,2}", "{1,3}")
+_PERMIT_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon,
+        # an equals, the word "is", or
+        # the quotes of a pasted JSON
+        # pair, and the label may be
+        # spaced, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so
+        # an email after a label still
+        # leaves whole as "[address]"
+        # with its local part intact,
+        # and a spaced or hyphenated
+        # value's groups each carry a
+        # digit, so the words after it
+        # stay. The planning and
+        # development consents first: a
+        # planning, development, zoning,
+        # land use, subdivision, site
+        # plan, conditional use or
+        # special use application,
+        # permission, permit, approval,
+        # consent or variance, a listed
+        # building or conservation area
+        # consent, a lawful development
+        # certificate, an advertisement
+        # consent and a tree preservation
+        # order.
+        ("planning or development consent",
+         r"\b((?:(?i:planning|development|zoning)"
+         r"[\s_-]?(?i:application|permission|permit"
+         r"|approval|consent|variance|certificate"
+         r"|compliance)"
+         r"|(?i:land)[\s_-]?(?i:use)[\s_-]?(?i:permit)"
+         r"|(?i:subdivision|site[\s_-]?plan)"
+         r"[\s_-]?(?i:application|approval|permit)"
+         r"|(?:(?i:conditional|special)[\s_-]?(?i:use)"
+         r"[\s_-]?(?i:permit))"
+         r"|(?i:listed)[\s_-]?(?i:building)"
+         r"[\s_-]?(?i:consent)"
+         r"|(?i:conservation)[\s_-]?(?i:area)"
+         r"[\s_-]?(?i:consent)"
+         r"|(?i:lawful)[\s_-]?(?i:development)"
+         r"[\s_-]?(?i:certificate)"
+         r"|(?i:advertisement)[\s_-]?(?i:consent)"
+         r"|(?i:tree)[\s_-]?(?i:preservation)"
+         r"[\s_-]?(?i:order)"
+         r")"
+         + _PERMIT_SUFFIX + _PERMIT_SEP + r")"
+         + _PERMIT_VALUE,
+         _is_permit_identifier),
+        # The works permits: a building,
+        # construction, demolition,
+        # renovation, alteration,
+        # extension, electrical,
+        # plumbing, mechanical, gas, fire,
+        # sprinkler, elevator, sign, fence,
+        # deck, pool, septic, well,
+        # excavation, scaffolding, crane,
+        # blasting, grading, drainage,
+        # stormwater or sewer permit,
+        # licence, approval or certificate,
+        # with a tree removal, road or
+        # street opening and water
+        # connection permit beside them,
+        # and the certificates and notices
+        # the works end with: a building
+        # control application or notice, a
+        # building warrant, a commencement
+        # or completion notice, an
+        # occupancy or completion
+        # certificate, a certificate of
+        # occupancy and a fire safety
+        # certificate.
+        ("building or works permit",
+         r"\b((?:(?i:building|construction|demolition"
+         r"|renovation|remodeling|remodelling"
+         r"|alteration|extension|repair|electrical"
+         r"|plumbing|mechanical|hvac|gas|fire"
+         r"|sprinkler|elevator|lift|sign|fence|deck"
+         r"|pool|septic|well|excavation|scaffolding"
+         r"|hoarding|crane|blasting|grading|drainage"
+         r"|stormwater|sewer)"
+         r"[\s_-]?(?i:permit|licence|license|approval"
+         r"|certificate|application)"
+         r"|(?i:tree)[\s_-]?(?i:removal)"
+         r"[\s_-]?(?i:permit)"
+         r"|(?:(?i:road|street)[\s_-]?(?i:opening)"
+         r"[\s_-]?(?i:permit))"
+         r"|(?i:water)[\s_-]?(?i:connection)"
+         r"[\s_-]?(?i:permit|approval)"
+         r"|(?i:building)[\s_-]?(?i:control)"
+         r"[\s_-]?(?i:application|approval|notice)"
+         r"|(?i:building)[\s_-]?(?i:warrant|notice)"
+         r"|(?:(?i:commencement|completion)"
+         r"[\s_-]?(?i:notice|certificate))"
+         r"|(?i:occupancy)[\s_-]?(?i:certificate|permit)"
+         r"|(?i:certificate)[\s_-]?(?i:of)"
+         r"[\s_-]?(?i:occupancy)"
+         r"|(?i:fire)[\s_-]?(?i:safety)"
+         r"[\s_-]?(?i:certificate)"
+         r"|(?i:regularisation|regularization)"
+         r"[\s_-]?(?i:certificate)"
+         r")"
+         + _PERMIT_SUFFIX + _PERMIT_SEP + r")"
+         + _PERMIT_VALUE,
+         _is_permit_identifier),
+        # The bare nouns need their
+        # permit, application or approval
+        # word: "my building is 12345678"
+        # is a price or a count, not a
+        # permit, and a planning meeting
+        # is not an application, so this
+        # row asks for one.
+        ("building, planning or works identifier",
+         r"\b((?i:building|planning|construction"
+         r"|demolition|zoning|occupancy)"
+         + _PERMIT_SUFFIX1 + _PERMIT_SEP + r")"
+         + _PERMIT_VALUE,
+         _is_permit_identifier),
+    )
+)
+
+
+def _take_permit_identifiers(line: str) -> str:
+    """LINE with every building,
+    planning and works permit
+    identifier in _PERMIT_IDENTIFIERS
+    taken out, before scrub runs."""
+    for _name, pattern, check in _PERMIT_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +353,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_permit_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

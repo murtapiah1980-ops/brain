@@ -103,6 +103,141 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_building_planning_and_works_permit_identifiers_are_taken_out_from_one_table(self):
+        # A building permit number, a
+        # planning application reference
+        # or an occupancy certificate
+        # number is a short run of
+        # letters, digits, hyphens,
+        # slashes and spaces, so none of
+        # the family reaches scrub's
+        # key-like screen and the number
+        # a council, a building inspector
+        # or a utility asks for, and the
+        # handle one plot, one building
+        # and one set of works is filed
+        # under, left whole. I take
+        # every spelling out from one
+        # table; the label is what tells
+        # a real one from a lookalike --
+        # a building price, a permit fee,
+        # a planning meeting -- which
+        # stays standing. The examples
+        # are built, not anyone's real
+        # numbers.
+        for text, expected in (
+            ('my planning application reference is 24/01234/FUL', 'my planning application reference is [key]'),
+            ('planning application number PA12345678', 'planning application number [key]'),
+            ('planning permission number PP12345678', 'planning permission number [key]'),
+            ('planning permit number PP12345678', 'planning permit number [key]'),
+            ('planning approval reference PL12345678', 'planning approval reference [key]'),
+            ('planning consent number PC12345678', 'planning consent number [key]'),
+            ('development application number DA12345678', 'development application number [key]'),
+            ('development permit number DP12345678', 'development permit number [key]'),
+            ('development approval reference DV12345678', 'development approval reference [key]'),
+            ('development consent number DC12345678', 'development consent number [key]'),
+            ('zoning permit number ZP12345678', 'zoning permit number [key]'),
+            ('zoning variance number ZV12345678', 'zoning variance number [key]'),
+            ('zoning certificate number ZC12345678', 'zoning certificate number [key]'),
+            ('land use permit number LU12345678', 'land use permit number [key]'),
+            ('subdivision application number SA12345678', 'subdivision application number [key]'),
+            ('subdivision approval reference SB12345678', 'subdivision approval reference [key]'),
+            ('site plan approval number SP12345678', 'site plan approval number [key]'),
+            ('site plan application reference SP12345678', 'site plan application reference [key]'),
+            ('conditional use permit number CU12345678', 'conditional use permit number [key]'),
+            ('special use permit number SU12345678', 'special use permit number [key]'),
+            ('listed building consent number LB12345678', 'listed building consent number [key]'),
+            ('conservation area consent number CA12345678', 'conservation area consent number [key]'),
+            ('lawful development certificate number LD12345678', 'lawful development certificate number [key]'),
+            ('advertisement consent number AC12345678', 'advertisement consent number [key]'),
+            ('tree preservation order number TP12345678', 'tree preservation order number [key]'),
+            ('building permit number BP12345678', 'building permit number [key]'),
+            ('building permit BP12345678', 'building permit [key]'),
+            ('construction permit number CP12345678', 'construction permit number [key]'),
+            ('demolition permit number DM12345678', 'demolition permit number [key]'),
+            ('renovation permit number RN12345678', 'renovation permit number [key]'),
+            ('alteration permit number AL12345678', 'alteration permit number [key]'),
+            ('extension permit number EX12345678', 'extension permit number [key]'),
+            ('electrical permit number EL12345678', 'electrical permit number [key]'),
+            ('plumbing permit number PL12345678', 'plumbing permit number [key]'),
+            ('mechanical permit number ME12345678', 'mechanical permit number [key]'),
+            ('gas permit number GS12345678', 'gas permit number [key]'),
+            ('fire permit number FR12345678', 'fire permit number [key]'),
+            ('sprinkler permit number SK12345678', 'sprinkler permit number [key]'),
+            ('elevator permit number EV12345678', 'elevator permit number [key]'),
+            ('sign permit number SG12345678', 'sign permit number [key]'),
+            ('fence permit number FN12345678', 'fence permit number [key]'),
+            ('deck permit number DK12345678', 'deck permit number [key]'),
+            ('pool permit number PO12345678', 'pool permit number [key]'),
+            ('septic permit number SE12345678', 'septic permit number [key]'),
+            ('well permit number WL12345678', 'well permit number [key]'),
+            ('excavation permit number XC12345678', 'excavation permit number [key]'),
+            ('scaffolding permit number SC12345678', 'scaffolding permit number [key]'),
+            ('crane permit number CR12345678', 'crane permit number [key]'),
+            ('grading permit number GR12345678', 'grading permit number [key]'),
+            ('drainage permit number DR12345678', 'drainage permit number [key]'),
+            ('sewer permit number SW12345678', 'sewer permit number [key]'),
+            ('tree removal permit number TR12345678', 'tree removal permit number [key]'),
+            ('road opening permit number RO12345678', 'road opening permit number [key]'),
+            ('street opening permit number SO12345678', 'street opening permit number [key]'),
+            ('water connection permit number WC12345678', 'water connection permit number [key]'),
+            ('building control application number BC12345678', 'building control application number [key]'),
+            ('building control notice reference BC12345678', 'building control notice reference [key]'),
+            ('building warrant number BW12345678', 'building warrant number [key]'),
+            ('commencement notice reference CN12345678', 'commencement notice reference [key]'),
+            ('completion certificate number CC12345678', 'completion certificate number [key]'),
+            ('occupancy certificate number OC12345678', 'occupancy certificate number [key]'),
+            ('certificate of occupancy number OC12345678', 'certificate of occupancy number [key]'),
+            ('fire safety certificate number FS12345678', 'fire safety certificate number [key]'),
+            ('building_permit_number=BP12345678', 'building_permit_number=[key]'),
+            ('buildingPermitNumber: BP12345678', 'buildingPermitNumber: [key]'),
+            ('"planning application reference": "24/01234/FUL"', '"planning application reference": "[key]"'),
+            ('building-permit-number BP12345678', 'building-permit-number [key]'),
+            ('Building Permit Number BP12345678', 'Building Permit Number [key]'),
+            ('building permit number bp12345d', 'building permit number [key]'),
+            ('building permit number ****67890', 'building permit number [key]'),
+            ('planning application number xx-1234567', 'planning application number [key]'),
+            ('building permit number BP12345678.', 'building permit number [key].'),
+            ('building permit number BP12345678, planning application number PA12345678', 'building permit number [key], planning application number [key]'),
+            ('building permit number 1234 5678 9012', 'building permit number [key]'),
+            ('building permit number ab12 cd34 ef56', 'building permit number [key]'),
+            ('building permit number AB12-CD34-EF56', 'building permit number [key]'),
+            ('planning application reference 24-01234-FUL', 'planning application reference [key]'),
+            ('building permit number BP12345678?ref=abc123', 'building permit number [key]'),
+            ('building permit number https://example.com/permit?id=BP12345678', 'building permit number [url]'),
+            ('building permit number john.doe@example.com', 'building permit number [address]'),
+            ('building permit number www.example.com/permit?id=BP12345678', 'building permit number [key]'),
+            ('planning application number PA12345678&ref=abc123', 'planning application number [key]'),
+            ('building price 12345678', 'building price 12345678'),
+            ('building height 12345678', 'building height 12345678'),
+            ('building floors 12345678', 'building floors 12345678'),
+            ('building permit fee 12345678', 'building permit fee 12345678'),
+            ('building permit fee is 12345678', 'building permit fee is 12345678'),
+            ('planning application fee 12345678', 'planning application fee 12345678'),
+            ('permit fee 12345678', 'permit fee 12345678'),
+            ('construction cost 12345678', 'construction cost 12345678'),
+            ('construction schedule 12345678', 'construction schedule 12345678'),
+            ('planning meeting 12345678', 'planning meeting 12345678'),
+            ('occupancy rate 12345678', 'occupancy rate 12345678'),
+            ('fire safety rating 12345678', 'fire safety rating 12345678'),
+            ('my building is 12345678', 'my building is 12345678'),
+            ('building permit is pending', 'building permit is pending'),
+            ('planning application is approved', 'planning application is approved'),
+            ('building permit 2026', 'building permit 2026'),
+            ('building permit number 2026-01-01', 'building permit number 2026-01-01'),
+            ('building permit number 01/01/2026', 'building permit number 01/01/2026'),
+            ('permit number PM12345678', 'permit number PM12345678'),
+            ('application number AP12345678', 'application number AP12345678'),
+            ('certificate number CT12345678', 'certificate number CT12345678'),
+            ('parcel number PC12345678', 'parcel number PC12345678'),
+            ('contractor licence number CL12345678', 'contractor licence number CL12345678'),
+            ('electrician licence number EL12345678', 'electrician licence number EL12345678'),
+            ('the building letter came today', 'the building letter came today'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
