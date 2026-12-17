@@ -103,6 +103,63 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_voter_benefit_and_pension_identifiers_are_taken_out_from_one_table(self):
+        # A voter, benefit or pension identifier is an
+        # address: a voter number is a short run of letters,
+        # digits and hyphens, so none of the family reaches
+        # scrub's key-like screen and a poster's civic
+        # identity left my hand whole. I take every spelling
+        # out from one table; the label is what tells a real
+        # one from a lookalike -- turnout, an amount, a
+        # payment, a bare count -- which stays standing. The
+        # examples are built, not anyone's real identifiers.
+        for text, expected in (
+            ('my voter id is 123456789 ok', 'my voter id is [address] ok'),
+            ('voter registration number 1234 5678 9012 ok', 'voter registration number [address] ok'),
+            ('voter registration id: VTR-88412093 ok', 'voter registration id: [address] ok'),
+            ('electoral roll number ELR1234567 ok', 'electoral roll number [address] ok'),
+            ('elector number 987654321 ok', 'elector number [address] ok'),
+            ('voter card number 123-456-789 ok', 'voter card number [address] ok'),
+            ('voter card VOT123456 ok', 'voter card [address] ok'),
+            ('"voter_id": "123456789" ok', '"voter_id": "[address]" ok'),
+            ('benefit claimant number CLM-1234567 ok', 'benefit claimant number [address] ok'),
+            ('claimant id 123456789 ok', 'claimant id [address] ok'),
+            ('claimant reference: CLR88412093 ok', 'claimant reference: [address] ok'),
+            ('benefit number BEN123456 ok', 'benefit number [address] ok'),
+            ('benefit claim reference BCR-123456 ok', 'benefit claim reference [address] ok'),
+            ('benefit claim number 987654321 ok', 'benefit claim number [address] ok'),
+            ('unemployment benefit claim id UBC123456 ok', 'unemployment benefit claim id [address] ok'),
+            ('housing benefit reference HBR-1234567 ok', 'housing benefit reference [address] ok'),
+            ('disability benefit number 12345678 ok', 'disability benefit number [address] ok'),
+            ('universal credit claimant id UCC123456 ok', 'universal credit claimant id [address] ok'),
+            ('"claimant_id": "ABC123456" ok', '"claimant_id": "[address]" ok'),
+            ('benefit claim 123456789 ok', 'benefit claim [address] ok'),
+            ('pension number PEN-88412093 ok', 'pension number [address] ok'),
+            ('pension id 123456789 ok', 'pension id [address] ok'),
+            ('state pension number STP1234567 ok', 'state pension number [address] ok'),
+            ('pensioner id 987654321 ok', 'pensioner id [address] ok'),
+            ('retirement pension number RTP123456 ok', 'retirement pension number [address] ok'),
+            ('pension scheme member number PSM-123456 ok', 'pension scheme member number [address] ok'),
+            ('superannuation member number SUP1234567 ok', 'superannuation member number [address] ok'),
+            ('superannuation number 1234 5678 ok', 'superannuation number [address] ok'),
+            ('"pension_number": "123456789" ok', '"pension_number": "[address]" ok'),
+            ('my voter id is expired ok', 'my voter id is expired ok'),
+            ('voter id 42 ok', 'voter id 42 ok'),
+            ('voter turnout 123456 ok', 'voter turnout 123456 ok'),
+            ('benefit amount is 123456 ok', 'benefit amount is 123456 ok'),
+            ('pension payment 123456 ok', 'pension payment 123456 ok'),
+            ('claimant count 123456 ok', 'claimant count 123456 ok'),
+            ('voter registration number 2026-12-17 ok', 'voter registration number 2026-12-17 ok'),
+            ('a voter is happy ok', 'a voter is happy ok'),
+            ('the pension fund is missing ok', 'the pension fund is missing ok'),
+            ('my pension number is pending ok', 'my pension number is pending ok'),
+            ('the benefit claim was denied ok', 'the benefit claim was denied ok'),
+            ('the number 123456789 is mine ok', 'the number 123456789 is mine ok'),
+            ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):

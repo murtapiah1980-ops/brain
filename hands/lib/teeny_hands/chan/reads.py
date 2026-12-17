@@ -48,6 +48,92 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Voter, benefit and pension identifiers, one table for the
+#: whole family instead of one pattern per spelling. scrub.py
+#: is frozen, and none of these shapes reaches its key-like
+#: screen: a voter, claimant or pension number is a short run
+#: of letters, digits and hyphens, so a poster's civic
+#: identity left my hand whole -- the number an electoral
+#: office, a benefit office or a pension scheme would ask for
+#: first. Each row is a name, its pattern and the check its
+#: value must pass; a labelled row keeps its label ("voter id
+#: [address]") and takes only the value, because the label is
+#: the context a bare shape lacks: on its own a voter number
+#: is just digits, so there is no bare row. Turnout, a benefit
+#: amount and a pension payment are not identifiers and stay.
+#: This is not the personal family's Social Security number
+#: (#2954), the insurance family's claim number (#3304) or the
+#: tax family's identifiers (#3336): a benefit claim here is
+#: named as one, in full, and no bare claim row exists.
+
+def _is_civic_number(value: str) -> bool:
+    # A voter, claimant or pension number carries a digit and
+    # is at least six characters of it; a word after the label
+    # ("voter id is expired"), a bare count ("voter id 42")
+    # and a date are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    return (6 <= len(compact) <= 20
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
+
+
+_CIVIC_VALUE = (r"(\d{2,6}(?: \d{2,6}){1,4}"
+                r"|[A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
+                r"(?![A-Za-z0-9-])")
+_CIVIC_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+_CIVIC_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an equals, the word
+        # "is", or the quotes of a pasted JSON pair. The
+        # specific rows come before the generic ones, so a
+        # named benefit or a pension scheme keeps its whole
+        # label.
+        ("named benefit number",
+         r"\b((?i:(?:unemployment|housing|disability|child)"
+         r"[\s_-]benefit(?:[\s_-](?:claim|claimant))?"
+         r"|universal[\s_-]credit[\s_-]claimant)"
+         r"[\s_-](?:number|no\.?|#|id|reference|ref\.?)"
+         + _CIVIC_SEP + r")" + _CIVIC_VALUE,
+         _is_civic_number),
+        ("pension scheme or superannuation number",
+         r"\b((?i:(?:pension[\s_-]scheme|superannuation)"
+         r"(?:[\s_-]member)?[\s_-](?:number|no\.?|#|id)"
+         r"|superannuation[\s_-]member)"
+         + _CIVIC_SEP + r")" + _CIVIC_VALUE,
+         _is_civic_number),
+        ("voter or electoral number",
+         r"\b((?i:(?:voter[\s_-]registration|electoral[\s_-]roll"
+         r"|voter|elector)(?:[\s_-]card)?"
+         r"[\s_-](?:number|no\.?|#|id)"
+         r"|voter[\s_-]card)"
+         + _CIVIC_SEP + r")" + _CIVIC_VALUE,
+         _is_civic_number),
+        ("benefit or claimant number",
+         r"\b((?i:(?:benefit[\s_-](?:claimant|claim)|benefit"
+         r"|claimant)[\s_-](?:number|no\.?|#|id|reference|ref\.?)"
+         r"|benefit[\s_-]claim)"
+         + _CIVIC_SEP + r")" + _CIVIC_VALUE,
+         _is_civic_number),
+        ("pension number",
+         r"\b((?i:(?:(?:state|retirement|occupational)[\s_-])?"
+         r"(?:pension|pensioner)[\s_-](?:number|no\.?|#|id))"
+         + _CIVIC_SEP + r")" + _CIVIC_VALUE,
+         _is_civic_number),
+    )
+)
+
+
+def _take_civic_identifiers(line: str) -> str:
+    """LINE with every voter, benefit or pension identifier in
+    _CIVIC_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _CIVIC_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[address]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +199,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_civic_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
