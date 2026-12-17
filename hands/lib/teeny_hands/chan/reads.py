@@ -94,22 +94,69 @@ def _is_immigration_identifier(value: str) -> bool:
     # clock are not one.
     compact = [ch for ch in value if ch.isalnum()]
     masked = any(ch in "*\u2022" for ch in value)
+    # A value that opens with a prose word
+    # is the sentence after the label, not
+    # the identifier: a SEVIS fee, an asylum
+    # interview, a case still pending.
+    if re.split(r"[\s_-]", value)[0].lower() in (
+            "fee", "fees", "ceremony", "interview",
+            "pending", "active"):
+        return False
     return ((5 <= len(compact) <= 32
              or (masked and 3 <= len(compact) <= 32))
             and any(ch.isdigit() for ch in compact)
+            and "://" not in value and "@" not in value
             and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
+            and not re.fullmatch(
+                r"(?:19|20)\d{2} \d{1,2} \d{1,2}"
+                r"|\d{1,2} \d{1,2} (?:19|20)\d{2}", value)
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
 
 
-_IMMIGRATION_VALUE = (r"((?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
+# One spaced group of a value: a run of
+# digits however long, a mixed run, a
+# short capital run or a short lowercase
+# run ("n000", "ZCH", "abc", "1234567890").
+# A longer lowercase word is prose after
+# the value ("today", "pending"), not a
+# group of it, so it is never eaten.
+_IMMIGRATION_GROUP = (r"(?:[0-9]{2,16}"
+              r"|[A-Za-z]{0,8}[0-9][A-Za-z0-9]{0,12}"
+              r"|[A-Z]{2,6}|[a-z]{2,4})")
+# The value whole, in every spelling: a
+# masked tail with its own separators
+# inside it ("****123-4567", so no visible
+# tail is left standing), a hyphenated
+# run with a spaced tail or a spaced run
+# with a hyphenated tail, a hyphenated
+# run, spaced groups in any case, or one
+# run with its punctuation inside it.
+_IMMIGRATION_VALUE = (
+              r"((?:[*\u2022]{2,}|[xX]{2,})"
+              r"(?:[-_ ]?[A-Za-z0-9]{3,}"
+              r"(?:[-_.][A-Za-z0-9]{2,}"
+              r"| " + _IMMIGRATION_GROUP + r"){0,5})"
               r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
-              r"|[A-Z0-9]{2,6}(?: [A-Z0-9]{2,6}){1,5}"
+              r"(?: [0-9]{2,16}){1,5}"
+              r"|" + _IMMIGRATION_GROUP
+              + r"(?: " + _IMMIGRATION_GROUP + r"){1,5}"
+              r"(?:[-_][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
+              r"|" + _IMMIGRATION_GROUP
+              + r"(?: " + _IMMIGRATION_GROUP + r"){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
               r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
-_IMMIGRATION_SEP = r'\s*["\']?\s*(?:(?i:is)\s+)?[:=]?\s*["\']?'
+# The joiner between label and value: a
+# colon, an equals, the word "is" with or
+# without its colon, a dash, an opening
+# parenthesis, or the quotes of a pasted
+# JSON pair.
+_IMMIGRATION_SEP = (r'\s*["\']?\s*'
+              r'(?:(?i:is)(?:\s*[:=]\s*|\s+))?\s*'
+              r'(?:[:=]\s*)?(?:[-\u2013\u2014]\s*|\(\s*)?'
+              r'["\']?')
 # The document or case word after the
 # name is what tells an asylum case
 # number from an asylum fee or an asylum
@@ -141,10 +188,12 @@ _IMMIGRATION_IDENTIFIERS = tuple(
         # confirms, and the case forms.
         ("SEVIS, I-94, EAD or a named immigration form",
          r"\b((?:(?i:form)[\s_-]?)?"
-         r"(?i:sevis|i-94|i-20|ds-2019|ds-160|ds-260"
-         r"|ead|i-766|eoir|nvc|gwf|ihs|brp|tps|daca"
-         r"|i-130|i-129f|i-140|i-485|i-539|i-751"
-         r"|i-829|i-90|i-131|i-765|i-797|n-400|n-600)"
+         r"(?i:sevis|i[-_]?94|i[-_]?20|ds[-_]?2019"
+         r"|ds[-_]?160|ds[-_]?260|ead|i[-_]?766|eoir"
+         r"|nvc|gwf|ihs|brp|tps|daca|i[-_]?130"
+         r"|i[-_]?129f|i[-_]?140|i[-_]?485|i[-_]?539"
+         r"|i[-_]?751|i[-_]?829|i[-_]?90|i[-_]?131"
+         r"|i[-_]?765|i[-_]?797|n[-_]?400|n[-_]?600)"
          + _IMMIGRATION_SUFFIX + _IMMIGRATION_SEP + r")"
          + _IMMIGRATION_VALUE,
          _is_immigration_identifier),
@@ -199,11 +248,25 @@ _IMMIGRATION_IDENTIFIERS = tuple(
 )
 
 
+#: A whole URL, as scrub reads one. I
+#: take it out before the table runs, and
+#: a whole address with it (_EMAIL below):
+#: a labelled URL ("SEVIS id: https://...")
+#: or an address whose local part holds a
+#: labelled spelling and a plus tag must
+#: leave whole as "[url]" or "[address]",
+#: never split by the table so its query
+#: string or a fragment of the address is
+#: left standing for scrub to miss.
+_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
+
+
 def _take_immigration_identifiers(line: str) -> str:
     """LINE with every immigration case
     and status identifier in
     _IMMIGRATION_IDENTIFIERS taken out,
     before scrub runs."""
+    line = _EMAIL.sub("[address]", _URL.sub("[url]", line))
     for _name, pattern, check in _IMMIGRATION_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
             return (match.group(1) + "[key]"

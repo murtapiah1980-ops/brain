@@ -1397,7 +1397,12 @@ SEVIS id, I-94 number, EAD or work permit number, asylum or
 refugee case number, naturalization or citizenship certificate
 number, immigration, consular or removal case number, form
 receipt number or permanent resident card number leaves as
-`[key]`, from one table in `chan/reads.py`; an asylum fee, a
+`[key]`, from one table in `chan/reads.py`, however the label
+is joined to its value ("is:", a dash, parentheses), under
+the hyphenless form names people type (I94, DS160), in spaced
+groups of any case or a masked tail with its own separators
+inside it; a whole URL or address leaves whole as `[url]` or
+`[address]`, never split by the table. An asylum fee, a
 SEVIS fee, a citizenship ceremony and a number with no label
 are not identifiers and stay.
 Every
