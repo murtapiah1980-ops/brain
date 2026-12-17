@@ -44,6 +44,17 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("meet at 14543210.1267，4785432.8767 ok"),
             "meet at [address] ok")
+        # A fullwidth semicolon separates the pair the same way I
+        # already take a fullwidth comma, in either order.
+        self.assertEqual(
+            reads.plain("meet at 14543210.12；4785432.87 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 4785432.87；14543210.12 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 14543210.12 ； 4785432.87 ok"),
+            "meet at [address] ok")
         self.assertEqual(
             reads.plain("mail 14543210.12,4785432.87@example.com ok"),
             "mail [address] ok")
