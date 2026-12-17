@@ -103,6 +103,72 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_gift_card_and_voucher_codes_are_taken_out_from_one_table(self):
+        # A gift card or voucher code is stored value:
+        # a card number, a claim code or a voucher code
+        # is a short run of letters, digits, hyphens and
+        # spaces, so none of the family reaches scrub's
+        # key-like screen and whoever read a post could
+        # spend it. I take every spelling out from one
+        # table; the label is what tells a real one from
+        # a lookalike -- a public promo code, a balance,
+        # a value -- which stays standing. The examples
+        # are built, not anyone's real codes.
+        for text, expected in (
+            ('gift card number 6032 1234 5678 9012 ok', 'gift card number [key] ok'),
+            ('gift card code ABCD-1234-EFGH-5678 ok', 'gift card code [key] ok'),
+            ('e-gift card code EG12345678 ok', 'e-gift card code [key] ok'),
+            ('digital gift card number DGC123456789 ok', 'digital gift card number [key] ok'),
+            ('gift certificate number GC-2026-12345 ok', 'gift certificate number [key] ok'),
+            ('gift certificate code CERT12345678 ok', 'gift certificate code [key] ok'),
+            ('gift claim code A1B2-C3D4E5-F6G7 ok', 'gift claim code [key] ok'),
+            ('gift card pin 1234 ok', 'gift card pin [key] ok'),
+            ('gift card: 6032123456789012 ok', 'gift card: [key] ok'),
+            ('gift card is ABCD1234EFGH ok', 'gift card is [key] ok'),
+            ('GIFT CARD NUMBER 6032-1234-5678-9012 ok', 'GIFT CARD NUMBER [key] ok'),
+            ('"gift_card_number": "6032123456789012" ok', '"gift_card_number": "[key]" ok'),
+            ('"giftCardCode": "ABCD1234EFGH" ok', '"giftCardCode": "[key]" ok'),
+            ('voucher code VCH12345678 ok', 'voucher code [key] ok'),
+            ('voucher number 123456789012 ok', 'voucher number [key] ok'),
+            ('travel voucher code TV-2026-123456 ok', 'travel voucher code [key] ok'),
+            ('meal voucher number MV12345678 ok', 'meal voucher number [key] ok'),
+            ('hotel voucher reference HV123456789 ok', 'hotel voucher reference [key] ok'),
+            ('gift voucher code GV1234ABCD ok', 'gift voucher code [key] ok'),
+            ('e-voucher code EV12345678 ok', 'e-voucher code [key] ok'),
+            ('voucher pin 5678 ok', 'voucher pin [key] ok'),
+            ('voucher: ABCD EFGH 1234 ok', 'voucher: [key] ok'),
+            ('"voucher_code": "VCH12345678" ok', '"voucher_code": "[key]" ok'),
+            ('prepaid card number 5333 1234 5678 9012 ok', 'prepaid card number [key] ok'),
+            ('prepaid voucher code PVC12345678 ok', 'prepaid voucher code [key] ok'),
+            ('top-up voucher code TU1234567890 ok', 'top-up voucher code [key] ok'),
+            ('recharge voucher number RV12345678 ok', 'recharge voucher number [key] ok'),
+            ('airtime voucher code AV123456789 ok', 'airtime voucher code [key] ok'),
+            ('store credit number SC12345678 ok', 'store credit number [key] ok'),
+            ('store credit code SCR-2026-1234 ok', 'store credit code [key] ok'),
+            ('credit note number CN123456789 ok', 'credit note number [key] ok'),
+            ('credit note reference CN-2026-12345 ok', 'credit note reference [key] ok'),
+            ('merchandise credit number MC12345678 ok', 'merchandise credit number [key] ok'),
+            ('refund voucher code RF12345678 ok', 'refund voucher code [key] ok'),
+            ('rebate voucher code RB123456789 ok', 'rebate voucher code [key] ok'),
+            ('promo code WELCOME10 ok', 'promo code WELCOME10 ok'),
+            ('discount code SAVE20 ok', 'discount code SAVE20 ok'),
+            ('coupon code SAVE20 ok', 'coupon code SAVE20 ok'),
+            ('gift card balance 12345678 ok', 'gift card balance 12345678 ok'),
+            ('gift card value is 12345678 ok', 'gift card value is 12345678 ok'),
+            ('voucher amount 12345678 ok', 'voucher amount 12345678 ok'),
+            ('store credit balance 12345678 ok', 'store credit balance 12345678 ok'),
+            ('my gift card is pending ok', 'my gift card is pending ok'),
+            ('gift card 42 ok', 'gift card 42 ok'),
+            ('voucher code is pending ok', 'voucher code is pending ok'),
+            ('voucher expires 2026-12-17 ok', 'voucher expires 2026-12-17 ok'),
+            ('gift card number 2026-12-17 ok', 'gift card number 2026-12-17 ok'),
+            ('the voucher is signed today ok', 'the voucher is signed today ok'),
+            ('the code ABCD1234EFGH is mine ok', 'the code ABCD1234EFGH is mine ok'),
+            ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):

@@ -48,6 +48,114 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Gift card and voucher codes, one table for the whole
+#: family instead of one pattern per spelling. scrub.py
+#: is frozen, and none of these shapes reaches its
+#: key-like screen: a gift card number, a claim code or
+#: a voucher code is a short run of letters, digits,
+#: hyphens and spaces, so stored value left my hand
+#: whole -- whoever reads the code can spend it. Each
+#: row is a name, its pattern and the check its value
+#: must pass; a labelled row keeps its label ("gift
+#: card code [key]") and takes only the value, because
+#: the label is the context a bare shape lacks: on its
+#: own a voucher code is just letters and digits, so
+#: there is no bare row. A public promo, discount or
+#: coupon code is not stored value and stays, as does
+#: a balance, a value and a code with no label. This
+#: is not the one-time code family's public promo code
+#: (#3262) or the software licence family's redeem key
+#: (#3284): what I take here is redeemable for money.
+
+def _is_stored_value_code(value: str) -> bool:
+    # A gift card or voucher code carries a digit and is
+    # at least eight characters of it; a word after the
+    # label ("voucher code is pending"), a bare count
+    # ("gift card 42"), a date and a clock are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    return (8 <= len(compact) <= 32
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
+
+
+def _is_card_pin(value: str) -> bool:
+    # A gift card or voucher PIN is four to eight digits;
+    # it is the half that spends the card, so it goes
+    # even though it is too short for the code check.
+    return re.fullmatch(r"\d{4,8}", value) is not None
+
+
+_STORED_VALUE = (r"(\d{3,6}(?: \d{3,6}){1,4}"
+                 r"|[A-Za-z0-9]{3,}(?:[-_][A-Za-z0-9]{3,}){1,5}"
+                 r"|[A-Z0-9]{3,6}(?: [A-Z0-9]{3,6}){1,5}"
+                 r"|[A-Za-z0-9][A-Za-z0-9:/.-]{6,30}[A-Za-z0-9])"
+                 r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
+_STORED_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+_STORED_VALUE_CODES = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The PIN rows come first, so a short PIN is not
+        # left for the code check to refuse. The separator
+        # may be a colon, an equals, the word "is", or the
+        # quotes of a pasted JSON pair, and the label may
+        # be spaced, hyphenated, underscored or camelCase.
+        ("gift card or voucher pin",
+         r"\b((?i:(?:e[\s_-]?|digital[\s_-])?gift[\s_-]?"
+         r"(?:card|certificate|voucher)"
+         r"|(?:travel|meal|food|hotel|flight|holiday"
+         r"|vacation|store|shopping|rebate|refund|credit"
+         r"|prepaid|e)[\s_-]?voucher|voucher)"
+         r"[\s_-]?(?i:pin)"
+         + _STORED_SEP + r")(\d{4,8})(?!\d)",
+         _is_card_pin),
+        ("gift card or certificate code",
+         r"\b((?i:(?:e[\s_-]?|digital[\s_-])?gift[\s_-]?"
+         r"(?:card|certificate|claim)"
+         r"(?:[\s_-]?(?i:number|no\.?|#|id|code|reference"
+         r"|ref\.?))?)"
+         + _STORED_SEP + r")" + _STORED_VALUE,
+         _is_stored_value_code),
+        ("voucher code",
+         r"\b((?i:(?:travel|meal|food|hotel|flight"
+         r"|holiday|vacation|store|shopping|rebate|refund"
+         r"|credit|gift|prepaid|e)[\s_-]?voucher|voucher)"
+         r"(?:[\s_-]?(?i:number|no\.?|#|id|code|reference"
+         r"|ref\.?))?"
+         + _STORED_SEP + r")" + _STORED_VALUE,
+         _is_stored_value_code),
+        ("prepaid or top-up code",
+         r"\b((?i:(?:prepaid[\s_-]?(?:card|voucher|code)"
+         r"|top[\s_-]?up[\s_-]?(?:voucher|code)"
+         r"|recharge[\s_-]?(?:voucher|code)"
+         r"|airtime[\s_-]?(?:voucher|code))"
+         r"(?:[\s_-]?(?i:number|no\.?|#|id|code|reference"
+         r"|ref\.?))?)"
+         + _STORED_SEP + r")" + _STORED_VALUE,
+         _is_stored_value_code),
+        ("store credit or credit note",
+         r"\b((?i:store[\s_-]?credit"
+         r"|merchandise[\s_-]?credit|credit[\s_-]?note)"
+         r"(?:[\s_-]?(?i:number|no\.?|#|id|code|reference"
+         r"|ref\.?))?"
+         + _STORED_SEP + r")" + _STORED_VALUE,
+         _is_stored_value_code),
+    )
+)
+
+
+def _take_stored_value_codes(line: str) -> str:
+    """LINE with every gift card and voucher code in
+    _STORED_VALUE_CODES taken out, before scrub runs."""
+    for _name, pattern, check in _STORED_VALUE_CODES:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +221,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_stored_value_codes(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
