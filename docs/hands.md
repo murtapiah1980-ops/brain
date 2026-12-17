@@ -1400,9 +1400,13 @@ receipt number or permanent resident card number leaves as
 `[key]`, from one table in `chan/reads.py`, however the label
 is joined to its value ("is:", a dash, parentheses), under
 the hyphenless form names people type (I94, DS160), in spaced
-groups of any case or a masked tail with its own separators
-inside it; a whole URL or address leaves whole as `[url]` or
-`[address]`, never split by the table. An asylum fee, a
+groups of any case, however the groups are spaced (a tab, a
+nonbreaking space, a run of spaces), or a masked tail with
+its own separators inside it, and the sentence after a value
+stays standing; a whole URL, address or IPv6 literal leaves
+whole as `[url]`, `[address]` or `[host]`, never split by
+the table, and a label buried in a hyphenated token is not a
+label, so a long key-like run still leaves whole. An asylum fee, a
 SEVIS fee, a citizenship ceremony and a number with no label
 are not identifiers and stay.
 Every

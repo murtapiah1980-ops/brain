@@ -4,6 +4,7 @@ premises screened for slurs, threads by the guard, and sparks drawn at random.""
 from __future__ import annotations
 
 import json
+import time
 
 from .support import HOUR, MINUTE, T0, Scratch, op
 from teeny_hands import hand
@@ -213,6 +214,20 @@ class PlainTextTest(Scratch):
             ('I94 number 12345678901', 'I94 number [key]'),
             ('DS160 confirmation number AA0012345678', 'DS160 confirmation number [key]'),
             ('settled status share code abc 123 def', 'settled status share code [key]'),
+            ('2001:db8:ead:1234:5678:9abc:def0:1234', '[host]'),
+            ('abcdefghij-EAD-1234567890abcdefghij', '[redacted]'),
+            ('SEVIS id n000\t123 4567', 'SEVIS id [key]'),
+            ('SEVIS id n000\u00a0123\u00a04567', 'SEVIS id [key]'),
+            ('SEVIS id n000  123   4567', 'SEVIS id [key]'),
+            ('SEVIS id ****123\t4567', 'SEVIS id [key]'),
+            ('immigration case number 123\t456\t789',
+             'immigration case number [key]'),
+            ('EAD card number EAC1234567890 with your case from here',
+             'EAD card number [key] with your case from here'),
+            ('EAD card number EAC1234567890 with your case',
+             'EAD card number [key] with your case'),
+            ('EAD card number EAC1234567890 and then more',
+             'EAD card number [key] and then more'),
             ('asylum fee 12345678', 'asylum fee 12345678'),
             ('SEVIS fee 12345678', 'SEVIS fee 12345678'),
             ('naturalization fee 12345678', 'naturalization fee 12345678'),
@@ -242,6 +257,20 @@ class PlainTextTest(Scratch):
             ('12345678', '12345678'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
+
+    def test_a_long_space_run_after_a_label_stays_linear(self):
+        # The joiner between label and value
+        # once held several optional pieces
+        # each with its own whitespace run,
+        # so one long run of spaces before a
+        # failing value could be split
+        # cubicly many ways. Each branch now
+        # holds one run, and the read stays
+        # linear however long the run is.
+        start = time.monotonic()
+        self.assertEqual(reads.plain("SEVIS id " + " " * 400 + "!"),
+                         "SEVIS id !")
+        self.assertLess(time.monotonic() - start, 1.0)
 
 
 class BoardFenceTest(Scratch):
