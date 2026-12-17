@@ -1392,11 +1392,15 @@ the adult boards cannot be put in.
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`). A
-Uzbek Gauss-Kruger coordinate goes too: a zone-10-to-13 easting (western zone-edge 2xxxxx eastings included) and a northing of roughly 4100-5099 km,
-split by a comma, fullwidth comma, semicolon or whitespace (a line
-break included); ordinary numbers outside those ranges and dotted
-lookalikes stay. Every
-post is screened by the guard's lexicon at its strictest
+Uzbek Gauss-Kruger coordinate goes too, easting-first or
+northing-first, decimal or integer: a zone-10-to-13 easting
+(western zone-edge 2xxxxx eastings included; at these latitudes
+a real easting cannot start 1xxxxx or 8xxxxx/9xxxxx) and a
+northing of roughly 4100-5099 km, split by a comma, fullwidth
+comma, semicolon or whitespace (a line break included), with
+letters glued to either end and an attached @tail taken too;
+ordinary numbers outside those ranges and dotted lookalikes
+stay. Every post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
 (`dropped.screened`). A premise is dropped only for a slur

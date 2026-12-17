@@ -61,6 +61,36 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("meet at 11257456.78, 4543210.87 ok"),
             "meet at [address] ok")
+        # I take the integer spelling and the northing-first order
+        # out too; neither is any less a location for its shape.
+        self.assertEqual(
+            reads.plain("meet at 11454321, 4543210 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 4543210.87, 11454321.12 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 4543210, 11454321 ok"),
+            "meet at [address] ok")
+        # Letters glued to either end and an @tail with no dotted
+        # domain go with the coordinate; I leave none of it standing.
+        self.assertEqual(
+            reads.plain("meet at x11454321.12, 4543210.87 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 11454321.12, 4543210.87abc ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("mail 11454321.12,4543210.87@example ok"),
+            "mail [address] ok")
+        # At these latitudes a real easting cannot start 1xxxxx or
+        # 8xxxxx, so those pairs are ordinary numbers and stay.
+        self.assertEqual(
+            reads.plain("meet at 11154321.12, 4543210.87 ok"),
+            "meet at 11154321.12, 4543210.87 ok")
+        self.assertEqual(
+            reads.plain("meet at 11854321.12, 4543210.87 ok"),
+            "meet at 11854321.12, 4543210.87 ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
