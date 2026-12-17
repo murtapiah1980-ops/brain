@@ -103,6 +103,130 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_transit_parking_and_toll_identifiers_are_taken_out_from_one_table(self):
+        # A transit card number, a
+        # parking permit number or a
+        # toll account number is a short
+        # run of letters, digits, hyphens
+        # and spaces, so none of the
+        # family reaches scrub's key-like
+        # screen and the number a transit
+        # agency, a car park or a toll
+        # road asks for, and the handle a
+        # fare, a permit or a toll is
+        # charged to, left whole. I take
+        # every spelling out from one
+        # table; the label is what tells a
+        # real one from a lookalike -- a
+        # transit fare, a parking fee, a
+        # toll charge, a bus route --
+        # which stays standing. The
+        # examples are built, not
+        # anyone's real numbers.
+        for text, expected in (
+            ('my transit card number is TC1234567890', 'my transit card number is [key]'),
+            ('transit card serial number TC1234567890', 'transit card serial number [key]'),
+            ('transit pass number TP12345678', 'transit pass number [key]'),
+            ('transit account number TA12345678', 'transit account number [key]'),
+            ('travel card number TV12345678', 'travel card number [key]'),
+            ('travel pass id TV12345678', 'travel pass id [key]'),
+            ('metro card number MC12345678', 'metro card number [key]'),
+            ('metro pass number MP12345678', 'metro pass number [key]'),
+            ('subway card number SC12345678', 'subway card number [key]'),
+            ('bus pass number BP12345678', 'bus pass number [key]'),
+            ('bus card number BC12345678', 'bus card number [key]'),
+            ('tram pass number TR12345678', 'tram pass number [key]'),
+            ('rail pass number RP12345678', 'rail pass number [key]'),
+            ('rail card number RC12345678', 'rail card number [key]'),
+            ('train pass number TN12345678', 'train pass number [key]'),
+            ('commuter pass number CP12345678', 'commuter pass number [key]'),
+            ('commuter card id CP12345678', 'commuter card id [key]'),
+            ('commuter account number CA12345678', 'commuter account number [key]'),
+            ('fare card number FC12345678', 'fare card number [key]'),
+            ('fare account number FA12345678', 'fare account number [key]'),
+            ('oyster card number OY1234567890', 'oyster card number [key]'),
+            ('opal card number OP12345678', 'opal card number [key]'),
+            ('myki card number MY12345678', 'myki card number [key]'),
+            ('presto card number PR12345678', 'presto card number [key]'),
+            ('compass card number CO12345678', 'compass card number [key]'),
+            ('octopus card number OC12345678', 'octopus card number [key]'),
+            ('suica card number SU12345678', 'suica card number [key]'),
+            ('pasmo card number PA12345678', 'pasmo card number [key]'),
+            ('clipper card number CL12345678', 'clipper card number [key]'),
+            ('charliecard number CH12345678', 'charliecard number [key]'),
+            ('charlie card number CH12345678', 'charlie card number [key]'),
+            ('parking permit number PP12345678', 'parking permit number [key]'),
+            ('parking permit PP12345678', 'parking permit [key]'),
+            ('resident parking permit number RP12345678', 'resident parking permit number [key]'),
+            ('disabled parking badge number DB12345678', 'disabled parking badge number [key]'),
+            ('disabled parking permit number DP12345678', 'disabled parking permit number [key]'),
+            ('blue badge number BB12345678', 'blue badge number [key]'),
+            ('parking account number PA12345678', 'parking account number [key]'),
+            ('parking ticket number PT12345678', 'parking ticket number [key]'),
+            ('parking session id PS12345678', 'parking session id [key]'),
+            ('park and ride permit number PR12345678', 'park and ride permit number [key]'),
+            ('toll account number TO12345678', 'toll account number [key]'),
+            ('toll tag number TT12345678', 'toll tag number [key]'),
+            ('toll transponder number TT12345678', 'toll transponder number [key]'),
+            ('toll transponder id TT12345678', 'toll transponder id [key]'),
+            ('ezpass account number EZ12345678', 'ezpass account number [key]'),
+            ('e-zpass tag number EZ12345678', 'e-zpass tag number [key]'),
+            ('fastrak account number FT12345678', 'fastrak account number [key]'),
+            ('sunpass transponder number SP12345678', 'sunpass transponder number [key]'),
+            ('txtag account number TX12345678', 'txtag account number [key]'),
+            ('pikepass account number PK12345678', 'pikepass account number [key]'),
+            ('congestion charge account number CC12345678', 'congestion charge account number [key]'),
+            ('clean air zone account number CZ12345678', 'clean air zone account number [key]'),
+            ('low emission zone account number LZ12345678', 'low emission zone account number [key]'),
+            ('transit_card_number=TC1234567890', 'transit_card_number=[key]'),
+            ('transitCardNumber: TC1234567890', 'transitCardNumber: [key]'),
+            ('"parking permit number": "PP12345678"', '"parking permit number": "[key]"'),
+            ('toll-account-number TO12345678', 'toll-account-number [key]'),
+            ('Transit Card Number TC1234567890', 'Transit Card Number [key]'),
+            ('transit card number tc12345d', 'transit card number [key]'),
+            ('transit card number ****67890', 'transit card number [key]'),
+            ('parking permit number xx-1234567', 'parking permit number [key]'),
+            ('transit card number TC1234567890.', 'transit card number [key].'),
+            ('transit card number TC12345678, toll account number TO12345678', 'transit card number [key], toll account number [key]'),
+            ('transit card number 1234 5678 9012', 'transit card number [key]'),
+            ('transit card number ab12 cd34 ef56', 'transit card number [key]'),
+            ('transit card number AB12 CD34 EF56', 'transit card number [key]'),
+            ('parking permit number PP12345678?ref=abc123', 'parking permit number [key]'),
+            ('transit card number https://example.com/card?id=TC12345678', 'transit card number [url]'),
+            ('transit card number john.doe@example.com', 'transit card number [address]'),
+            ('transit card number www.example.com/card?id=TC12345678', 'transit card number [key]'),
+            ('toll account number TO12345678&ref=abc123', 'toll account number [key]'),
+            ('transit fare 12345678', 'transit fare 12345678'),
+            ('bus fare 12345678', 'bus fare 12345678'),
+            ('parking fee 12345678', 'parking fee 12345678'),
+            ('parking space 12345678', 'parking space 12345678'),
+            ('parking ticket price 12345678', 'parking ticket price 12345678'),
+            ('toll charge 12345678', 'toll charge 12345678'),
+            ('toll booth 12345678', 'toll booth 12345678'),
+            ('bus route 12345678', 'bus route 12345678'),
+            ('train number 12345678', 'train number 12345678'),
+            ('metro line 12345678', 'metro line 12345678'),
+            ('oyster 12345678', 'oyster 12345678'),
+            ('my transit is 12345678', 'my transit is 12345678'),
+            ('transit card is pending', 'transit card is pending'),
+            ('parking permit is active', 'parking permit is active'),
+            ('transit card 2026', 'transit card 2026'),
+            ('parking permit number 2026-01-01', 'parking permit number 2026-01-01'),
+            ('season ticket number ST1234567', 'season ticket number ST1234567'),
+            ('library card number LB12345678', 'library card number LB12345678'),
+            ('licence plate number AB12CDE', 'licence plate number AB12CDE'),
+            ('toll-free number 18005550123', 'toll-free number 18005550123'),
+            ('death toll 12345678', 'death toll 12345678'),
+            ('transponder code 12345678', 'transponder code 12345678'),
+            ('ticket number TK12345678', 'ticket number TK12345678'),
+            ('account number AC12345678', 'account number AC12345678'),
+            ('card number CD12345678', 'card number CD12345678'),
+            ('the transit letter came today', 'the transit letter came today'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):

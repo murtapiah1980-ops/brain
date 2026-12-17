@@ -48,6 +48,196 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Transit, parking and toll
+#: identifiers, one table for the
+#: whole family instead of one
+#: pattern per spelling. scrub.py is
+#: frozen, and none of these shapes
+#: reaches its key-like screen: a
+#: transit card number, a parking
+#: permit number or a toll account
+#: number is a short run of letters,
+#: digits, hyphens and spaces, so the
+#: number a transit agency, a car
+#: park or a toll road asks for, and
+#: the handle a fare, a permit or a
+#: toll is charged to, left my hand
+#: whole. Each row is a name, its
+#: pattern and the check its value
+#: must pass; a labelled row keeps
+#: its label ("transit card number
+#: [key]") and takes only the value,
+#: because the label is the context
+#: a bare shape lacks: on its own a
+#: ticket number or an account number
+#: is just a run of digits, so there
+#: is no bare row (a season ticket
+#: and a library card are the
+#: membership family's, a licence
+#: plate the vehicle family's, a
+#: toll-free number the phone
+#: family's, an aircraft transponder
+#: the vessel and aircraft family's).
+#: A transit fare, a parking fee, a
+#: toll charge and a bus route are
+#: not identifiers and stay. A masked
+#: value ("****67890") is taken too,
+#: so the visible tail does not leave
+#: standing, and a query tail glued
+#: to a value goes with it, so no
+#: tail is left.
+
+def _is_transit_identifier(value: str) -> bool:
+    # A transit, parking or toll
+    # identifier carries a digit and
+    # is at least five characters of
+    # it (a masked tail counts its
+    # mask); a word after the label
+    # ("transit card is pending"), a
+    # bare year, a date and a clock
+    # are not one, and a URL or an
+    # address after a label is left
+    # for scrub to take whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL whole
+        # but leaves a bare www. host, so
+        # I take that one here, query
+        # tail and all.
+        return True
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
+
+
+_TRANSIT_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|(?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+_TRANSIT_SEP = (r'(?:\s+(?:["\']\s*)?|["\']\s*)?'
+              r'(?:(?i:is)\s+|[:=]\s*)?["\']?')
+# The card, pass, permit or account
+# word after the name is what tells
+# a transit card number from a
+# transit fare or a toll charge, so
+# every row asks for one, or for the
+# compound that names the identifier
+# itself.
+_TRANSIT_SUFFIX = (
+    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|card|serial|ticket|pass"
+    r"|permit|account|tag|transponder|badge"
+    r"|session|barcode|registration)(?![a-z])){0,2}")
+_TRANSIT_SUFFIX1 = _TRANSIT_SUFFIX.replace("{0,2}", "{1,3}")
+_TRANSIT_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon,
+        # an equals, the word "is", or
+        # the quotes of a pasted JSON
+        # pair, and the label may be
+        # spaced, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so
+        # an email after a label still
+        # leaves whole as "[address]"
+        # with its local part intact,
+        # and a spaced value's groups
+        # each carry a digit, so the
+        # words after it stay. The named
+        # fare cards and toll tags
+        # first: an Oyster, Opal, Myki,
+        # Presto, Octopus, Suica, Pasmo
+        # or Clipper card, a CharlieCard,
+        # and an E-ZPass, FasTrak,
+        # SunPass, TxTag or Pikepass
+        # account or tag.
+        ("named fare card or toll tag",
+         r"\b((?i:oyster|opal|myki|presto"
+         r"|octopus|suica|pasmo|clipper"
+         r"|charliecard|e-?zpass|fastrak"
+         r"|sunpass|txtag|pikepass)"
+         + _TRANSIT_SUFFIX1 + _TRANSIT_SEP + r")"
+         + _TRANSIT_VALUE,
+         _is_transit_identifier),
+        # The spelled-out family: a
+        # transit, travel, metro,
+        # subway, bus, tram, rail, train,
+        # commuter or fare card, pass or
+        # account, a Compass or Charlie
+        # card, a resident or disabled
+        # parking permit or badge, a
+        # Blue Badge, a park and ride
+        # permit, a parking ticket,
+        # account or session, a toll
+        # account, tag or transponder,
+        # and a congestion charge, clean
+        # air zone or low emission zone
+        # account.
+        ("transit card, parking permit or toll account",
+         r"\b((?:(?i:transit|travel|metro|subway"
+         r"|bus|tram|rail|train|commuter|fare)"
+         r"[\s_-]?(?i:card|pass|account)"
+         r"|(?i:compass|charlie)[\s_-]?(?i:card)"
+         r"|(?:(?i:resident|disabled)[\s_-]?)?"
+         r"(?i:parking)[\s_-]?"
+         r"(?i:permit|badge|ticket|account|session)"
+         r"|(?i:blue)[\s_-]?(?i:badge)"
+         r"|(?i:park)[\s_-]?(?i:and)[\s_-]?(?i:ride)"
+         r"[\s_-]?(?i:permit|account)"
+         r"|(?i:toll)[\s_-]?"
+         r"(?i:account|tag|transponder)"
+         r"|(?i:congestion)[\s_-]?(?i:charge)"
+         r"[\s_-]?(?i:account)"
+         r"|(?i:clean)[\s_-]?(?i:air)[\s_-]?(?i:zone)"
+         r"[\s_-]?(?i:account)"
+         r"|(?i:low)[\s_-]?(?i:emission)[\s_-]?(?i:zone)"
+         r"[\s_-]?(?i:account)"
+         r")"
+         + _TRANSIT_SUFFIX + _TRANSIT_SEP + r")"
+         + _TRANSIT_VALUE,
+         _is_transit_identifier),
+        # The bare nouns need their card,
+        # pass, permit or account word:
+        # "my transit is 12345678" is a
+        # fare or a count, not a card,
+        # and a toll charge is the price,
+        # not the account, so this row
+        # asks for one.
+        ("transit, parking, toll or fare identifier",
+         r"\b((?i:transit|parking|toll|fare|commuter)"
+         + _TRANSIT_SUFFIX1 + _TRANSIT_SEP + r")"
+         + _TRANSIT_VALUE,
+         _is_transit_identifier),
+    )
+)
+
+
+def _take_transit_identifiers(line: str) -> str:
+    """LINE with every transit, parking
+    and toll identifier in
+    _TRANSIT_IDENTIFIERS taken out,
+    before scrub runs."""
+    for _name, pattern, check in _TRANSIT_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +303,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_transit_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
