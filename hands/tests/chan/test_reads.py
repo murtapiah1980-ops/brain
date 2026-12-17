@@ -166,6 +166,29 @@ class PlainTextTest(Scratch):
             ('doctor licence number 12345678 90123456 ok', 'doctor licence number [key] ok'),
             ('doctor licence number abcdefg1 hijklmn2 ok', 'doctor licence number [key] ok'),
             ('GMC number ab12 cd34 ok', 'GMC number [key] ok'),
+            # A spaced identifier does not stop at
+            # six groups and leave the seventh
+            # standing, in any casing, and its
+            # groups may sit on a tab or a run of
+            # spaces -- scrub folds that whitespace
+            # only after this pass, so either form
+            # would otherwise sail through whole.
+            # The label's own words may sit on the
+            # same whitespace.
+            ('teacher reference number ab12 cd34 ef56 gh78 ij90 kl12 mn34 ok', 'teacher reference number [key] ok'),
+            ('teacher reference number AB12 CD34 EF56 GH78 IJ90 KL12 MN34 ok', 'teacher reference number [key] ok'),
+            ('teacher reference number ab12\tcd34\tef56 ok', 'teacher reference number [key] ok'),
+            ('teacher reference number ab12  cd34  ef56 ok', 'teacher reference number [key] ok'),
+            ('teacher reference number ab12 \t cd34\tef56 ok', 'teacher reference number [key] ok'),
+            ('doctor  licence  number  7654321 ok', 'doctor licence number [key] ok'),
+            ('doctor\tlicence\tnumber\t7654321 ok', 'doctor licence number [key] ok'),
+            ('veterinary  surgeon  registration  number  VS12345678 ok', 'veterinary surgeon registration number [key] ok'),
+            # A short letters-only group inside a
+            # longer uppercase spaced value is a
+            # group of the identifier and goes
+            # with it.
+            ('teacher reference number AB CD EF12 ok', 'teacher reference number [key] ok'),
+            ('teacher reference number AB12 CD EF34 ok', 'teacher reference number [key] ok'),
             ('childminder registration number CM123456789 ok', 'childminder registration number [key] ok'),
             ('GMC number 7654321 ok', 'GMC number [key] ok'),
             ('NMC PIN 12A3456B ok', 'NMC PIN [key] ok'),
@@ -204,12 +227,36 @@ class PlainTextTest(Scratch):
             ('licence number 12345678 ok', 'licence number 12345678 ok'),
             ('registration number 12345678 ok', 'registration number 12345678 ok'),
             ('doctor licence number 2026-12-17 ok', 'doctor licence number 2026-12-17 ok'),
+            # A year-first date is a date on a
+            # slash or a dot as well as a hyphen,
+            # while a reference that merely holds
+            # a year between slashes still goes.
+            ('doctor licence number 2026/12/17 ok', 'doctor licence number 2026/12/17 ok'),
+            ('doctor licence number 2026.12.17 ok', 'doctor licence number 2026.12.17 ok'),
+            ('doctor licence number 17/12/2026 ok', 'doctor licence number 17/12/2026 ok'),
+            # A URL after a label leaves whole as
+            # one [url], query and all: taking its
+            # scheme and authority as the value
+            # would leave the query standing.
+            ('doctor licence number https://example.com/path123?ref=abc123 ok', 'doctor licence number [url] ok'),
+            ('doctor licence number https://localhost1234?ref=abc123 ok', 'doctor licence number [url] ok'),
+            # An uppercase fee in front of an
+            # amount and an uppercase expiry or
+            # verdict behind a number are context,
+            # as their lowercase spellings are.
+            ('doctor licence FEE 12345678 ok', 'doctor licence FEE 12345678 ok'),
+            ('doctor licence number 7654321 EXPIRED ok', 'doctor licence number [key] EXPIRED ok'),
+            ('doctor licence number 7654321 expired ok', 'doctor licence number [key] expired ok'),
+            ('doctor licence number 7654321 VALID ok', 'doctor licence number [key] VALID ok'),
             # The wider spaced shape still leaves a
             # spaced date, an amount after a fee and
             # word-only groups standing, and does not
             # swallow the word in front of a number.
             ('doctor licence number 17 12 2026 ok', 'doctor licence number 17 12 2026 ok'),
             ('doctor licence number 2026 12 17 ok', 'doctor licence number 2026 12 17 ok'),
+            ('doctor licence number 2026\t12\t17 ok', 'doctor licence number 2026 12 17 ok'),
+            ('doctor licence number 2026  12  17 ok', 'doctor licence number 2026 12 17 ok'),
+            ('doctor licence number 17\t12\t2026 ok', 'doctor licence number 17 12 2026 ok'),
             ('doctor licence fee 12 345 678 ok', 'doctor licence fee 12 345 678 ok'),
             ('doctor licence fee 1,234.56 ok', 'doctor licence fee 1,234.56 ok'),
             ('nurse registration expires 12a3 456b ok', 'nurse registration expires 12a3 456b ok'),

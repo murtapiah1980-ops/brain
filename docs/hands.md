@@ -1399,9 +1399,12 @@ practising certificate number, a named register number (GMC,
 NMC, HCPC, SRA and their kin), an occupational card or scheme
 number, and a professional or medical licence number leaves as
 `[key]`, from one table in `chan/reads.py`, a spaced number
-whole whatever the casing of its groups; a fee, an expiry, a
-salary, a cost, a date and a number with no label are not
-identifiers and stay. Every
+whole whatever the casing of its groups and however many
+groups it runs to, on a tab or a run of spaces as readily
+as on one space; a fee, an expiry, a salary, a cost, a
+date and a number with no label are not identifiers and
+stay, and a URL after a label still leaves whole, query
+and all. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

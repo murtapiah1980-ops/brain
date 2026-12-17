@@ -84,18 +84,22 @@ def _is_professional_identifier(value: str) -> bool:
     # and is at least six characters of it; a
     # word after the label ("doctor licence is
     # pending"), a bare count, a date and a
-    # clock are not one. A spaced date is a
-    # date too, whichever end the year sits.
+    # clock are not one. A date is a date on
+    # any of its separators, whichever end
+    # the year sits, and a URL is scrub's to
+    # take whole, query and all.
     compact = [ch for ch in value if ch.isalnum()]
     return (6 <= len(compact) <= 48
             and any(ch.isdigit() for ch in compact)
-            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+            and "://" not in value
+            and not re.fullmatch(
+                r"\d{4}[./-]\d{1,2}[./-]\d{1,2}", value)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
             and not re.fullmatch(
-                r"\d{4} \d{1,2} \d{1,2}", value)
+                r"\d{4}[^\S\n]+\d{1,2}[^\S\n]+\d{1,2}", value)
             and not re.fullmatch(
-                r"\d{1,2} \d{1,2} \d{2,4}", value)
+                r"\d{1,2}[^\S\n]+\d{1,2}[^\S\n]+\d{2,4}", value)
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
 
 
@@ -110,25 +114,54 @@ def _is_professional_identifier(value: str) -> bool:
 # both. The uppercase spaced shape stays for
 # a group of letters alone. Neither may stop
 # at a group boundary and leave the tail
-# standing, so both run to six groups of up
-# to sixteen, and _is_professional_identifier
-# is the gate that keeps a date, a fee and a
+# standing, so neither is capped at a group
+# count -- the gate's length limit is the
+# bound -- and the groups may sit on a tab or
+# a run of spaces as readily as on one space,
+# because scrub folds that whitespace only
+# after this pass, so a tabbed identifier
+# would otherwise sail through it whole. The
+# whitespace is horizontal only, so a value
+# never crosses a line. A URL after a label
+# is not a value at all: taking its scheme
+# and authority here would leave its query
+# standing for scrub to miss, so the value
+# refuses a scheme and scrub takes the URL
+# whole. _is_professional_identifier is the
+# gate that keeps a date, a fee and a
 # word-only value standing.
 _PROFESSIONAL_VALUE = (
-    r"((?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,16}"
-    r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,16}){1,5}"
-    r"|[A-Z0-9]{2,16}(?: [A-Z0-9]{2,16}){1,5}"
-    r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
-    r"|[A-Za-z0-9][A-Za-z0-9:/.-]{4,30}[A-Za-z0-9])"
+    r"((?![A-Za-z][A-Za-z0-9+.-]*://)(?:"
+    r"(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,16}"
+    r"(?:[^\S\n]+(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,16})+"
+    r"|[A-Z0-9]{2,16}(?:[^\S\n]+[A-Z0-9]{2,16})+"
+    r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,})+"
+    r"|[A-Za-z0-9][A-Za-z0-9:/.-]{4,30}[A-Za-z0-9]))"
     r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
-_PROFESSIONAL_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+_PROFESSIONAL_SEP = (
+    r"[^\S\n]*[\"']?[^\S\n]*(?:(?i:is)[^\S\n]+)?"
+    r"[:=]?[^\S\n]*[\"']?")
+# The words that sit next to a number without
+# being part of it, in the uppercase a poster
+# shouts them in: a fee in front of an amount
+# and an expiry or a verdict behind a number
+# are context, as their lowercase spellings
+# already are, not groups of the identifier.
+_PROFESSIONAL_CONTEXT = frozenset((
+    "FEE", "FEES", "COST", "COSTS", "SALARY",
+    "EXPIRED", "EXPIRY", "EXPIRES", "PERIOD",
+    "PENDING", "GUIDANCE", "VALID", "OK"))
+# A label's words may sit on a tab or a run
+# of spaces, a hyphen or an underscore, or
+# run together camelCase.
+_PROFESSIONAL_JOIN = r"(?:[^\S\n]+|[_-])?"
 _PROFESSIONAL_SUFFIX = (
-    r"(?:[\s_-]?(?i:licence|license|registration|register"
+    r"(?:" + _PROFESSIONAL_JOIN + r"(?i:licence|license|registration|register"
     r"|accreditation|certificate|commission|card|bar|pin"
     r"|practising|practicing|practice|number|no\.?|#|id"
     r"|reference|ref\.?)){1,3}")
 _PROFESSIONAL_SUFFIX_OPT = (
-    r"(?:[\s_-]?(?i:licence|license|registration|register"
+    r"(?:" + _PROFESSIONAL_JOIN + r"(?i:licence|license|registration|register"
     r"|accreditation|certificate|commission|card|bar|pin"
     r"|practising|practicing|practice|number|no\.?|#|id"
     r"|reference|ref\.?)){0,2}")
@@ -139,20 +172,31 @@ _PROFESSIONAL_SUFFIX_OPT = (
 # tells a registration from a fee or a salary,
 # so every profession row asks for one.
 _PROFESSIONS = (
-    r"(?i:veterinary[\s_-]?surgeon|occupational[\s_-]?therapist"
-    r"|speech[\s_-]?therapist|insolvency[\s_-]?practitioner"
-    r"|financial[\s_-]?(?:adviser|advisor)"
-    r"|mortgage[\s_-]?(?:adviser|advisor)"
-    r"|insurance[\s_-]?broker|patent[\s_-]?attorney"
-    r"|trade[\s_-]?mark[\s_-]?attorney"
-    r"|trademark[\s_-]?attorney|legal[\s_-]?executive"
-    r"|structural[\s_-]?engineer|civil[\s_-]?engineer"
-    r"|gas[\s_-]?engineer|heating[\s_-]?engineer"
-    r"|security[\s_-]?guard|door[\s_-]?supervisor"
-    r"|private[\s_-]?investigator"
-    r"|driving[\s_-]?instructor|social[\s_-]?worker"
-    r"|estate[\s_-]?agent|letting[\s_-]?agent"
-    r"|tax[\s_-]?(?:adviser|advisor)|foster[\s_-]?carer"
+    r"(?i:veterinary" + _PROFESSIONAL_JOIN + r"surgeon"
+    r"|occupational" + _PROFESSIONAL_JOIN + r"therapist"
+    r"|speech" + _PROFESSIONAL_JOIN + r"therapist"
+    r"|insolvency" + _PROFESSIONAL_JOIN + r"practitioner"
+    r"|financial" + _PROFESSIONAL_JOIN + r"(?:adviser|advisor)"
+    r"|mortgage" + _PROFESSIONAL_JOIN + r"(?:adviser|advisor)"
+    r"|insurance" + _PROFESSIONAL_JOIN + r"broker"
+    r"|patent" + _PROFESSIONAL_JOIN + r"attorney"
+    r"|trade" + _PROFESSIONAL_JOIN + r"mark"
+    + _PROFESSIONAL_JOIN + r"attorney"
+    r"|trademark" + _PROFESSIONAL_JOIN + r"attorney"
+    r"|legal" + _PROFESSIONAL_JOIN + r"executive"
+    r"|structural" + _PROFESSIONAL_JOIN + r"engineer"
+    r"|civil" + _PROFESSIONAL_JOIN + r"engineer"
+    r"|gas" + _PROFESSIONAL_JOIN + r"engineer"
+    r"|heating" + _PROFESSIONAL_JOIN + r"engineer"
+    r"|security" + _PROFESSIONAL_JOIN + r"guard"
+    r"|door" + _PROFESSIONAL_JOIN + r"supervisor"
+    r"|private" + _PROFESSIONAL_JOIN + r"investigator"
+    r"|driving" + _PROFESSIONAL_JOIN + r"instructor"
+    r"|social" + _PROFESSIONAL_JOIN + r"worker"
+    r"|estate" + _PROFESSIONAL_JOIN + r"agent"
+    r"|letting" + _PROFESSIONAL_JOIN + r"agent"
+    r"|tax" + _PROFESSIONAL_JOIN + r"(?:adviser|advisor)"
+    r"|foster" + _PROFESSIONAL_JOIN + r"carer"
     r"|doctor|physician|surgeon|dentist|pharmacist|nurse"
     r"|midwife|paramedic|physiotherapist|psychologist"
     r"|psychiatrist|optometrist|optician|osteopath"
@@ -186,7 +230,7 @@ _PROFESSIONAL_IDENTIFIERS = tuple(
          _is_professional_identifier),
         # The occupational cards and schemes.
         ("occupational card or scheme",
-         r"\b((?i:cscs|sia|gas[\s_-]?safe|niceic|oftec|fensa)"
+         r"\b((?i:cscs|sia|gas" + _PROFESSIONAL_JOIN + r"safe|niceic|oftec|fensa)"
          + _PROFESSIONAL_SUFFIX + _PROFESSIONAL_SEP + r")"
          + _PROFESSIONAL_VALUE,
          _is_professional_identifier),
@@ -195,12 +239,15 @@ _PROFESSIONAL_IDENTIFIERS = tuple(
         # the word in front is what makes it a
         # professional one.
         ("professional licence or registration",
-         r"\b((?i:professional[\s_-]?(?:licence|license"
-         r"|registration|accreditation)"
-         r"|(?:practising|practicing|practice)[\s_-]?certificate"
-         r"|(?:licence|license)[\s_-]?to[\s_-]?(?:practise|practice)"
+         r"\b((?i:professional" + _PROFESSIONAL_JOIN
+         + r"(?:licence|license|registration|accreditation)"
+         r"|(?:practising|practicing|practice)"
+         + _PROFESSIONAL_JOIN + r"certificate"
+         r"|(?:licence|license)" + _PROFESSIONAL_JOIN + r"to"
+         + _PROFESSIONAL_JOIN + r"(?:practise|practice)"
          r"|(?:medical|dental|nursing|veterinary|legal|teaching"
-         r"|engineering)[\s_-]?(?:licence|license|registration))"
+         r"|engineering)" + _PROFESSIONAL_JOIN
+         + r"(?:licence|license|registration))"
          + _PROFESSIONAL_SUFFIX_OPT + _PROFESSIONAL_SEP + r")"
          + _PROFESSIONAL_VALUE,
          _is_professional_identifier),
@@ -215,8 +262,38 @@ def _take_professional_identifiers(line: str) -> str:
     scrub runs."""
     for _name, pattern, check in _PROFESSIONAL_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
+            label, value = match.group(1), match.group(2)
+            if not check(value):
+                return match.group(0)
+            # Only the uppercase spaced shape can
+            # carry a group of letters alone, and
+            # at either edge such a group is as
+            # likely the context next to the
+            # number as part of it: "FEE 12345678"
+            # is an amount and "7654321 EXPIRED"
+            # keeps its expiry, exactly as the
+            # lowercase spellings read. A short
+            # letters-only group inside a longer
+            # spaced value ("AB CD EF12") is a
+            # group of the identifier and goes
+            # with it; a context word, a long
+            # word, or a letters-only group in a
+            # two-group value at the edge is not.
+            parts = re.split(r"([^\S\n]+)", value)
+            groups = parts[::2]
+            if len(groups) > 1 and groups[0].isalpha() and (
+                    groups[0].upper() in _PROFESSIONAL_CONTEXT
+                    or len(groups[0]) > 4 or len(groups) < 3):
+                return match.group(0)
+            trailing = ""
+            while len(groups) > 1 and groups[-1].isalpha() and (
+                    groups[-1].upper() in _PROFESSIONAL_CONTEXT
+                    or len(groups[-1]) > 4 or len(groups) < 3):
+                trailing = parts[-2] + parts[-1] + trailing
+                parts, groups = parts[:-2], groups[:-1]
+            if trailing and not check("".join(parts)):
+                return match.group(0)
+            return label + "[key]" + trailing
         line = pattern.sub(out, line)
     return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
