@@ -93,12 +93,56 @@ def _is_military_identifier(value: str) -> bool:
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
 
 
-_MILITARY_VALUE = (r"(\d{3,6}(?: \d{3,6}){1,4}"
-                   r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
-                   r"|[A-Z0-9]{2,6}(?: [A-Z0-9]{2,6}){1,5}"
-                   r"|[A-Za-z0-9][A-Za-z0-9:/.-]{4,30}[A-Za-z0-9])"
-                   r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
-_MILITARY_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+# A spaced value is captured whole before I
+# check it, however its groups are sized:
+# "AB1234 56789012" and "AB 12345678" are one
+# identifier each, not a prefix I take and a
+# tail I leave standing. The check still
+# decides: six to thirty-two characters of it,
+# a digit among them. A value that begins
+# with one of my own label words glued to
+# more letters ("numberplate123456") is a
+# longer word, not a value, and stays.
+_MILITARY_VALUE = (
+    r"(?!(?i:number|reference|registration|service"
+    r"|personnel|regimental|identification"
+    r"|certificate|discharge)[A-Za-z])"
+    r"([A-Z0-9]{2,32}(?: [A-Z0-9]{2,32}){1,15}"
+    r"|[A-Za-z]{2,8}(?: [A-Za-z0-9]*\d[A-Za-z0-9]*){1,15}"
+    r"|[A-Za-z0-9]*\d[A-Za-z0-9]*"
+    r"(?: [A-Za-z0-9]*\d[A-Za-z0-9]*){1,15}"
+    r"|[A-Za-z0-9]{2,32}(?:[-_][A-Za-z0-9]{2,32}){1,15}"
+    r"|[A-Za-z0-9][A-Za-z0-9:/.-]{4,30}[A-Za-z0-9])"
+    r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
+# The label and its value must stand apart: a
+# space, a colon, an equals, the word "is",
+# the quotes of a pasted JSON pair, or a
+# hyphen or underscore between them. A word
+# that merely starts with a label is not one:
+# "caching123456" is not a CAC and "service
+# numberplate123456" has no complete label,
+# so both stay standing. CamelCase inside the
+# label ("militaryIdNumber") still counts,
+# because the boundary I ask for is the one
+# after the whole label. A label ending in
+# "#" or "." ("service #12345678", "service
+# no.12345678") already ends apart from its
+# value, so nothing need stand between them.
+_MILITARY_SEP = (
+    r"(?:[\"']?\s+(?:(?i:is)\s+)?(?:[:=]\s*)?[\"']?"
+    r"|[\"']?\s*[:=]\s*[\"']?"
+    r"|[\"']\s*[\"']?"
+    r"|[-_]"
+    r"|(?<=[#.]))")
+# A URL after a label is scrub's to take
+# whole, query and all, in the same shape
+# scrub reads it. Left to my table, a URL
+# whose first stretch carries a digit reads
+# as a value and only its scheme and host go,
+# leaving the query standing where scrub can
+# no longer see a URL at all.
+_MILITARY_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+",
+                           re.IGNORECASE)
 # The identifier word after the branch or the
 # person is what tells a service number from a
 # salary or a budget, so every row asks for
@@ -181,10 +225,34 @@ def _take_military_identifiers(line: str) -> str:
     """LINE with every military and veteran
     service identifier in _MILITARY_IDENTIFIERS
     taken out, before scrub runs."""
+    # I fold each run of whitespace to one space
+    # first, as scrub does after me, so a label
+    # trailing into a long blank cannot make my
+    # separator partition the same run over and
+    # over. The single spaces between a value's
+    # groups are the ones I keep.
+    line = " ".join(line.split())
+    line = _MILITARY_URL.sub("[url]", line)
     for _name, pattern, check in _MILITARY_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
+            value, rest = match.group(2), ""
+            # A spaced candidate can run on into
+            # the words after it. A trailing group
+            # of plain letters is prose standing
+            # after the identifier, and a run past
+            # my thirty-two characters is more
+            # than one identifier; either way the
+            # tail stays standing and only the
+            # identifier itself goes.
+            while " " in value:
+                head, _, tail = value.rpartition(" ")
+                if not (tail.isalpha()
+                        or sum(ch.isalnum() for ch in value) > 32):
+                    break
+                rest = " " + tail + rest
+                value = head
+            return (match.group(1) + "[key]" + rest
+                    if check(value) else match.group(0))
         line = pattern.sub(out, line)
     return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
@@ -243,16 +311,23 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(data)
 
 
-def plain(value: Any) -> str:
+def plain(value: Any, military: bool = True) -> str:
     """A comment as plain text: no reply links, no addresses, nothing
-    key-like; lines kept, blank runs folded. "" for a non-string."""
+    key-like; lines kept, blank runs folded. "" for a non-string.
+
+    With MILITARY false I leave the military and veteran service
+    identifiers standing. That reading is never shown; it is the one
+    I screen, so masking an identifier can never change whether a
+    post is dropped -- a grouped value can carry an ordinary word
+    the guard would have held ("army service number NAZI 12345678"),
+    and the guard must still see it."""
     if not isinstance(value, str):
         return ""
     parser = _Text()
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_military_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_military_identifiers(_EMBEDDED.sub("[host]", line)) if military else _EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
@@ -322,10 +397,11 @@ def _age_hours(at: Any) -> float | None:
     return age if math.isfinite(age) else None
 
 
-def premise(thread: Mapping[str, Any]) -> str:
-    """A thread's subject and its first post, on one line, clipped."""
-    subject = plain(thread.get("sub"))
-    body = " / ".join(line for line in plain(thread.get("com")).split("\n") if line)
+def premise(thread: Mapping[str, Any], military: bool = True) -> str:
+    """A thread's subject and its first post, on one line, clipped.
+    With MILITARY false, the unmasked reading I screen (see plain)."""
+    subject = plain(thread.get("sub"), military)
+    body = " / ".join(line for line in plain(thread.get("com"), military).split("\n") if line)
     text = f"{subject}: {body}" if subject and body else subject or body
     return _clip(text, PREMISE_CHARS)
 
@@ -347,14 +423,19 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
     if thread.get("sticky") or thread.get("closed"):
         dropped.pinned += 1
         return None
-    if _GENERAL.search(plain(thread.get("sub"))):
+    if _GENERAL.search(plain(thread.get("sub"), military=False)):
         dropped.general += 1
         return None
     text = premise(thread)
-    if len(text) < PREMISE_MIN:
+    # I decide on the unmasked reading and show
+    # the masked one, so taking an identifier
+    # out cannot change whether a premise is
+    # dropped (see plain).
+    screened = premise(thread, military=False)
+    if len(screened) < PREMISE_MIN:
         dropped.empty += 1
         return None
-    if hateful(text):
+    if hateful(screened):
         dropped.screened += 1
         return None
     replies = thread.get("replies")
@@ -406,10 +487,18 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
         seen.add(post_no)
         text = _clip(plain(post.get("com")), _TEXT_CHARS)
         subject = plain(post.get("sub"))
-        if not text and not subject:
+        # The guard reads the unmasked text, as it
+        # did before my table, so masking an
+        # identifier cannot admit a post it would
+        # have dropped (see plain). What leaves
+        # is still the masked reading.
+        screened_text = _clip(plain(post.get("com"), military=False),
+                              _TEXT_CHARS)
+        screened_subject = plain(post.get("sub"), military=False)
+        if not screened_text and not screened_subject:
             dropped.empty += 1
             continue
-        if not clean(f"{subject}\n{text}"):
+        if not clean(f"{screened_subject}\n{screened_text}"):
             dropped.screened += 1
             continue
         entry: Json = {"no": post_no, "op": resto == 0}

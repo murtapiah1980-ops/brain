@@ -189,6 +189,24 @@ class PlainTextTest(Scratch):
             ('the soldier came home today ok', 'the soldier came home today ok'),
             ('the number 12345678 is mine ok', 'the number 12345678 is mine ok'),
             ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
+            # A spaced value goes whole, however its
+            # groups are sized: not a prefix taken
+            # and a tail left standing.
+            ('army service number AB1234 56789012 ok', 'army service number [key] ok'),
+            ('army service number AB 12345678 ok', 'army service number [key] ok'),
+            ('army service number ab1234 56789012 ok', 'army service number [key] ok'),
+            ('army service number 12345678 THIS IS FINE ok', 'army service number [key] THIS IS FINE ok'),
+            # A word that merely starts with a label
+            # is not one, and a label glued to its
+            # value has no boundary between them.
+            ('caching123456 ok', 'caching123456 ok'),
+            ('service numberplate123456 ok', 'service numberplate123456 ok'),
+            # A URL after a label leaves whole, as
+            # scrub takes it, query and all.
+            ('army service number https://example.com/12345678?q=abcdef ok', 'army service number [url] ok'),
+            # A label trailing into a long blank is
+            # just a label, and reads back at once.
+            ('army service number' + ' ' * 400, 'army service number'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 
@@ -271,12 +289,17 @@ class CatalogTest(Scratch):
         self.assertEqual([t["replies"] for t in got["threads"]], [0, 0])
 
     def test_a_premise_carrying_a_slur_never_leaves_the_hand(self):
+        # The third premise hides its slur inside a
+        # grouped identifier my table masks. I
+        # screen the unmasked reading, so masking
+        # cannot change whether a premise drops.
         self.catalog("x", op(1, com="the government is hiding a nazi moon base under the ice"),
-                     op(2, com="the government is hiding a second moon behind the first one"))
+                     op(2, com="the government is hiding a second moon behind the first one"),
+                     op(3, com="army service number NAZI 12345678 and the moon is a hard drive"))
         got = reads.catalog("x", 10)
         self.assertEqual([t["no"] for t in got["threads"]], [2])
-        self.assertEqual(got["dropped"]["screened"], 1)
-        self.assertNotIn("nazi", json.dumps(got))
+        self.assertEqual(got["dropped"]["screened"], 2)
+        self.assertNotIn("nazi", json.dumps(got).lower())
 
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
         # 2026-11-22: premises were screened by the whole lexicon at its
@@ -339,6 +362,24 @@ class ThreadTest(Scratch):
         got = reads.thread("x", 7, 20)
         self.assertEqual([p["no"] for p in got["posts"]], [7, 8, 11])
         self.assertEqual(got["dropped"], {"screened": 1, "empty": 1, "pinned": 0, "general": 0})
+
+    def test_masking_an_identifier_never_admits_a_screened_post(self):
+        # A grouped identifier can carry a word the
+        # guard holds. The guard reads the unmasked
+        # text, as it did before my table, so the
+        # post drops exactly as it would have; a
+        # clean identifier still leaves masked.
+        self.thread("x", 7,
+                    op(7, com="my fridge hums in morse code"),
+                    {"no": 8, "resto": 7, "time": int(T0),
+                     "com": "army service number NAZI 12345678 and more words here"},
+                    {"no": 9, "resto": 7, "time": int(T0),
+                     "com": "army service number AB1234 56789012 and more words here"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [7, 9])
+        self.assertEqual(got["posts"][1]["text"],
+                         "army service number [key] and more words here")
+        self.assertEqual(got["dropped"]["screened"], 1)
 
     def test_only_this_threads_numbered_posts_leave_the_hand(self):
         # The catalog already refuses a bool or out-of-range thread number;
