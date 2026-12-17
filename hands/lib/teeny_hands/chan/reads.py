@@ -48,6 +48,150 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Tax identifiers, one table for the whole family instead of
+#: one pattern per spelling. scrub.py is frozen, and none of
+#: these shapes reaches its key-like screen: a tax number is a
+#: short run of letters, digits and hyphens, so a poster's tax
+#: identity left my hand whole -- the number a revenue office
+#: would ask for first. Each row is a name, its pattern and the
+#: check its value must pass; a labelled row keeps its label
+#: ("tax id [address]") and takes only the value, because the
+#: label is the context a bare shape lacks: on its own a tax
+#: number is just digits, so the only bare row is a GSTIN,
+#: whose shape is unmistakable. A VAT rate is not a VAT number
+#: and stays.
+
+def _is_tax_number(value: str) -> bool:
+    # A tax number carries a digit and is at least six
+    # characters of it; a word after the label ("tax id is
+    # pending"), a bare count ("tax id 42") and a date are
+    # not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    return (6 <= len(compact) <= 20
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
+
+
+def _is_vat_number(value: str) -> bool:
+    compact = [ch for ch in value if ch.isalnum()]
+    return (7 <= len(compact) <= 15
+            and any(ch.isdigit() for ch in compact))
+
+
+def _shape_is_enough(value: str) -> bool:
+    # The row's pattern already holds the value to the shape
+    # its issuer prints; there is nothing left to check.
+    return True
+
+
+_TAX_VALUE = (r"(\d{2,6}(?: \d{2,6}){1,4}"
+              r"|[A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
+              r"(?![A-Za-z0-9-])")
+_TAX_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+_TAX_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an equals, the word
+        # "is", or the quotes of a pasted JSON pair.
+        ("individual taxpayer identification number",
+         r"\b((?i:ITIN|individual[\s_-]taxpayer[\s_-]"
+         r"identification[\s_-](?:number|no\.?|#|id))"
+         + _TAX_SEP + r")(9\d{2}-\d{2}-\d{4}|9\d{8})"
+         r"(?![0-9-])",
+         _shape_is_enough),
+        ("employer identification number",
+         r"\b((?i:EIN|employer[\s_-]identification[\s_-]"
+         r"(?:number|no\.?|#|id))"
+         + _TAX_SEP + r")(\d{2}-\d{7}|\d{9})(?![0-9-])",
+         _shape_is_enough),
+        ("tax identifier",
+         r"\b((?i:tax(?:payer)?[\s_-]"
+         r"(?:identification[\s_-](?:number|no\.?|#|id)"
+         r"|reference[\s_-](?:number|no\.?|#|id)"
+         r"|file[\s_-](?:number|no\.?|#|id)"
+         r"|registration[\s_-](?:number|no\.?|#|id)"
+         r"|id(?:[\s_-](?:number|no\.?|#))?)"
+         r"|TIN|TFN)"
+         + _TAX_SEP + r")" + _TAX_VALUE,
+         _is_tax_number),
+        ("VAT number",
+         r"\b((?i:VAT[\s_-](?:registration[\s_-])?"
+         r"(?:number|no\.?|#|id|reference|ref\.?))"
+         + _TAX_SEP
+         + r")([A-Za-z]{2}\d{3} \d{4} \d{2}"
+         r"|[A-Za-z]{2} ?[A-Za-z0-9][A-Za-z0-9-]{4,13}"
+         r"[A-Za-z0-9]|\d[\d -]{5,14}\d)(?![A-Za-z0-9-])",
+         _is_vat_number),
+        ("unique taxpayer reference",
+         r"\b((?i:UTR|unique[\s_-]taxpayer[\s_-]"
+         r"(?:reference|ref\.?)(?:[\s_-](?:number|no\.?|#|id))?)"
+         + _TAX_SEP + r")(\d{5} \d{5}|\d{10})(?![0-9])",
+         _shape_is_enough),
+        ("national insurance number",
+         r"\b((?i:national[\s_-]insurance[\s_-]"
+         r"(?:number|no\.?|#|id)"
+         r"|NI[\s_-](?:number|no\.?|#|id))"
+         + _TAX_SEP
+         + r")([A-Za-z]{2} ?\d{2} ?\d{2} ?\d{2} ?[A-Za-z])"
+         r"(?![A-Za-z0-9])",
+         _shape_is_enough),
+        ("permanent account number",
+         r"\b((?i:PAN[\s_-](?:number|no\.?|#|id|card)"
+         r"|permanent[\s_-]account[\s_-](?:number|no\.?|#|id))"
+         + _TAX_SEP + r")([A-Za-z]{5}\d{4}[A-Za-z])"
+         r"(?![A-Za-z0-9])",
+         _shape_is_enough),
+        ("GSTIN",
+         r"\b((?i:GSTIN)(?:[\s_-](?:number|no\.?|#|id))?"
+         + _TAX_SEP
+         + r")(\d{2}[A-Za-z]{5}\d{4}[A-Za-z][A-Za-z0-9]"
+         r"[Zz][A-Za-z0-9])(?![A-Za-z0-9])",
+         _shape_is_enough),
+        ("australian business number",
+         r"\b((?i:ABN|australian[\s_-]business[\s_-]"
+         r"(?:number|no\.?|#|id))"
+         + _TAX_SEP + r")(\d{2} \d{3} \d{3} \d{3}|\d{11})"
+         r"(?![0-9])",
+         _shape_is_enough),
+        ("CPF",
+         r"\b((?i:CPF)(?:[\s_-](?:number|no\.?|#|id))?"
+         + _TAX_SEP + r")(\d{3}\.\d{3}\.\d{3}-\d{2}|\d{11})"
+         r"(?![0-9])",
+         _shape_is_enough),
+        ("CNPJ",
+         r"\b((?i:CNPJ)(?:[\s_-](?:number|no\.?|#|id))?"
+         + _TAX_SEP
+         + r")(\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}|\d{14})"
+         r"(?![0-9])",
+         _shape_is_enough),
+        ("codice fiscale",
+         r"\b((?i:codice[\s_-]fiscale)"
+         + _TAX_SEP
+         + r")([A-Za-z]{6}\d{2}[A-Za-z]\d{2}[A-Za-z]\d{3}"
+         r"[A-Za-z])(?![A-Za-z0-9])",
+         _shape_is_enough),
+        # The one bare row: a GSTIN's shape -- two digits, a
+        # PAN, an entity character, Z and a check character --
+        # is unmistakable with no label in front of it.
+        ("bare GSTIN",
+         r"()(?<![A-Za-z0-9])(\d{2}[A-Za-z]{5}\d{4}[A-Za-z]"
+         r"[A-Za-z0-9][Zz][A-Za-z0-9])(?![A-Za-z0-9])",
+         _shape_is_enough),
+    )
+)
+
+
+def _take_tax_identifiers(line: str) -> str:
+    """LINE with every tax identifier in _TAX_IDENTIFIERS
+    taken out, before scrub runs."""
+    for _name, pattern, check in _TAX_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[address]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
+
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +257,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_tax_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
