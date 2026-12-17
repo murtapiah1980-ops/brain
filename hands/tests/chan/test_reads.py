@@ -137,6 +137,11 @@ class PlainTextTest(Scratch):
             ('e-voucher code EV12345678 ok', 'e-voucher code [key] ok'),
             ('voucher pin 5678 ok', 'voucher pin [key] ok'),
             ('voucher: ABCD EFGH 1234 ok', 'voucher: [key] ok'),
+            ('gift card code ab12 cd34 ef56 gh78 ok', 'gift card code [key] ok'),
+            ('voucher code Ab12 Cd34 Ef56 ok', 'voucher code [key] ok'),
+            ('voucher code abcd1234 efgh5678 ok', 'voucher code [key] ok'),
+            ('gift card number 6032  1234  5678  9012 ok', 'gift card number [key] ok'),
+            ('gift card number 6032\t1234\t5678\t9012 ok', 'gift card number [key] ok'),
             ('"voucher_code": "VCH12345678" ok', '"voucher_code": "[key]" ok'),
             ('prepaid card number 5333 1234 5678 9012 ok', 'prepaid card number [key] ok'),
             ('prepaid voucher code PVC12345678 ok', 'prepaid voucher code [key] ok'),
@@ -165,6 +170,9 @@ class PlainTextTest(Scratch):
             ('the voucher is signed today ok', 'the voucher is signed today ok'),
             ('the code ABCD1234EFGH is mine ok', 'the code ABCD1234EFGH is mine ok'),
             ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
+            ('voucher code https://example.com/ABCD1234?token=example123 ok', 'voucher code [url] ok'),
+            ('gift card pin 1234@example.com ok', 'gift card pin [address] ok'),
+            ('gift card pin 2001:0db8:85a3:0000:0000:8a2e:0370:7334 ok', 'gift card pin [host] ok'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 

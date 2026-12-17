@@ -91,10 +91,12 @@ def _is_card_pin(value: str) -> bool:
 
 _STORED_VALUE = (r"(\d{3,6}(?: \d{3,6}){1,4}"
                  r"|[A-Za-z0-9]{3,}(?:[-_][A-Za-z0-9]{3,}){1,5}"
-                 r"|[A-Z0-9]{3,6}(?: [A-Z0-9]{3,6}){1,5}"
+                 r"|[A-Za-z0-9]{3,6}(?: [A-Za-z0-9]{3,6}){1,5}"
+                 r"|(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}"
+                 r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}){1,5}"
                  r"|[A-Za-z0-9][A-Za-z0-9:/.-]{6,30}[A-Za-z0-9])"
                  r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
-_STORED_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+_STORED_SEP = r"\s*(?:[\"']\s*)?(?:(?i:is)\s+)?(?:[:=]\s*)?[\"']?"
 _STORED_VALUE_CODES = tuple(
     (name, re.compile(pattern), check)
     for name, pattern, check in (
@@ -149,7 +151,13 @@ _STORED_VALUE_CODES = tuple(
 
 def _take_stored_value_codes(line: str) -> str:
     """LINE with every gift card and voucher code in
-    _STORED_VALUE_CODES taken out, before scrub runs."""
+    _STORED_VALUE_CODES taken out. I run this after
+    scrub and the address masks have seen the intact
+    line, so a URL, an email or an IPv6 address after
+    a label leaves whole, never as the fragment my
+    match would leave behind; scrub has also folded
+    doubled spaces and tabs, so a grouped code with
+    either still matches."""
     for _name, pattern, check in _STORED_VALUE_CODES:
         def out(match: re.Match, check=check) -> str:
             return (match.group(1) + "[key]"
@@ -221,7 +229,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_stored_value_codes(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    lines = [_take_stored_value_codes(_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000))))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
