@@ -160,8 +160,70 @@ class PlainTextTest(Scratch):
             ('the tribunal ruled against us ok', 'the tribunal ruled against us ok'),
             ('the number 2026-CR-12345 is mine ok', 'the number 2026-CR-12345 is mine ok'),
             ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
+            # A URL or an email after a label leaves whole,
+            # never as the piece the legal table would take:
+            # scrub runs before the table.
+            ('docket https://court123.example/private/person-name?x=1',
+             'docket [url]'),
+            ('docket abc123@example.com', 'docket [address]'),
+            # A grouped number goes whole however many
+            # groups it is written in, with no tail left
+            # standing, and a tab or a double space between
+            # groups is the same identifier.
+            ('docket number 12 34 56 78 90 12 ok',
+             'docket number [address] ok'),
+            ('docket number 1234  5678  9012 ok',
+             'docket number [address] ok'),
+            ('docket number 1234\t5678\t9012 ok',
+             'docket number [address] ok'),
+            # Spaced groups may hold a letter code, and the
+            # plain words after the number stay standing.
+            ('case number 2026 CR 12345 ok',
+             'case number [address] ok'),
+            # The matcher and the check measure length the
+            # same way: 24 alphanumeric characters however
+            # many separators sit between them.
+            ('case number AB-123456-CD-123456-EF-123456 ok',
+             'case number [address] ok'),
+            ('case number 12 34 ok', 'case number 12 34 ok'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
+
+
+    def test_a_long_whitespace_run_after_a_label_stays_fast_and_standing(self):
+        # The separator once split a long whitespace run
+        # among its quantifiers and took seconds over a
+        # board post; the line's whitespace is folded
+        # before the table reads it.
+        self.assertEqual(reads.plain("docket" + " " * 1000 + "!"),
+                         "docket !")
+        self.assertEqual(
+            reads.plain("docket number" + " " * 1000 + "123456 ok"),
+            "docket number [address] ok")
+
+    def test_a_term_inside_a_legal_span_still_drops_its_post(self):
+        # The screens read the text with legal identifiers
+        # still standing, so a term a legal span would
+        # have swallowed drops its premise and its post
+        # exactly as it did before this family; an ordinary
+        # identifier beside it leaves as [address].
+        self.catalog(
+            "x",
+            op(1, com="case number 123456-retard-123456 and the moon is a hard drive"),
+            op(2, com="case number 2026-CR-12345 and the moon is a hard drive"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [2])
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertIn("case number [address]", got["threads"][0]["premise"])
+        self.thread(
+            "x", 7,
+            op(7, com="case number 123456-retard-123456 and the moon is a hard drive"),
+            {"no": 8, "resto": 7, "time": int(T0),
+             "com": "case number 2026-CR-12345 and the moon is a hard drive"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [8])
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertIn("case number [address]", got["posts"][0]["text"])
 
 
 class BoardFenceTest(Scratch):

@@ -79,10 +79,22 @@ def _is_legal_number(value: str) -> bool:
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
 
 
-_LEGAL_VALUE = (r"(\d{2,6}(?: \d{2,6}){1,4}"
-                r"|[A-Za-z0-9][A-Za-z0-9:/-]{4,22}[A-Za-z0-9])"
+# The spaced form takes alphanumeric groups whole -- digits
+# or a letter code between them ("2026 CR 12345") -- however
+# many groups the number is written in, so no tail is left
+# standing; _take_legal_identifiers trims any plain words
+# the greedy groups swallowed after the last digit-bearing
+# group. The single-token form is measured on the same
+# basis as _is_legal_number: up to 24 alphanumeric
+# characters, however many separators sit between them, so
+# the matcher can produce every value the check accepts.
+_LEGAL_VALUE = (r"([A-Za-z0-9]{1,8}(?: [A-Za-z0-9]{1,8})+"
+                r"|[A-Za-z0-9][A-Za-z0-9:/-]{4,46}[A-Za-z0-9])"
                 r"(?![A-Za-z0-9:/-])")
-_LEGAL_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+# One optional space at a time: _take_legal_identifiers
+# folds each line's whitespace first, so no long run ever
+# reaches this separator to be split among quantifiers.
+_LEGAL_SEP = r" ?[\"']? ?(?:(?i:is) )?[:=]? ?[\"']?"
 _LEGAL_IDENTIFIERS = tuple(
     (name, re.compile(pattern), check)
     for name, pattern, check in (
@@ -138,11 +150,35 @@ _LEGAL_IDENTIFIERS = tuple(
 
 def _take_legal_identifiers(line: str) -> str:
     """LINE with every court or legal identifier in
-    _LEGAL_IDENTIFIERS taken out, before scrub runs."""
+    _LEGAL_IDENTIFIERS taken out. I fold the line's
+    whitespace first -- a tab or a double space between
+    groups is the same identifier, and no long whitespace
+    run reaches the separator pattern -- and I run after
+    scrub in plain(), so a URL or an email after a label
+    has already left whole and only its label stands."""
+    line = " ".join(line.split())
     for _name, pattern, check in _LEGAL_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[address]"
-                    if check(match.group(2)) else match.group(0))
+            value = match.group(2)
+            tail = ""
+            if " " in value:
+                # The spaced groups are greedy: plain words
+                # after the last digit-bearing group are the
+                # sentence carrying on, not the identifier,
+                # so they stay standing.
+                groups = value.split(" ")
+                while groups and not any(ch.isdigit() for ch in groups[-1]):
+                    tail = " " + groups.pop() + tail
+                value = " ".join(groups)
+            if not value:
+                return match.group(0)
+            # A grouped number is taken whole however many
+            # groups it runs to: stopping at the check's
+            # length cap would leave its tail standing.
+            grouped = (" " in value and any(ch.isdigit() for ch in value)
+                       and sum(ch.isalnum() for ch in value) > 24)
+            return (match.group(1) + "[address]" + tail
+                    if check(value) or grouped else match.group(0))
         line = pattern.sub(out, line)
     return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
@@ -204,13 +240,29 @@ class _Text(html.parser.HTMLParser):
 def plain(value: Any) -> str:
     """A comment as plain text: no reply links, no addresses, nothing
     key-like; lines kept, blank runs folded. "" for a non-string."""
+    return _plain(value, legal=True)
+
+
+def _plain(value: Any, legal: bool) -> str:
+    # With LEGAL off, the same text with court and legal
+    # identifiers still standing: the screens read that, so
+    # a term a legal span would have swallowed still drops
+    # its post, exactly as it did before this family. What
+    # leaves the hand is always the legal=True reading, and
+    # scrub runs before the legal table there, so a URL or
+    # an email after a label leaves whole, never in pieces.
     if not isinstance(value, str):
         return ""
     parser = _Text()
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_legal_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    lines = []
+    for line in text.split("\n"):
+        line = scrub(_EMBEDDED.sub("[host]", line), 10_000)
+        if legal:
+            line = _take_legal_identifiers(line)
+        lines.append(_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", line))))
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
@@ -280,10 +332,11 @@ def _age_hours(at: Any) -> float | None:
     return age if math.isfinite(age) else None
 
 
-def premise(thread: Mapping[str, Any]) -> str:
-    """A thread's subject and its first post, on one line, clipped."""
-    subject = plain(thread.get("sub"))
-    body = " / ".join(line for line in plain(thread.get("com")).split("\n") if line)
+def premise(thread: Mapping[str, Any], legal: bool = True) -> str:
+    """A thread's subject and its first post, on one line, clipped.
+    With LEGAL off the identifiers stand, for the slur screen."""
+    subject = _plain(thread.get("sub"), legal)
+    body = " / ".join(line for line in _plain(thread.get("com"), legal).split("\n") if line)
     text = f"{subject}: {body}" if subject and body else subject or body
     return _clip(text, PREMISE_CHARS)
 
@@ -312,7 +365,7 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
     if len(text) < PREMISE_MIN:
         dropped.empty += 1
         return None
-    if hateful(text):
+    if hateful(premise(thread, legal=False)):
         dropped.screened += 1
         return None
     replies = thread.get("replies")
@@ -367,7 +420,8 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
         if not text and not subject:
             dropped.empty += 1
             continue
-        if not clean(f"{subject}\n{text}"):
+        if not clean(f"{_plain(post.get('sub'), legal=False)}\n"
+                     f"{_clip(_plain(post.get('com'), legal=False), _TEXT_CHARS)}"):
             dropped.screened += 1
             continue
         entry: Json = {"no": post_no, "op": resto == 0}
