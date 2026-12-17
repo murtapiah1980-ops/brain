@@ -1392,11 +1392,15 @@ the adult boards cannot be put in.
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`). A
-Tajik Gauss-Kruger coordinate goes too, with or without decimal
-fractions: a zone-12-to-13 easting across the whole zone width and a northing of roughly 4100-4699 km, an attached `@domain` or glued run with it,
-split by a comma, fullwidth comma, semicolon or whitespace (a line
-break included); ordinary numbers outside those ranges and dotted
-lookalikes stay. Every
+Tajik Gauss-Kruger coordinate goes too, easting-first or
+northing-first, with or without decimal fractions: a
+zone-12-to-13 easting (at these latitudes a real easting
+starts 2xxxxx-7xxxxx; 1xxxxx and 8xxxxx/9xxxxx cannot be one)
+and a northing of roughly 4000-4599 km, split by a comma,
+fullwidth comma, semicolon or whitespace (a line break
+included), with letters glued to either end and an attached
+@tail taken too; ordinary numbers outside those ranges, a
+nine-digit number and dotted lookalikes stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
