@@ -57,26 +57,84 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: of roughly 4600-5799 km, split by a comma, fullwidth comma,
 #: semicolon, slash, hyphen or colon, or by whitespace alone.
 #: No URL, email, IP or key-like run matches it, so a location
-#: was left whole. A key-like run glued to either end goes with
-#: it whole, so taking the coordinate out cannot leave the rest
-#: of a key standing below scrub's 32-character threshold: the
-#: glued lengths differ by end because the easting is eight
-#: digits and the northing seven (24 + 8 and 25 + 7 reach 32),
-#: and they swap with the order.
+#: was left whole. The core pattern takes only the pair itself:
+#: each digit run is read in one place, so a long malformed
+#: fraction cannot make matching retry every split of it.
+#: _take_mongolian_gk then widens a match to what scrub would
+#: have taken whole around it -- an attached @domain with the
+#: email local part in front of the pair, and a key-like run
+#: glued to either end or spanning the pair (a hyphen separator
+#: is in scrub's key alphabet), so taking the coordinate out
+#: cannot leave a fragment standing below scrub's 32-character
+#: threshold: the glued lengths differ by end because the
+#: easting is eight digits and the northing seven (24 + 8 and
+#: 25 + 7 reach 32), and they swap with the order.
 _MONGOLIAN_GK = re.compile(
     r"(?<![\d.])(?:"
-    r"(?:(?<![A-Za-z0-9_-])(?:(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{24,}))?"
     r"(?:1[8-9]|20)(?!000000)\d{6}(?:[.,]\d+)?"
     r"(?:\s*[,，;/:\-]\s*|\s+)"
     r"(?:4[6-9]|5[0-7])\d{5}(?:[.,]\d+)?"
-    r"(?:@[\w-]+(?:\.[\w-]+)*)?(?:[A-Za-z0-9_-]{25,})?"
     r"|"
-    r"(?:(?<![A-Za-z0-9_-])(?:(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{25,}))?"
     r"(?:4[6-9]|5[0-7])\d{5}(?:[.,]\d+)?"
     r"(?:\s*[,，;/:\-]\s*|\s+)"
     r"(?:1[8-9]|20)(?!000000)\d{6}(?:[.,]\d+)?"
-    r"(?:@[\w-]+(?:\.[\w-]+)*)?(?:[A-Za-z0-9_-]{24,})?"
-    r")(?!\d|[.,]\d)")
+    r")(?![.,]\d)")
+_GK_DOMAIN = re.compile(r"@[\w-]+(?:\.[\w-]+)*")
+_GK_NAMED_KEY = re.compile(r"(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)")
+
+
+def _take_mongolian_gk(text: str) -> str:
+    """The text with every Mongolian Gauss-Kruger coordinate taken
+    out, widened to the whole email or key-like run it sits in."""
+    out: list[str] = []
+    pos = 0
+    for match in _MONGOLIAN_GK.finditer(text):
+        start, end = match.span()
+        if start < pos:
+            continue
+        domain = _GK_DOMAIN.match(text, end)
+        if domain:
+            end = domain.end()
+            while start > pos and (text[start - 1].isalnum()
+                                   or text[start - 1] in "._%+-"):
+                start -= 1
+        else:
+            left = start
+            while left > pos and text[left - 1].isascii() and (
+                    text[left - 1].isalnum() or text[left - 1] in "_-"):
+                left -= 1
+            right = end
+            while right < len(text) and text[right].isascii() and (
+                    text[right].isalnum() or text[right] in "_-"):
+                right += 1
+            first = 0
+            while text[start + first].isdigit():
+                first += 1
+            # A digit glued to the second number makes a longer
+            # number, not a coordinate, unless the run reaches
+            # scrub's threshold with that number and goes whole.
+            if end < len(text) and text[end].isdigit() and (
+                    right - end < 32 - (15 - first)):
+                continue
+            named = _GK_NAMED_KEY.match(text, left)
+            named = bool(named) and (
+                start - named.end() + first >= 6)
+            spanning = all(char.isalnum() or char in "_-"
+                           for char in match.group())
+            if spanning and (named or right - left >= 32):
+                start, end = left, right
+            else:
+                if named or start - left >= 32 - first:
+                    start = left
+                if right - end >= 32 - (15 - first):
+                    end = right
+        out.append(text[pos:start])
+        out.append("[address]")
+        pos = end
+    out.append(text[pos:])
+    return "".join(out)
+
+
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -138,7 +196,7 @@ def plain(value: Any) -> str:
     parser = _Text()
     parser.feed(value)
     parser.close()
-    text = _MONGOLIAN_GK.sub("[address]", _REPLY_LINK.sub("", "".join(parser.parts)))
+    text = _take_mongolian_gk(_REPLY_LINK.sub("", "".join(parser.parts)))
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:

@@ -4,6 +4,7 @@ premises screened for slurs, threads by the guard, and sparks drawn at random.""
 from __future__ import annotations
 
 import json
+import time
 
 from .support import HOUR, MINUTE, T0, Scratch, op
 from teeny_hands import hand
@@ -135,6 +136,56 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("meet at 5283210, 18483210" + "b" * 23 + " ok"),
             "meet at [address]" + "b" * 23 + " ok")
+        # A coordinate overlapping an email takes the whole
+        # address, local part included, in either order; the
+        # bare coordinate-plus-domain form above still goes.
+        for text in ("mail jane.doe18483210-5283210@example.com ok",
+                     "mail jane.doe5283210-18483210@example.com ok",
+                     "mail jane.doe18483210,5283210@example.com ok"):
+            self.assertEqual(reads.plain(text), "mail [address] ok", text)
+        # A key-like run spanning the pair (a hyphen separator is
+        # in scrub's key alphabet) goes whole once it reaches 32
+        # characters, however the length splits across the ends;
+        # one character short, the fragments stay as before, and
+        # a colon separator breaks the run.
+        self.assertEqual(
+            reads.plain("key " + "a" * 16 + "18483210-5283210 ok"),
+            "key [address] ok")
+        self.assertEqual(
+            reads.plain("key " + "a" * 15 + "18483210-5283210 ok"),
+            "key " + "a" * 15 + "[address] ok")
+        self.assertEqual(
+            reads.plain("key 18483210-5283210" + "b" * 16 + " ok"),
+            "key [address] ok")
+        self.assertEqual(
+            reads.plain("key " + "a" * 10 + "18483210-5283210"
+                        + "b" * 6 + " ok"),
+            "key [address] ok")
+        self.assertEqual(
+            reads.plain("key " + "a" * 10 + "18483210-5283210"
+                        + "b" * 5 + " ok"),
+            "key " + "a" * 10 + "[address]" + "b" * 5 + " ok")
+        self.assertEqual(
+            reads.plain("key " + "a" * 16 + "18483210:5283210 ok"),
+            "key " + "a" * 16 + "[address] ok")
+        # A digit run glued to the second number goes whole only
+        # where it reaches scrub's threshold with that number; a
+        # longer ordinary number stands.
+        self.assertEqual(
+            reads.plain("meet at 18483210, 5283210" + "1" * 25 + " ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 18483210, 52832101 ok"),
+            "meet at 18483210, 52832101 ok")
+        # A long malformed fraction is read once, not retried at
+        # every split: matching stays fast and scrub still takes
+        # the digit run.
+        started = time.monotonic()
+        self.assertEqual(
+            reads.plain("meet at 18483210, 5283210." + "1" * 4000
+                        + ".5 ok"),
+            "meet at 18483210, 5283210.[redacted].5 ok")
+        self.assertLess(time.monotonic() - started, 2)
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed

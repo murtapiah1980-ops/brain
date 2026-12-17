@@ -1395,10 +1395,12 @@ address and key-like string taken out (`teeny_hands/scrub.py`). A
 Mongolian Gauss-Kruger coordinate goes too, in either order, with
 or without decimal fractions (point or comma): a zone-18-to-20
 easting and a northing of roughly 4600-5799 km, an attached
-`@domain` with it (dot or no dot), split by a comma, fullwidth
-comma, semicolon, slash, hyphen or colon (whitespace may sit
-around the punctuation) or by whitespace alone (a line break
-included); a key-like run glued to either end goes with it whole,
+`@domain` with it (dot or no dot, and the email local part in
+front of it when the pair sits inside an address), split by a
+comma, fullwidth comma, semicolon, slash, hyphen or colon
+(whitespace may sit around the punctuation) or by whitespace
+alone (a line break included); a key-like run glued to either
+end or spanning the pair goes with it whole,
 and ordinary numbers outside those ranges, a zero-offset easting
 and dotted lookalikes stay.
 Every
