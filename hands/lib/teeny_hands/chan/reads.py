@@ -12,7 +12,9 @@ guard's lexicon at its strictest reading (outbound: what Teeny would itself
 say), and a post with any match, even one the guard would ask its judge
 about, is dropped and only counted. Both screens read the text before the
 stored-value mask below, so masking a code can never hide a word from
-them. Nobody's name, tripcode, poster id, country or
+them, and the excerpt that actually leaves, masked and clipped, so the
+clip can never cut a longer word or an exempt idiom down to a match the
+full text did not carry. Nobody's name, tripcode, poster id, country or
 picture is ever read out: on 4chan they are anonymous, and they stay so.
 """
 
@@ -108,6 +110,14 @@ _STORED_VALUE = (r"((?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}"
                  r"|[A-Za-z0-9][A-Za-z0-9:/.-]{6,30}[A-Za-z0-9])"
                  r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
 _STORED_SEP = r"\s*(?:[\"']\s*)?(?:(?i:is)\s+)?(?:[:=]\s*)?[\"']?"
+# A value or amount field is not a code: the word and a
+# short number after it ("gift card value 1234",
+# "voucher amount 12345") would otherwise form a grouped
+# code between them and leave as [key]. The eight-digit
+# spellings already stayed, because the plain branch is
+# capped at six; I name the fields so the short ones
+# stay too, in every code row.
+_STORED_FIELD = r"(?!(?i:value|amount)\b)"
 _STORED_VALUE_CODES = tuple(
     (name, re.compile(pattern), check)
     for name, pattern, check in (
@@ -130,7 +140,7 @@ _STORED_VALUE_CODES = tuple(
          r"(?:card|certificate|claim)"
          r"(?:[\s_-]?(?i:number|no\.?|#|id|code|reference"
          r"|ref\.?))?)"
-         + _STORED_SEP + r")" + _STORED_VALUE,
+         + _STORED_SEP + r")" + _STORED_FIELD + _STORED_VALUE,
          _is_stored_value_code),
         ("voucher code",
          r"\b((?i:(?:travel|meal|food|hotel|flight"
@@ -138,7 +148,7 @@ _STORED_VALUE_CODES = tuple(
          r"|credit|gift|prepaid|e)[\s_-]?voucher|voucher)"
          r"(?:[\s_-]?(?i:number|no\.?|#|id|code|reference"
          r"|ref\.?))?"
-         + _STORED_SEP + r")" + _STORED_VALUE,
+         + _STORED_SEP + r")" + _STORED_FIELD + _STORED_VALUE,
          _is_stored_value_code),
         ("prepaid or top-up code",
          r"\b((?i:(?:prepaid[\s_-]?(?:card|voucher|code)"
@@ -147,14 +157,14 @@ _STORED_VALUE_CODES = tuple(
          r"|airtime[\s_-]?(?:voucher|code))"
          r"(?:[\s_-]?(?i:number|no\.?|#|id|code|reference"
          r"|ref\.?))?)"
-         + _STORED_SEP + r")" + _STORED_VALUE,
+         + _STORED_SEP + r")" + _STORED_FIELD + _STORED_VALUE,
          _is_stored_value_code),
         ("store credit or credit note",
          r"\b((?i:store[\s_-]?credit"
          r"|merchandise[\s_-]?credit|credit[\s_-]?note)"
          r"(?:[\s_-]?(?i:number|no\.?|#|id|code|reference"
          r"|ref\.?))?"
-         + _STORED_SEP + r")" + _STORED_VALUE,
+         + _STORED_SEP + r")" + _STORED_FIELD + _STORED_VALUE,
          _is_stored_value_code),
     )
 )
@@ -168,8 +178,11 @@ def _stored_value_span(value: str, check) -> int:
     is not part of the code, and it must not push a
     valid code past the length check and leave the
     whole thing standing. So I drop trailing plain
-    words while what is left still passes CHECK, and
-    when the whole capture still fails I fall back to
+    words while what is left still passes CHECK -- a
+    word joined to the code by a hyphen or another
+    mark is part of the code token, never prose, so
+    only a whitespace-separated word can be dropped --
+    and when the whole capture still fails I fall back to
     the longest prefix that passes, leaving the rest
     standing. A capture too long for CHECK whose every
     group is code-like -- it carries a digit, or it is
@@ -183,6 +196,7 @@ def _stored_value_span(value: str, check) -> int:
     while end > 1:
         word = groups[end - 1][0]
         if not (word.isalpha() and not word.isupper()
+                and value[groups[end - 2][1]].isspace()
                 and check(value[:groups[end - 2][1]])):
             break
         end -= 1
@@ -407,11 +421,14 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
     if len(text) < PREMISE_MIN:
         dropped.empty += 1
         return None
-    # I screen the premise before my mask and before the
-    # clip, so neither can hide a slur the matcher took
-    # in beside a code; TEXT, masked and clipped, is
-    # only what leaves the hand.
-    if hateful(_premise(thread, stored=False, clip=False)):
+    # I screen the premise twice: before my mask and
+    # before the clip, so neither can hide a slur the
+    # matcher took in beside a code, and as TEXT, the
+    # masked, clipped excerpt that actually leaves, so
+    # the clip cannot cut a longer word or an exempt
+    # idiom down to a slur the full text did not carry.
+    if (hateful(_premise(thread, stored=False, clip=False))
+            or hateful(text)):
         dropped.screened += 1
         return None
     replies = thread.get("replies")
@@ -466,13 +483,16 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
         if not text and not subject:
             dropped.empty += 1
             continue
-        # As with a premise, I screen the post before my
-        # stored-value mask and before the clip: a lexicon
-        # word the grouped matcher swallowed beside a
-        # code-like group still drops the post, even
-        # though what would have left the hand is [key].
-        if not clean(f"{_plain(post.get('sub'), stored=False)}\n"
-                     f"{_plain(post.get('com'), stored=False)}"):
+        # As with a premise, I screen the post twice:
+        # before my stored-value mask and before the
+        # clip, so a lexicon word the grouped matcher
+        # swallowed beside a code-like group still drops
+        # it, and as the subject and clipped text that
+        # actually leave, so the clip cannot cut a longer
+        # word or an exempt idiom down to a match.
+        if not (clean(f"{_plain(post.get('sub'), stored=False)}\n"
+                      f"{_plain(post.get('com'), stored=False)}")
+                and clean(f"{subject}\n{text}")):
             dropped.screened += 1
             continue
         entry: Json = {"no": post_no, "op": resto == 0}

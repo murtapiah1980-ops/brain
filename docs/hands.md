@@ -1397,11 +1397,13 @@ gift card, certificate, claim, voucher, prepaid,
 top-up, store credit or credit note number or code,
 and a card PIN, leaves as `[key]`, from one table in
 `chan/reads.py`; a public promo or coupon code, a
-balance and a code with no label are not stored
-value and stay. The
+balance, a value or amount field and a code with
+no label are not stored value and stay. The
 screens below read a post and a premise before that
 mask, so taking a code out can never hide a word
-from them. Every
+from them, and the excerpt that actually leaves,
+masked and clipped, so the clip cannot cut a longer
+word or an exempt idiom down to a match. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

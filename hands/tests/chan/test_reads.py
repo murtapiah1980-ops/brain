@@ -148,6 +148,8 @@ class PlainTextTest(Scratch):
             ('voucher code abcd efgh 1234 ok', 'voucher code [key] ok'),
             ('voucher code abcd1234 efgh5678 ok', 'voucher code [key] ok'),
             ('voucher code ab12 cd34 ef567890 ok', 'voucher code [key] ok'),
+            ('voucher code AB12-EFGH-ijkl ok', 'voucher code [key] ok'),
+            ('voucher code AB12-EFGH-AbCd ok', 'voucher code [key] ok'),
             ('voucher code ABC123 DEF456 GHI789 JKL012 MNO345 ready ok', 'voucher code [key] ready ok'),
             ('gift card code ABC123 DEF456 GHI789 JKL012 MNO345 ready ok', 'gift card code [key] ready ok'),
             ('prepaid voucher code ABC123 DEF456 GHI789 JKL012 MNO345 ready ok', 'prepaid voucher code [key] ready ok'),
@@ -173,6 +175,8 @@ class PlainTextTest(Scratch):
             ('gift card balance 12345678 ok', 'gift card balance 12345678 ok'),
             ('gift card value is 12345678 ok', 'gift card value is 12345678 ok'),
             ('voucher amount 12345678 ok', 'voucher amount 12345678 ok'),
+            ('gift card value 1234 ok', 'gift card value 1234 ok'),
+            ('voucher amount 12345 ok', 'voucher amount 12345 ok'),
             ('store credit balance 12345678 ok', 'store credit balance 12345678 ok'),
             ('my gift card is pending ok', 'my gift card is pending ok'),
             ('gift card 42 ok', 'gift card 42 ok'),
@@ -286,6 +290,23 @@ class CatalogTest(Scratch):
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertNotIn("nazi", json.dumps(got))
 
+    def test_a_slur_the_clip_cuts_out_of_a_longer_word_drops_the_premise(self):
+        # The full text carries no slur: "retardation" is
+        # not one. Clipped at PREMISE_CHARS it ends
+        # "... retard", which is, so I screen the excerpt
+        # that actually leaves as well as the full text
+        # before the mask: the clip must not make a match
+        # the screen never saw.
+        filler = "the moon is a hard drive and it is almost full tonight. "
+        com = ((filler * 6)[:reads.PREMISE_CHARS - len("retard") - 1]
+               + " retardation of the flame front is slow")
+        self.catalog("x", op(1, com=com),
+                     op(2, com="the moon is a hard drive and it is almost full tonight"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [2])
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertNotIn("retard", json.dumps(got))
+
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
         # 2026-11-22: premises were screened by the whole lexicon at its
         # strictest, and the studio's sparks came through thin. Only a slur
@@ -356,6 +377,24 @@ class ThreadTest(Scratch):
                     op(7, com="my fridge hums in morse code"),
                     {"no": 8, "resto": 7, "time": int(T0),
                      "com": "voucher code retard 1234 ok"},
+                    {"no": 9, "resto": 7, "time": int(T0),
+                     "com": "it says buy eggs"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [7, 9])
+        self.assertEqual(got["dropped"]["screened"], 1)
+
+    def test_a_word_the_clip_cuts_out_of_a_longer_word_drops_the_post(self):
+        # As with a premise: the full post carries no
+        # lexicon word, but clipped at 1200 characters it
+        # ends "... retard", so the excerpt that actually
+        # leaves is screened too, not only the full text
+        # before the mask.
+        filler = "the moon is a hard drive and it is almost full tonight. "
+        com = ((filler * 22)[:1200 - len("retard") - 1]
+               + " retardation of the flame front is slow")
+        self.thread("x", 7,
+                    op(7, com="my fridge hums in morse code"),
+                    {"no": 8, "resto": 7, "time": int(T0), "com": com},
                     {"no": 9, "resto": 7, "time": int(T0),
                      "com": "it says buy eggs"})
         got = reads.thread("x", 7, 20)
