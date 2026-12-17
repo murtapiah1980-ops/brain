@@ -103,6 +103,73 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_loan_mortgage_and_debt_identifiers_are_taken_out_from_one_table(self):
+        # A loan account number, a mortgage reference
+        # or a debt collection account is a short run
+        # of letters, digits, hyphens and spaces, so
+        # none of the family reaches scrub's key-like
+        # screen and who owes what left whole -- the
+        # number names the debt. I take every spelling
+        # out from one table; the label is what tells
+        # a real one from a lookalike -- an amount, a
+        # balance, a rate -- which stays standing.
+        # The examples are built, not anyone's real
+        # account numbers.
+        for text, expected in (
+            ('loan account number 1234 5678 9012 ok', 'loan account number [key] ok'),
+            ('loan agreement number LA-2026-12345 ok', 'loan agreement number [key] ok'),
+            ('personal loan reference PL12345678 ok', 'personal loan reference [key] ok'),
+            ('home loan account HL123456789 ok', 'home loan account [key] ok'),
+            ('auto loan number AL12345678 ok', 'auto loan number [key] ok'),
+            ('student loan account SL123456789 ok', 'student loan account [key] ok'),
+            ('payday loan reference PD12345678 ok', 'payday loan reference [key] ok'),
+            ('consolidation loan number CL12345678 ok', 'consolidation loan number [key] ok'),
+            ('home equity loan account HE12345678 ok', 'home equity loan account [key] ok'),
+            ('heloc account number HC123456789 ok', 'heloc account number [key] ok'),
+            ('loan: LN1234567890 ok', 'loan: [key] ok'),
+            ('loan account is LN12345678 ok', 'loan account is [key] ok'),
+            ('LOAN ACCOUNT NUMBER 123456789012 ok', 'LOAN ACCOUNT NUMBER [key] ok'),
+            ('"loan_account_number": "123456789012" ok', '"loan_account_number": "[key]" ok'),
+            ('"loanAccountNumber": "LN12345678" ok', '"loanAccountNumber": "[key]" ok'),
+            ('mortgage account number 9876 5432 1098 ok', 'mortgage account number [key] ok'),
+            ('mortgage reference MTG-2026-1234 ok', 'mortgage reference [key] ok'),
+            ('mortgage number M123456789 ok', 'mortgage number [key] ok'),
+            ('"mortgage_reference": "MTG12345678" ok', '"mortgage_reference": "[key]" ok'),
+            ('loan application number APP12345678 ok', 'loan application number [key] ok'),
+            ('mortgage application reference MA-2026-12345 ok', 'mortgage application reference [key] ok'),
+            ('credit application id CA123456789 ok', 'credit application id [key] ok'),
+            ('refinance application number RF12345678 ok', 'refinance application number [key] ok'),
+            ('credit agreement number CR12345678 ok', 'credit agreement number [key] ok'),
+            ('finance agreement reference FA123456789 ok', 'finance agreement reference [key] ok'),
+            ('hire purchase agreement HP12345678 ok', 'hire purchase agreement [key] ok'),
+            ('buy now pay later account BN12345678 ok', 'buy now pay later account [key] ok'),
+            ('instalment plan reference IP12345678 ok', 'instalment plan reference [key] ok'),
+            ('debt account number DB12345678 ok', 'debt account number [key] ok'),
+            ('debt collection reference DC-2026-1234 ok', 'debt collection reference [key] ok'),
+            ('collection account number CO123456789 ok', 'collection account number [key] ok'),
+            ('arrears reference AR12345678 ok', 'arrears reference [key] ok'),
+            ('repayment plan reference RP12345678 ok', 'repayment plan reference [key] ok'),
+            ('creditor reference CD123456789 ok', 'creditor reference [key] ok'),
+            ('loan account LN12345678 and mortgage reference MT12345678 ok', 'loan account [key] and mortgage reference [key] ok'),
+            ('loan amount 12345678 ok', 'loan amount 12345678 ok'),
+            ('loan balance is 12345678 ok', 'loan balance is 12345678 ok'),
+            ('mortgage rate 12345678 ok', 'mortgage rate 12345678 ok'),
+            ('mortgage payment 12345678 ok', 'mortgage payment 12345678 ok'),
+            ('loan term 12345678 ok', 'loan term 12345678 ok'),
+            ('credit score 12345678 ok', 'credit score 12345678 ok'),
+            ('debt 12345678 ok', 'debt 12345678 ok'),
+            ('arrears 12345678 ok', 'arrears 12345678 ok'),
+            ('my loan is pending ok', 'my loan is pending ok'),
+            ('loan 42 ok', 'loan 42 ok'),
+            ('mortgage application is pending ok', 'mortgage application is pending ok'),
+            ('loan account number 2026-12-17 ok', 'loan account number 2026-12-17 ok'),
+            ('the mortgage is signed today ok', 'the mortgage is signed today ok'),
+            ('the number LN12345678 is mine ok', 'the number LN12345678 is mine ok'),
+            ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):

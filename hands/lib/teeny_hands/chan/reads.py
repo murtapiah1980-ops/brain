@@ -48,6 +48,104 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Loan, mortgage and debt identifiers, one table for
+#: the whole family instead of one pattern per spelling.
+#: scrub.py is frozen, and none of these shapes reaches
+#: its key-like screen: a loan account number, a
+#: mortgage reference or a debt collection account is a
+#: short run of letters, digits, hyphens and spaces, so
+#: who owes what left my hand whole -- the number names
+#: the debt, and it is the handle a lender, a collector
+#: or a scammer asks for first. Each row is a name, its
+#: pattern and the check its value must pass; a labelled
+#: row keeps its label ("loan account [key]") and takes
+#: only the value, because the label is the context a
+#: bare shape lacks: on its own a loan reference is just
+#: letters and digits, so there is no bare row. An
+#: amount, a balance, a rate, a payment and a term are
+#: not identifiers and stay. This is not the bank
+#: family's account number (#3052), the property family's
+#: parcel or deed (#3401) or the court family's case
+#: (#3394): what I take here is the borrowing itself.
+
+def _is_loan_identifier(value: str) -> bool:
+    # A loan, mortgage or debt identifier carries a digit
+    # and is at least eight characters of it; a word after
+    # the label ("loan account is pending"), a bare count
+    # ("loan 42"), a date and a clock are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    return (8 <= len(compact) <= 32
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
+
+
+_LOAN_VALUE = (r"(\d{3,6}(?: \d{3,6}){1,4}"
+               r"|[A-Za-z0-9]{3,}(?:[-_][A-Za-z0-9]{3,}){1,5}"
+               r"|[A-Z0-9]{3,6}(?: [A-Z0-9]{3,6}){1,5}"
+               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{6,30}[A-Za-z0-9])"
+               r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
+_LOAN_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+_LOAN_SUFFIX = (r"(?:[\s_-]?(?i:account|agreement|number|no\.?|#"
+                r"|id|reference|ref\.?)){0,2}")
+# A bare debt or arrears number reads as an amount, so
+# that row asks for its identifier word.
+_LOAN_SUFFIX_REQ = (r"(?:[\s_-]?(?i:account|agreement|number|no\.?|#"
+                    r"|id|reference|ref\.?)){1,2}")
+_LOAN_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an equals, the
+        # word "is", or the quotes of a pasted JSON pair,
+        # and the label may be spaced, hyphenated,
+        # underscored or camelCase.
+        ("loan account or agreement",
+         r"\b((?i:(?:personal|home|auto|car|student|payday"
+         r"|business|secured|unsecured|consolidation"
+         r"|home[\s_-]?equity)?[\s_-]?loan|heloc)"
+         + _LOAN_SUFFIX + _LOAN_SEP + r")" + _LOAN_VALUE,
+         _is_loan_identifier),
+        ("mortgage account or reference",
+         r"\b((?i:mortgage)" + _LOAN_SUFFIX + _LOAN_SEP
+         + r")" + _LOAN_VALUE,
+         _is_loan_identifier),
+        ("loan, mortgage or credit application",
+         r"\b((?i:(?:loan|mortgage|credit|finance|refinance"
+         r"|refinancing)[\s_-]?application)"
+         + _LOAN_SUFFIX + _LOAN_SEP + r")" + _LOAN_VALUE,
+         _is_loan_identifier),
+        ("credit or finance agreement",
+         r"\b((?i:credit[\s_-]?agreement"
+         r"|finance[\s_-]?agreement"
+         r"|hire[\s_-]?purchase(?:[\s_-]?agreement)?"
+         r"|conditional[\s_-]?sale[\s_-]?agreement"
+         r"|buy[\s_-]?now[\s_-]?pay[\s_-]?later"
+         r"|bnpl|instalment[\s_-]?(?:agreement|account|plan)"
+         r"|installment[\s_-]?(?:agreement|account|plan))"
+         + _LOAN_SUFFIX + _LOAN_SEP + r")" + _LOAN_VALUE,
+         _is_loan_identifier),
+        ("debt, collection or arrears account",
+         r"\b((?i:debt(?:[\s_-]?collection)?"
+         r"|collection|arrears|repayment(?:[\s_-]?plan)?"
+         r"|creditor)"
+         + _LOAN_SUFFIX_REQ + _LOAN_SEP + r")" + _LOAN_VALUE,
+         _is_loan_identifier),
+    )
+)
+
+
+def _take_loan_identifiers(line: str) -> str:
+    """LINE with every loan, mortgage and debt identifier
+    in _LOAN_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _LOAN_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +211,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_loan_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
