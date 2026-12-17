@@ -84,21 +84,43 @@ def _is_professional_identifier(value: str) -> bool:
     # and is at least six characters of it; a
     # word after the label ("doctor licence is
     # pending"), a bare count, a date and a
-    # clock are not one.
+    # clock are not one. A spaced date is a
+    # date too, whichever end the year sits.
     compact = [ch for ch in value if ch.isalnum()]
-    return (6 <= len(compact) <= 32
+    return (6 <= len(compact) <= 48
             and any(ch.isdigit() for ch in compact)
             and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
+            and not re.fullmatch(
+                r"\d{4} \d{1,2} \d{1,2}", value)
+            and not re.fullmatch(
+                r"\d{1,2} \d{1,2} \d{2,4}", value)
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
 
 
-_PROFESSIONAL_VALUE = (r"(\d{3,6}(?: \d{3,6}){1,4}"
-                       r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
-                       r"|[A-Z0-9]{2,6}(?: [A-Z0-9]{2,6}){1,5}"
-                       r"|[A-Za-z0-9][A-Za-z0-9:/.-]{4,30}[A-Za-z0-9])"
-                       r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
+# A spaced identifier goes whole whatever the
+# casing of its groups and however long they
+# are: the first alternative is the spaced
+# shape in any casing, each group carrying a
+# digit, so the word after it ("... ef56 ok")
+# and a word in front of a number ("expires
+# 12345678") are not swallowed with it -- a
+# plain case-insensitive group would take
+# both. The uppercase spaced shape stays for
+# a group of letters alone. Neither may stop
+# at a group boundary and leave the tail
+# standing, so both run to six groups of up
+# to sixteen, and _is_professional_identifier
+# is the gate that keeps a date, a fee and a
+# word-only value standing.
+_PROFESSIONAL_VALUE = (
+    r"((?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,16}"
+    r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,16}){1,5}"
+    r"|[A-Z0-9]{2,16}(?: [A-Z0-9]{2,16}){1,5}"
+    r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
+    r"|[A-Za-z0-9][A-Za-z0-9:/.-]{4,30}[A-Za-z0-9])"
+    r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
 _PROFESSIONAL_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
 _PROFESSIONAL_SUFFIX = (
     r"(?:[\s_-]?(?i:licence|license|registration|register"

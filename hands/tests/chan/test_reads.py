@@ -153,6 +153,19 @@ class PlainTextTest(Scratch):
             ('security guard licence number 1234567890123456 ok', 'security guard licence number [key] ok'),
             ('driving instructor licence number DI12345678 ok', 'driving instructor licence number [key] ok'),
             ('teacher reference number AB12 CD34 EF56 ok', 'teacher reference number [key] ok'),
+            # A spaced identifier goes whole whatever
+            # the casing of its groups, and however
+            # long they are: lowercase, mixed case
+            # and groups past six characters must not
+            # leave the whole value, or its tail,
+            # standing.
+            ('teacher reference number ab12 cd34 ef56 ok', 'teacher reference number [key] ok'),
+            ('teacher reference number Ab12 cD34 Ef56 ok', 'teacher reference number [key] ok'),
+            ('nurse PIN 12a3 456b ok', 'nurse PIN [key] ok'),
+            ('doctor licence number 1234567 8901234 ok', 'doctor licence number [key] ok'),
+            ('doctor licence number 12345678 90123456 ok', 'doctor licence number [key] ok'),
+            ('doctor licence number abcdefg1 hijklmn2 ok', 'doctor licence number [key] ok'),
+            ('GMC number ab12 cd34 ok', 'GMC number [key] ok'),
             ('childminder registration number CM123456789 ok', 'childminder registration number [key] ok'),
             ('GMC number 7654321 ok', 'GMC number [key] ok'),
             ('NMC PIN 12A3456B ok', 'NMC PIN [key] ok'),
@@ -191,6 +204,17 @@ class PlainTextTest(Scratch):
             ('licence number 12345678 ok', 'licence number 12345678 ok'),
             ('registration number 12345678 ok', 'registration number 12345678 ok'),
             ('doctor licence number 2026-12-17 ok', 'doctor licence number 2026-12-17 ok'),
+            # The wider spaced shape still leaves a
+            # spaced date, an amount after a fee and
+            # word-only groups standing, and does not
+            # swallow the word in front of a number.
+            ('doctor licence number 17 12 2026 ok', 'doctor licence number 17 12 2026 ok'),
+            ('doctor licence number 2026 12 17 ok', 'doctor licence number 2026 12 17 ok'),
+            ('doctor licence fee 12 345 678 ok', 'doctor licence fee 12 345 678 ok'),
+            ('doctor licence fee 1,234.56 ok', 'doctor licence fee 1,234.56 ok'),
+            ('nurse registration expires 12a3 456b ok', 'nurse registration expires 12a3 456b ok'),
+            ('doctor licence number pending review ok', 'doctor licence number pending review ok'),
+            ('teacher reference number ab cd ef ok', 'teacher reference number ab cd ef ok'),
             ('the doctor is signed today ok', 'the doctor is signed today ok'),
             ('the number 7654321 is mine ok', 'the number 7654321 is mine ok'),
             ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
