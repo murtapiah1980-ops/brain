@@ -78,9 +78,14 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: firearm family's). A hunting season, a
 #: duck count, a licence fee and a park
 #: pass price are not identifiers and
-#: stay. A masked value ("****3456") is
-#: taken too, so the visible tail does
-#: not leave standing.
+#: stay. A masked value ("****3456", or
+#: "****3456-7890") is taken too, so the
+#: visible tail does not leave standing.
+#: A bare recreation word is not a label
+#: either: "camping 12345678" and a trail
+#: measurement stay, because I ask that
+#: row for a permit, pass or identifier
+#: word like every other row.
 
 def _is_outdoor_identifier(value: str) -> bool:
     # A hunting, fishing or outdoor permit
@@ -89,25 +94,66 @@ def _is_outdoor_identifier(value: str) -> bool:
     # tail counts its mask); a word after
     # the label ("hunting licence is
     # pending"), a bare year, a date and a
-    # clock are not one.
+    # clock are not one. A URL is not one
+    # either: I leave it whole for scrub,
+    # so it leaves as "[url]" with its
+    # query, not as "[key]" with the query
+    # standing.
     compact = [ch for ch in value if ch.isalnum()]
     masked = any(ch in "*\u2022" for ch in value)
     return ((5 <= len(compact) <= 32
              or (masked and 3 <= len(compact) <= 32))
             and any(ch.isdigit() for ch in compact)
+            and "://" not in value
+            and not re.match(r"(?i:fee|tax|due)[\s-]", value)
             and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
+            and not re.fullmatch(
+                r"\d{4} \d{1,2} \d{1,2}", value)
+            and not re.fullmatch(
+                r"\d{1,2} \d{1,2} \d{2,4}", value)
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
 
 
-_OUTDOOR_VALUE = (r"((?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
-              r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
-              r"|[A-Z0-9]{2,6}(?: [A-Z0-9]{2,6}){1,5}"
-              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
-_OUTDOOR_SEP = r'\s*["\']?\s*(?:(?i:is)\s+)?[:=]?\s*["\']?'
+# A spaced value is taken whole, in any
+# case ("hl 123456" as well as "HL
+# 123456", and longer groups such as
+# "1234567 8901234"), so I do not stop
+# inside it and leave a tail standing.
+# Its first group carries a digit or is
+# a short letter prefix, so a word after
+# the label ("hunting licence fee
+# 12345678", "park pass price
+# 12345678") is not read as that prefix;
+# the check refuses "fee" itself too.
+# A later spaced group must carry a
+# digit, or be a short letter group in
+# front of one, so ordinary prose after
+# the number ("HL1234 PLEASE KEEP THIS
+# TEXT", in either case) is not eaten
+# as identifier groups. A masked value
+# keeps its hyphenated or spaced tail.
+# The scheme lookahead leaves a URL for
+# scrub, as the check above does.
+_OUTDOOR_VALUE = (
+    r"((?![A-Za-z][A-Za-z0-9+.-]*://)"
+    r"(?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
+    r"(?:-[A-Za-z0-9]{2,}){0,5}(?: \d{2,12}){0,3}"
+    r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12}"
+    r"|[A-Za-z]{2,3})"
+    r"(?: (?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12}"
+    r"(?:[-_][A-Za-z0-9]{2,}){0,3}"
+    r"|[A-Za-z]{2,3}(?= [A-Za-z0-9]*\d))){1,5}"
+    r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
+    r"(?: \d{2,12}){0,3}"
+    r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+    r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
+# One space at most in each gap: I fold
+# whitespace before I scan (below), and
+# scrub folds it again on the way out,
+# so no separator here needs a run.
+_OUTDOOR_SEP = r'\s?["\']?\s?(?:(?i:is)\s)?[:=]?\s?["\']?'
 # The document word after the activity is
 # what tells a hunting licence number
 # from a hunting season or a licence fee,
@@ -156,21 +202,29 @@ _OUTDOOR_IDENTIFIERS = tuple(
         # certificates, and the outdoor
         # recreation permits and passes a
         # ranger or a campsite host asks for.
+        # A recreation word on its own is
+        # not a label: I ask it for a permit,
+        # pass, licence or tag word, or for
+        # the identifier word itself ("park
+        # id"), so "camping 12345678" and
+        # "trail: 10000 meters" stay.
         ("duck stamp, HIP, hunter education or park pass",
-         r"\b((?:(?:(?i:federal)[\s_-]?)?"
+         r"\b((?:(?:(?:(?i:federal)[\s_-]?)?"
          r"(?i:duck|waterfowl)[\s_-]?(?i:stamp)"
          r"|(?-i:HIP)"
          r"|(?i:harvest)[\s_-]?(?i:information)"
          r"(?:[\s_-]?(?i:program|programme))?"
          r"|(?i:hunter)[\s_-]?(?i:education|safety)"
-         r"(?:[\s_-]?(?i:certificate|card))?"
-         r"|(?:(?i:national|state)[\s_-]?)?"
+         r"(?:[\s_-]?(?i:certificate|card))?)"
+         + _OUTDOOR_SUFFIX
+         + r"|(?:(?i:national|state)[\s_-]?)?"
          r"(?i:park|recreation|camping|campsite"
          r"|wilderness|backcountry|trail|beach"
          r"|foraging|mushroom|firewood"
          r"|christmas[\s_-]?tree|ohv|atv|snowmobile)"
-         r"(?:[\s_-]?(?i:permit|pass|licen[cs]e|tag))?)"
-         + _OUTDOOR_SUFFIX + _OUTDOOR_SEP + r")"
+         r"(?:[\s_-]?(?i:permit|pass|licen[cs]e|tag)"
+         + _OUTDOOR_SUFFIX + r"|" + _OUTDOOR_SUFFIX1 + r"))"
+         + _OUTDOOR_SEP + r")"
          + _OUTDOOR_VALUE,
          _is_outdoor_identifier),
     )
@@ -182,6 +236,11 @@ def _take_outdoor_identifiers(line: str) -> str:
     and outdoor permit identifier in
     _OUTDOOR_IDENTIFIERS taken out, before
     scrub runs."""
+    # I fold whitespace first: scrub folds
+    # it on the way out anyway, and a long
+    # run after a label must not make the
+    # separator scan split it every way.
+    line = " ".join(line.split())
     for _name, pattern, check in _OUTDOOR_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
             return (match.group(1) + "[key]"

@@ -219,6 +219,29 @@ class PlainTextTest(Scratch):
             ('hunting licence number 2020-01-01', 'hunting licence number 2020-01-01'),
             ('the hunting licence came today', 'the hunting licence came today'),
             ('12345678', '12345678'),
+            # I take a spaced value whole in
+            # any case, and a masked value
+            # with its tail, so no group of
+            # it is left standing; prose
+            # after it, a URL, a fee or price
+            # and a bare recreation word are
+            # not identifiers and stay.
+            ('hunting licence number hl 123456', 'hunting licence number [key]'),
+            ('fishing licence number Fl 123456', 'fishing licence number [key]'),
+            ('hunting licence number HL 123456', 'hunting licence number [key]'),
+            ('hunting licence number 1234567 8901234', 'hunting licence number [key]'),
+            ('hunting licence number AB123456 789012', 'hunting licence number [key]'),
+            ('hunting licence number ****3456-7890', 'hunting licence number [key]'),
+            ('fishing licence number xx-12345-6789', 'fishing licence number [key]'),
+            ('hunter id HL1234 PLEASE KEEP THIS TEXT', 'hunter id [key] PLEASE KEEP THIS TEXT'),
+            ('hunter id hl1234 please keep this text', 'hunter id [key] please keep this text'),
+            ('hunting licence number https://example.com/HL123456', 'hunting licence number [url]'),
+            ('hunting licence number https://example.com/HL123456?ref=secret123', 'hunting licence number [url]'),
+            ('camping 12345678', 'camping 12345678'),
+            ('park 12345678', 'park 12345678'),
+            ('trail: 10000 meters', 'trail: 10000 meters'),
+            ('park id PP123456', 'park id [key]'),
+            ('hunting licence number 2020 01 01', 'hunting licence number 2020 01 01'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 
