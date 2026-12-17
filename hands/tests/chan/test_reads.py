@@ -116,6 +116,10 @@ class PlainTextTest(Scratch):
         # stays standing. I match a value whole before I
         # check it, spaced groupings included, and a
         # label glued to a longer word is not a label.
+        # I fail closed on a labelled value however
+        # long it runs and on one joined by
+        # underscores, while a labelled word with no
+        # digit and the same shapes with no label stay.
         # An email or a URL after a label leaves whole
         # first, as "[address]" or "[url]". The examples
         # are built, not anyone's real identifiers.
@@ -191,6 +195,26 @@ class PlainTextTest(Scratch):
             # table can take a piece of one.
             ('property id DN123456@example.com ok', 'property id [address] ok'),
             ('property id https://example.com/123456 ok', 'property id [url] ok'),
+            # I fail closed on an over-long labelled
+            # value, continuous, separated or spaced,
+            # and on an underscore-joined one, with no
+            # tail left standing.
+            ('cadastral reference 1234567AB1234C0001AB12345 ok', 'cadastral reference [address] ok'),
+            ('property id 1234567890123456789012345678901234567890 ok', 'property id [address] ok'),
+            ('property id 1234-5678-9012-3456-7890-1234-5678 ok', 'property id [address] ok'),
+            ('property id ' + '123456 ' * 12 + '123456 ok', 'property id [address] ok'),
+            ('property id PROP_123456 ok', 'property id [address] ok'),
+            ('property id 123456_789012 ok', 'property id [address] ok'),
+            ('property id PROP__123456 ok', 'property id [address] ok'),
+            ('property id _123456 ok', 'property id [address] ok'),
+            # The lookalikes stay standing: a labelled
+            # word with no digit in it, however long, a
+            # short underscore shape, and the same
+            # underscore shape with no label at all.
+            ('property id PROP_PENDING ok', 'property id PROP_PENDING ok'),
+            ('property id abcdefghijklmnopqrstuvwxyzabcd ok', 'property id abcdefghijklmnopqrstuvwxyzabcd ok'),
+            ('property id AB_12 ok', 'property id AB_12 ok'),
+            ('the code PROP_123456 is mine ok', 'the code PROP_123456 is mine ok'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
         # A long run of spaces after a label folds

@@ -1395,7 +1395,8 @@ address and key-like string taken out (`teeny_hands/scrub.py`), a
 property or parcel identifier among them: I take a
 labelled parcel, property, title, deed, cadastral,
 plan or folio number out as `[address]`, from one
-table in `chan/reads.py`, a spaced grouping whole; an
+table in `chan/reads.py`, a spaced grouping whole,
+however long it runs and underscores and all; an
 email or a URL after a label leaves whole first, as
 `[address]` or `[url]`. A property value, a delivery
 parcel, an auction lot and a number with no label are

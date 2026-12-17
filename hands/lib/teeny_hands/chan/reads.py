@@ -74,9 +74,12 @@ def _is_property_number(value: str) -> bool:
     # digit and is at least six characters of it; a
     # word after the label ("property id is pending"),
     # a bare count ("property id 42"), a date and a
-    # clock are not one.
+    # clock are not one. I set no upper bound: the
+    # label is already the context, so a labelled
+    # value longer than any I have seen is one I fail
+    # closed on, not one I hand back whole.
     compact = [ch for ch in value if ch.isalnum()]
-    return (6 <= len(compact) <= 24
+    return (6 <= len(compact)
             and any(ch.isdigit() for ch in compact)
             and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
             and not re.fullmatch(
@@ -94,23 +97,26 @@ def _is_property_number(value: str) -> bool:
 # or between digit groups, so the words after an
 # identifier ("... 123456 ok") stay standing. A date
 # or a clock is not a group, after a label or after
-# an identifier.
+# an identifier. An underscore joins a value the way
+# a hyphen does ("PROP_123456"), leading and doubled
+# ones included, so no underscore tail is left
+# standing either.
 _PROPERTY_GROUP = (
     r"(?![0-9]{4}-[0-9]{2}-[0-9]{2}"
-    r"(?![A-Za-z0-9]|[:/.-][A-Za-z0-9]))"
+    r"(?![A-Za-z0-9]|[:/._-]+[A-Za-z0-9]))"
     r"(?![0-9]{1,2}[./-][0-9]{1,2}[./-][0-9]{2,4}"
-    r"(?![A-Za-z0-9]|[:/.-][A-Za-z0-9]))"
+    r"(?![A-Za-z0-9]|[:/._-]+[A-Za-z0-9]))"
     r"(?![0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?"
-    r"(?![A-Za-z0-9]|[:/.-][A-Za-z0-9]))"
-    r"(?=[A-Za-z0-9:/.-]*[0-9])"
-    r"[A-Za-z0-9]+(?:[:/.-][A-Za-z0-9]+)*")
+    r"(?![A-Za-z0-9]|[:/._-]+[A-Za-z0-9]))"
+    r"(?=[A-Za-z0-9:/._-]*[0-9])"
+    r"_*[A-Za-z0-9]+(?:[:/._-]+[A-Za-z0-9]+)*")
 _PROPERTY_LETTERS = (r"(?:[A-Z]{1,6} [A-Z]{1,6} "
                      r"|[A-Za-z]{1,6} )")
 _PROPERTY_VALUE = (
     r"(" + _PROPERTY_LETTERS + r"?" + _PROPERTY_GROUP
     + r"(?: (?:[A-Za-z]{1,6} )?" + _PROPERTY_GROUP
-    + r"){0,11})"
-    r"(?![A-Za-z0-9]|[:/.-][A-Za-z0-9]"
+    + r")*)"
+    r"(?![A-Za-z0-9]|[:/._-]+[A-Za-z0-9]"
     r"| " + _PROPERTY_LETTERS + r"?" + _PROPERTY_GROUP
     + r")")
 # The label must end where it ends: a label glued to a
