@@ -1396,7 +1396,9 @@ student or employee identifier among them: a labelled student,
 pupil, matriculation, enrolment, employee, staff, personnel or
 payroll number leaves as `[address]`, from one table in
 `chan/reads.py`; a head count, fees, a salary and a number with
-no label are not one and stay. Every
+no label are not one and stay; the screens below decide on a
+reading with that table left out, so masking an identifier
+cannot hide a term the drop rule would have caught. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

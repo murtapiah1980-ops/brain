@@ -154,8 +154,42 @@ class PlainTextTest(Scratch):
             ('staff meeting notes are ready ok', 'staff meeting notes are ready ok'),
             ('the number 123456789 is mine ok', 'the number 123456789 is mine ok'),
             ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
+            # The complete grouped run goes whole however it is
+            # spaced -- a non-breaking space, a tab, a repeated
+            # space, groups wider than the old pattern allowed --
+            # with no tail left standing.
+            ('student number 1234&nbsp;5678 ok',
+             'student number [address] ok'),
+            ('student number 1234\t5678 ok',
+             'student number [address] ok'),
+            ('student number 1234  5678 ok',
+             'student number [address] ok'),
+            ('student number 12345678 90123456 ok',
+             'student number [address] ok'),
+            ('employee id 123456 789012 345678 ok',
+             'employee id [address] ok'),
+            # A whole value the hand already removed entire stays
+            # entire: the table must not replace only the part it
+            # recognises inside an email or a key-like string and
+            # leave the rest standing.
+            ('student id person123@private.example.com ok',
+             'student id [address] ok'),
+            ('student id sk-123456_ABCDEF ok',
+             'student id [redacted] ok'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
+
+    def test_masking_an_identifier_cannot_hide_a_screened_term(self):
+        # A qualifying hyphenated value can carry a lexicon term as
+        # one word. The screens decide on a reading with the table
+        # left out, so masking the value for a reader cannot remove
+        # the evidence the drop rule needs; the displayed text
+        # still masks it whole.
+        text = 'student id ABC-TERM-123 and more words here ok'
+        self.assertEqual(reads.plain(text),
+                         'student id [address] and more words here ok')
+        self.assertEqual(
+            reads.plain(text, _for_screening=True), text)
 
 
 class BoardFenceTest(Scratch):

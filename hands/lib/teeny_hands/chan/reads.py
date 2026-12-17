@@ -72,15 +72,25 @@ def _is_institutional_number(value: str) -> bool:
     # ("student id is expired"), a bare count ("student id
     # 42") and a date are not one.
     compact = [ch for ch in value if ch.isalnum()]
-    return (6 <= len(compact) <= 20
+    return (len(compact) >= 6
             and any(ch.isdigit() for ch in compact)
             and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
 
 
-_INSTITUTIONAL_VALUE = (r"(\d{2,6}(?: \d{2,6}){1,4}"
-                        r"|[A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
+# The grouped spelling takes the complete whitespace-separated
+# digit run, however the groups fall, so no tail is left standing
+# ("12345678 90123456" goes whole, not just its first run); the
+# check above validates the combined length. The token spelling
+# likewise takes the whole uninterrupted token. Whitespace is
+# folded to single spaces before the table runs, so a non-breaking
+# space, a tab or a repeated space groups the same way.
+_INSTITUTIONAL_VALUE = (r"(\d+(?: \d+)+"
+                        r"|[A-Za-z0-9][A-Za-z0-9-]{4,}[A-Za-z0-9])"
                         r"(?![A-Za-z0-9-])")
-_INSTITUTIONAL_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+# One whitespace run belongs to one element of the separator:
+# overlapping \s* groups retry every split of a long run of
+# spaces after a label before failing, which is quadratic.
+_INSTITUTIONAL_SEP = r"\s*(?:[\"']\s*)?(?:(?i:is)\s+)?(?:[:=]\s*)?[\"']?"
 _INSTITUTIONAL_IDENTIFIERS = tuple(
     (name, re.compile(pattern), check)
     for name, pattern, check in (
@@ -130,6 +140,14 @@ def _take_institutional_identifiers(line: str) -> str:
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
+#: A URL and a key-like string, in scrub's own shapes: they go
+#: whole before the institutional table runs, or a labelled match
+#: inside one ("student id person123@private.example.com", a
+#: "sk-..." token after a label) would replace only the part it
+#: recognises and leave the rest of a value scrub used to remove
+#: entire standing in the open.
+_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
+_KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{32,}")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -183,16 +201,38 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(data)
 
 
-def plain(value: Any) -> str:
+def plain(value: Any, _for_screening: bool = False) -> str:
     """A comment as plain text: no reply links, no addresses, nothing
-    key-like; lines kept, blank runs folded. "" for a non-string."""
+    key-like; lines kept, blank runs folded. "" for a non-string.
+
+    The screening reading (_for_screening) is the same text with the
+    institutional table left out: a qualifying value can carry a
+    lexicon term as one hyphenated word, and masking it before the
+    post and premise screens run would remove the very evidence
+    their drop rule decides on. The screens decide on this reading,
+    unclipped; only the text a reader receives is masked."""
     if not isinstance(value, str):
         return ""
     parser = _Text()
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_institutional_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+
+    def line_out(line: str) -> str:
+        # Whitespace folds first, as scrub folds it, so grouped
+        # identifiers group the same however they were spaced.
+        line = " ".join(line.split())
+        line = _EMBEDDED.sub("[host]", line)
+        # Whole values before the table: a URL, an email and a
+        # key-like string leave entire, never in pieces.
+        line = _KEYISH.sub("[redacted]", _EMAIL.sub(
+            "[address]", _URL.sub("[url]", line)))
+        if not _for_screening:
+            line = _take_institutional_identifiers(line)
+        return _MAC.sub("[address]", _IPV6.sub(
+            "[host]", _EMAIL.sub("[address]", scrub(line, 10_000))))
+
+    lines = [line_out(line) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
@@ -270,6 +310,17 @@ def premise(thread: Mapping[str, Any]) -> str:
     return _clip(text, PREMISE_CHARS)
 
 
+def _premise_screening(thread: Mapping[str, Any]) -> str:
+    """The premise as the slur screen must see it: unclipped, and
+    with institutional identifiers unmasked, so masking one cannot
+    hide a term the drop rule would have caught."""
+    subject = plain(thread.get("sub"), _for_screening=True)
+    body = " / ".join(
+        line for line in plain(
+            thread.get("com"), _for_screening=True).split("\n") if line)
+    return f"{subject}: {body}" if subject and body else subject or body
+
+
 class Dropped:
     """What a read left out, counted, never shown."""
 
@@ -294,7 +345,7 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
     if len(text) < PREMISE_MIN:
         dropped.empty += 1
         return None
-    if hateful(text):
+    if hateful(_premise_screening(thread)):
         dropped.screened += 1
         return None
     replies = thread.get("replies")
@@ -349,7 +400,9 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
         if not text and not subject:
             dropped.empty += 1
             continue
-        if not clean(f"{subject}\n{text}"):
+        if not clean("{}\n{}".format(
+                plain(post.get("sub"), _for_screening=True),
+                plain(post.get("com"), _for_screening=True))):
             dropped.screened += 1
             continue
         entry: Json = {"no": post_no, "op": resto == 0}
