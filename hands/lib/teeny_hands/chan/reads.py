@@ -48,6 +48,168 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Immigration case and status
+#: identifiers, one table for the whole
+#: family instead of one pattern per
+#: spelling. scrub.py is frozen, and none
+#: of these shapes reaches its key-like
+#: screen: a SEVIS id, an I-94 number, an
+#: asylum case number or a naturalization
+#: certificate number is a short run of
+#: letters, digits, hyphens and spaces, so
+#: the number an immigration officer, a
+#: school official or an asylum office
+#: asks for, and the handle its holder's
+#: case is found by, left my hand whole.
+#: Each row is a name, its pattern and the
+#: check its value must pass; a labelled
+#: row keeps its label ("asylum case
+#: number [key]") and takes only the
+#: value, because the label is the
+#: context a bare shape lacks: on its own
+#: a case number is just digits, so there
+#: is no bare row, and a bare "case
+#: number" or "receipt number" stays --
+#: that may be an order or something else,
+#: which is not this family (a visa, green
+#: card, passport, residence permit,
+#: USCIS or A-number is the travel and
+#: identity document family's, a student
+#: id the student family's). An asylum
+#: fee, a SEVIS fee, a citizenship
+#: ceremony and an asylum interview are
+#: not identifiers and stay. A masked
+#: value ("****34567") is taken too, so
+#: the visible tail does not leave
+#: standing.
+
+def _is_immigration_identifier(value: str) -> bool:
+    # An immigration case or status
+    # identifier carries a digit and is at
+    # least five characters of it (a masked
+    # tail counts its mask); a word after
+    # the label ("asylum case is
+    # pending"), a bare year, a date and a
+    # clock are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in value)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
+
+
+_IMMIGRATION_VALUE = (r"((?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Z0-9]{2,6}(?: [A-Z0-9]{2,6}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
+_IMMIGRATION_SEP = r'\s*["\']?\s*(?:(?i:is)\s+)?[:=]?\s*["\']?'
+# The document or case word after the
+# name is what tells an asylum case
+# number from an asylum fee or an asylum
+# interview, so every row asks for one,
+# or for the word that names the
+# identifier itself.
+_IMMIGRATION_SUFFIX = (
+    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|card|serial|case|receipt"
+    r"|application|certificate|document|record"
+    r"|registration|confirmation|notice|petition"
+    r"|admission|status|share|travel)(?![a-z])){0,2}")
+_IMMIGRATION_SUFFIX1 = _IMMIGRATION_SUFFIX.replace("{0,2}", "{1,3}")
+_IMMIGRATION_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced, hyphenated, underscored
+        # or camelCase. The lookahead refuses an
+        # "@", so an email after a label still
+        # leaves whole as "[address]" with its
+        # local part intact. The named systems
+        # and forms first: SEVIS and the I-20
+        # and DS-2019 a school issues, the
+        # I-94 an arrival is recorded on, the
+        # EAD, the DS-160 and DS-260 a consulate
+        # confirms, and the case forms.
+        ("SEVIS, I-94, EAD or a named immigration form",
+         r"\b((?:(?i:form)[\s_-]?)?"
+         r"(?i:sevis|i-94|i-20|ds-2019|ds-160|ds-260"
+         r"|ead|i-766|eoir|nvc|gwf|ihs|brp|tps|daca"
+         r"|i-130|i-129f|i-140|i-485|i-539|i-751"
+         r"|i-829|i-90|i-131|i-765|i-797|n-400|n-600)"
+         + _IMMIGRATION_SUFFIX + _IMMIGRATION_SEP + r")"
+         + _IMMIGRATION_VALUE,
+         _is_immigration_identifier),
+        # The spelled-out family: employment
+        # authorization and the work permit,
+        # asylum, refugee and protected
+        # status, naturalization and
+        # citizenship certificates, the
+        # immigration, consular and removal
+        # case, and the residence and status
+        # documents a holder shows.
+        ("asylum, citizenship, work permit or immigration case",
+         r"\b((?:(?i:employment|work)[\s_-]?"
+         r"(?i:authorization|authorisation|permit)"
+         r"|(?i:advance|humanitarian)[\s_-]?(?i:parole)"
+         r"|(?i:reentry|re-entry)[\s_-]?(?i:permit)"
+         r"|(?i:arrival)[\s/_-]?(?i:departure)"
+         r"|(?i:border)[\s_-]?(?i:crossing)"
+         r"|(?i:certificate)[\s_-]?(?i:of)[\s_-]?"
+         r"(?i:eligibility|naturalization|citizenship)"
+         r"|(?i:temporary)[\s_-]?(?i:protected)"
+         r"(?:[\s_-]?(?i:status))?"
+         r"|(?i:deferred)[\s_-]?(?i:action)"
+         r"|(?i:immigrant)[\s_-]?(?i:visa)"
+         r"|(?i:immigration)[\s_-]?"
+         r"(?i:court|health|petition|case|receipt)"
+         r"(?:[\s_-]?(?i:surcharge))?"
+         r"|(?i:permanent|conditional)[\s_-]?"
+         r"(?i:resident)(?:[\s_-]?(?i:card))?"
+         r"|(?i:biometric)[\s_-]?(?i:residence)"
+         r"(?:[\s_-]?(?i:permit|card))?"
+         r"|(?i:settled)[\s_-]?(?i:status)"
+         r"|(?i:evisa)"
+         r"|(?i:right)[\s_-]?(?i:to)[\s_-]?"
+         r"(?i:work|rent)"
+         r")"
+         + _IMMIGRATION_SUFFIX + _IMMIGRATION_SEP + r")"
+         + _IMMIGRATION_VALUE,
+         _is_immigration_identifier),
+        # The bare nouns need their document
+        # or case word: "my asylum is
+        # 12345678" is a count or a year, not
+        # a case, so this row asks for one.
+        ("asylum, refugee, citizenship or removal case",
+         r"\b((?i:asylum|refugee|naturalization"
+         r"|citizenship|consular|removal"
+         r"|deportation)"
+         + _IMMIGRATION_SUFFIX1 + _IMMIGRATION_SEP + r")"
+         + _IMMIGRATION_VALUE,
+         _is_immigration_identifier),
+    )
+)
+
+
+def _take_immigration_identifiers(line: str) -> str:
+    """LINE with every immigration case
+    and status identifier in
+    _IMMIGRATION_IDENTIFIERS taken out,
+    before scrub runs."""
+    for _name, pattern, check in _IMMIGRATION_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +275,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_immigration_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

@@ -103,6 +103,132 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_immigration_identifiers_are_taken_out_from_one_table(self):
+        # A SEVIS id, an I-94 number, an
+        # asylum case number or a
+        # naturalization certificate
+        # number is a short run of
+        # letters, digits, hyphens and
+        # spaces, so none of the family
+        # reaches scrub's key-like screen
+        # and the number an immigration
+        # officer or an asylum office asks
+        # for, and the handle its holder's
+        # case is found by, left whole. I
+        # take every spelling out from
+        # one table; the label is what
+        # tells a real one from a
+        # lookalike -- an asylum fee, a
+        # SEVIS fee, a citizenship
+        # ceremony -- which stays
+        # standing. The examples are
+        # built, not anyone's real numbers.
+        for text, expected in (
+            ('my SEVIS id is N0001234567', 'my SEVIS id is [key]'),
+            ('SEVIS number N0001234567', 'SEVIS number [key]'),
+            ('SEVIS record number N0001234567', 'SEVIS record number [key]'),
+            ('form I-20 number IOE1234567890', 'form I-20 number [key]'),
+            ('I-20 certificate number IOE1234567890', 'I-20 certificate number [key]'),
+            ('DS-2019 number N0001234567', 'DS-2019 number [key]'),
+            ('certificate of eligibility number IOE1234567890', 'certificate of eligibility number [key]'),
+            ('I-94 number 12345678901', 'I-94 number [key]'),
+            ('I-94 record number 12345678901', 'I-94 record number [key]'),
+            ('arrival/departure record number 12345678901', 'arrival/departure record number [key]'),
+            ('I-94 admission number 12345678901', 'I-94 admission number [key]'),
+            ('border crossing card number BC12345678', 'border crossing card number [key]'),
+            ('EAD card number EAC1234567890', 'EAD card number [key]'),
+            ('EAD number EAC1234567890', 'EAD number [key]'),
+            ('employment authorization card number EAC1234567890', 'employment authorization card number [key]'),
+            ('employment authorization document number EAC1234567890', 'employment authorization document number [key]'),
+            ('work permit number WP12345678', 'work permit number [key]'),
+            ('work authorization number WA12345678', 'work authorization number [key]'),
+            ('advance parole document number AP12345678', 'advance parole document number [key]'),
+            ('humanitarian parole case number HP12345678', 'humanitarian parole case number [key]'),
+            ('reentry permit number RE12345678', 'reentry permit number [key]'),
+            ('I-766 card number EAC1234567890', 'I-766 card number [key]'),
+            ('asylum case number ZCH1234567890', 'asylum case number [key]'),
+            ('asylum receipt number ZCH1234567890', 'asylum receipt number [key]'),
+            ('asylum application number ZCH1234567890', 'asylum application number [key]'),
+            ('refugee case number RF12345678', 'refugee case number [key]'),
+            ('refugee travel document number RT12345678', 'refugee travel document number [key]'),
+            ('TPS registration number TP12345678', 'TPS registration number [key]'),
+            ('temporary protected status registration number TP12345678', 'temporary protected status registration number [key]'),
+            ('DACA receipt number DA1234567890', 'DACA receipt number [key]'),
+            ('deferred action receipt number DA1234567890', 'deferred action receipt number [key]'),
+            ('naturalization certificate number NC12345678', 'naturalization certificate number [key]'),
+            ('certificate of naturalization number NC12345678', 'certificate of naturalization number [key]'),
+            ('citizenship certificate number CC12345678', 'citizenship certificate number [key]'),
+            ('certificate of citizenship number CC12345678', 'certificate of citizenship number [key]'),
+            ('N-400 receipt number IOE1234567890', 'N-400 receipt number [key]'),
+            ('N-600 case number IOE1234567890', 'N-600 case number [key]'),
+            ('immigration case number IOE1234567890', 'immigration case number [key]'),
+            ('immigrant visa case number NV1234567890', 'immigrant visa case number [key]'),
+            ('NVC case number NV1234567890', 'NVC case number [key]'),
+            ('consular case number NV1234567890', 'consular case number [key]'),
+            ('DS-160 confirmation number AA0012345678', 'DS-160 confirmation number [key]'),
+            ('DS-260 confirmation number AA0012345678', 'DS-260 confirmation number [key]'),
+            ('I-130 receipt number IOE1234567890', 'I-130 receipt number [key]'),
+            ('I-129F receipt number WAC1234567890', 'I-129F receipt number [key]'),
+            ('I-140 receipt number LIN1234567890', 'I-140 receipt number [key]'),
+            ('I-485 receipt number MSC1234567890', 'I-485 receipt number [key]'),
+            ('I-539 receipt number SRC1234567890', 'I-539 receipt number [key]'),
+            ('I-751 receipt number EAC1234567890', 'I-751 receipt number [key]'),
+            ('I-797 receipt number IOE1234567890', 'I-797 receipt number [key]'),
+            ('I-797 notice number IOE1234567890', 'I-797 notice number [key]'),
+            ('immigration petition receipt number IOE1234567890', 'immigration petition receipt number [key]'),
+            ('EOIR case number EO12345678', 'EOIR case number [key]'),
+            ('immigration court case number EO12345678', 'immigration court case number [key]'),
+            ('removal case number RM12345678', 'removal case number [key]'),
+            ('permanent resident card number PR1234567890', 'permanent resident card number [key]'),
+            ('conditional resident card number CR1234567890', 'conditional resident card number [key]'),
+            ('biometric residence permit number BR12345678', 'biometric residence permit number [key]'),
+            ('BRP number BR12345678', 'BRP number [key]'),
+            ('immigration health surcharge reference IH12345678', 'immigration health surcharge reference [key]'),
+            ('IHS reference number IH12345678', 'IHS reference number [key]'),
+            ('GWF number GWF012345678', 'GWF number [key]'),
+            ('settled status share code ABC123DEF', 'settled status share code [key]'),
+            ('eVisa share code ABC123DEF', 'eVisa share code [key]'),
+            ('right to work share code ABC123DEF', 'right to work share code [key]'),
+            ('sevis_id=N0001234567', 'sevis_id=[key]'),
+            ('asylumCaseNumber: ZCH1234567890', 'asylumCaseNumber: [key]'),
+            ('"I-94 number": "12345678901"', '"I-94 number": "[key]"'),
+            ('asylum-case-number ZCH1234567890', 'asylum-case-number [key]'),
+            ('Asylum Case Number ZCH1234567890', 'Asylum Case Number [key]'),
+            ('SEVIS id ****34567', 'SEVIS id [key]'),
+            ('I-94 number xx-1234567', 'I-94 number [key]'),
+            ('asylum case number ZCH1234567890.', 'asylum case number [key].'),
+            ('SEVIS id N0001234567, I-94 number 12345678901', 'SEVIS id [key], I-94 number [key]'),
+            ('EAD card number eac12345d', 'EAD card number [key]'),
+            ('immigration case number 123 456 789', 'immigration case number [key]'),
+            ('asylum fee 12345678', 'asylum fee 12345678'),
+            ('SEVIS fee 12345678', 'SEVIS fee 12345678'),
+            ('naturalization fee 12345678', 'naturalization fee 12345678'),
+            ('work permit fee 12345678', 'work permit fee 12345678'),
+            ('immigration fee 12345678', 'immigration fee 12345678'),
+            ('citizenship ceremony 12345678', 'citizenship ceremony 12345678'),
+            ('asylum interview 12345678', 'asylum interview 12345678'),
+            ('case number 12345678', 'case number 12345678'),
+            ('receipt number 12345678', 'receipt number 12345678'),
+            ('visa number VN12345678', 'visa number VN12345678'),
+            ('green card number GC1234567890', 'green card number GC1234567890'),
+            ('passport number PA12345678', 'passport number PA12345678'),
+            ('USCIS number 123456789', 'USCIS number 123456789'),
+            ('A-number A098765432', 'A-number A098765432'),
+            ('residence permit number RP12345678', 'residence permit number RP12345678'),
+            ('student id ST12345678', 'student id ST12345678'),
+            ('my asylum is 12345678', 'my asylum is 12345678'),
+            ('asylum case is pending', 'asylum case is pending'),
+            ('SEVIS record is active', 'SEVIS record is active'),
+            ('naturalization certificate is pending', 'naturalization certificate is pending'),
+            ('asylum case 2020', 'asylum case 2020'),
+            ('SEVIS id 2020', 'SEVIS id 2020'),
+            ('I-94 number 2020-01-01', 'I-94 number 2020-01-01'),
+            ('the asylum letter came today', 'the asylum letter came today'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
