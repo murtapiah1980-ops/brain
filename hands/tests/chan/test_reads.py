@@ -106,7 +106,8 @@ class PlainTextTest(Scratch):
     def test_warranty_repair_and_return_identifiers_are_taken_out_from_one_table(self):
         # A warranty number, a repair reference or a
         # return authorisation is a short run of
-        # letters, digits, hyphens and spaces, so
+        # letters, digits, hyphens, underscores and
+        # spaces, so
         # none of the family reaches scrub's key-like
         # screen and who owns what left whole -- the
         # number names the cover and the repair. I
@@ -118,6 +119,8 @@ class PlainTextTest(Scratch):
         for text, expected in (
             ('warranty number WA12345678 ok', 'warranty number [key] ok'),
             ('warranty reference WA-2026-12345 ok', 'warranty reference [key] ok'),
+            ('warranty number WA_12345678 ok', 'warranty number [key] ok'),
+            ('warranty number WA1234567_8 ok', 'warranty number [key] ok'),
             ('extended warranty number EW123456789 ok', 'extended warranty number [key] ok'),
             ('manufacturer warranty reference MW12345678 ok', 'manufacturer warranty reference [key] ok'),
             ('warranty registration number WR123456789 ok', 'warranty registration number [key] ok'),
@@ -132,6 +135,7 @@ class PlainTextTest(Scratch):
             ('"warrantyNumber": "WA12345678" ok', '"warrantyNumber": "[key]" ok'),
             ('warranty number 1234 5678 9012 ok', 'warranty number [key] ok'),
             ('repair reference RP12345678 ok', 'repair reference [key] ok'),
+            ('repair reference RP_2026_12345 ok', 'repair reference [key] ok'),
             ('repair job number RJ-2026-12345 ok', 'repair job number [key] ok'),
             ('repair order number RO123456789 ok', 'repair order number [key] ok'),
             ('repair ticket id RT12345678 ok', 'repair ticket id [key] ok'),
@@ -143,7 +147,9 @@ class PlainTextTest(Scratch):
             ('service plan agreement SP123456789 ok', 'service plan agreement [key] ok'),
             ('installation reference IN12345678 ok', 'installation reference [key] ok'),
             ('rma number RM12345678 ok', 'rma number [key] ok'),
+            ('rma number RM_12345678 ok', 'rma number [key] ok'),
             ('return authorisation number RA-2026-12345 ok', 'return authorisation number [key] ok'),
+            ('return authorisation number RA_2026_12345 ok', 'return authorisation number [key] ok'),
             ('return authorization reference RZ123456789 ok', 'return authorization reference [key] ok'),
             ('return merchandise authorization number RM123456789 ok', 'return merchandise authorization number [key] ok'),
             ('replacement reference RL12345678 ok', 'replacement reference [key] ok'),
@@ -165,6 +171,13 @@ class PlainTextTest(Scratch):
             ('the number WA12345678 is mine ok', 'the number WA12345678 is mine ok'),
             ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
             ('return policy 12345678 ok', 'return policy 12345678 ok'),
+            ('warranty price WA_12345678 ok', 'warranty price WA_12345678 ok'),
+            ('repair cost RP_2026_12345 ok', 'repair cost RP_2026_12345 ok'),
+            ('return policy RA_2026_12345 ok', 'return policy RA_2026_12345 ok'),
+            ('guarantee WA_12345678 ok', 'guarantee WA_12345678 ok'),
+            ('the number WA_12345678 is mine ok', 'the number WA_12345678 is mine ok'),
+            ('warranty number WA_42 ok', 'warranty number WA_42 ok'),
+            ('warranty number 2026_12_17 ok', 'warranty number 2026_12_17 ok'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 

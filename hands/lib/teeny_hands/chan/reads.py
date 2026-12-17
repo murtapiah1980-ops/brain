@@ -54,10 +54,11 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: shapes reaches its key-like screen: a warranty
 #: number, a repair reference or a return
 #: authorisation is a short run of letters, digits,
-#: hyphens and spaces, so who owns what, and where a
-#: broken thing is going, left my hand whole -- the
-#: number is the handle a maker, a repairer or a
-#: scammer asks for first. Each row is a name, its
+#: hyphens, underscores and spaces, so who owns what
+#: and where a broken thing is going left my hand
+#: whole -- the number is the handle a maker, a
+#: repairer or a scammer asks for first. Each row
+#: is a name, its
 #: pattern and the check its value must pass; a
 #: labelled row keeps its label ("warranty number
 #: [key]") and takes only the value, because the label
@@ -80,16 +81,21 @@ def _is_warranty_identifier(value: str) -> bool:
     compact = [ch for ch in value if ch.isalnum()]
     return (8 <= len(compact) <= 32
             and any(ch.isdigit() for ch in compact)
-            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+            and not re.fullmatch(r"\d{4}[-_]\d{2}[-_]\d{2}", value)
             and not re.fullmatch(
-                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
+                r"\d{1,2}[./_-]\d{1,2}[./_-]\d{2,4}", value)
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
 
 
+# The catch-all carries "_" beside "-" so a
+# two-letter prefix (WA_12345678, RP_2026_12345)
+# is taken like its hyphen spelling; the grouped
+# row alone asks for three characters before its
+# first separator and would leave those standing.
 _WARRANTY_VALUE = (r"(\d{3,6}(?: \d{3,6}){1,4}"
                    r"|[A-Za-z0-9]{3,}(?:[-_][A-Za-z0-9]{3,}){1,5}"
                    r"|[A-Z0-9]{3,6}(?: [A-Z0-9]{3,6}){1,5}"
-                   r"|[A-Za-z0-9][A-Za-z0-9:/.-]{6,30}[A-Za-z0-9])"
+                   r"|[A-Za-z0-9][A-Za-z0-9:/._-]{6,30}[A-Za-z0-9])"
                    r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
 _WARRANTY_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
 _WARRANTY_SUFFIX = (r"(?:[\s_-]?(?i:account|agreement|number|no\.?|#"
