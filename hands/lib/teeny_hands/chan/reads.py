@@ -98,14 +98,20 @@ def _is_outdoor_identifier(value: str) -> bool:
     # either: I leave it whole for scrub,
     # so it leaves as "[url]" with its
     # query, not as "[key]" with the query
-    # standing.
+    # standing. A fee, tax or due amount
+    # in prose ("licence fee 12345678")
+    # is not one either, but that word
+    # joined to its digits ("TAX-123456")
+    # or set in capitals before them is
+    # the identifier itself, so only the
+    # lowercase prose spelling is refused.
     compact = [ch for ch in value if ch.isalnum()]
     masked = any(ch in "*\u2022" for ch in value)
     return ((5 <= len(compact) <= 32
              or (masked and 3 <= len(compact) <= 32))
             and any(ch.isdigit() for ch in compact)
             and "://" not in value
-            and not re.match(r"(?i:fee|tax|due)[\s-]", value)
+            and not re.match(r"(?:fee|tax|due) ", value)
             and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
@@ -134,20 +140,33 @@ def _is_outdoor_identifier(value: str) -> bool:
 # TEXT", in either case) is not eaten
 # as identifier groups. A masked value
 # keeps its hyphenated or spaced tail.
-# The scheme lookahead leaves a URL for
-# scrub, as the check above does.
+# The scheme lookahead stands in front
+# of every alternative, not just the
+# masked one, so no alternative can take
+# the digit-bearing head of a custom
+# scheme ("ab12-cd34+://...") and leave
+# scrub a remainder with no scheme of
+# its own to recognise: a URL of any
+# scheme scrub knows leaves whole for
+# scrub, as the check above does. The
+# masked prefix and every tail group are
+# bounded by the length the check above
+# accepts, so a long run of x's after a
+# label cannot be split between prefix
+# and tail every way there is.
 _OUTDOOR_VALUE = (
-    r"((?![A-Za-z][A-Za-z0-9+.-]*://)"
-    r"(?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
-    r"(?:-[A-Za-z0-9]{2,}){0,5}(?: \d{2,12}){0,3}"
+    r"((?![A-Za-z][A-Za-z0-9+.-]*://)(?:"
+    r"(?:[*\u2022]{2,32}|[xX]{2,16})[- ]?"
+    r"[A-Za-z0-9]{3,32}"
+    r"(?:-[A-Za-z0-9]{2,32}){0,5}(?: \d{2,12}){0,3}"
     r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12}"
     r"|[A-Za-z]{2,3})"
     r"(?: (?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12}"
-    r"(?:[-_][A-Za-z0-9]{2,}){0,3}"
+    r"(?:[-_][A-Za-z0-9]{2,32}){0,3}"
     r"|[A-Za-z]{2,3}(?= [A-Za-z0-9]*\d))){1,5}"
-    r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
+    r"|[A-Za-z0-9]{2,32}(?:[-_][A-Za-z0-9]{2,32}){1,5}"
     r"(?: \d{2,12}){0,3}"
-    r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+    r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9]))"
     r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
 # One space at most in each gap: I fold
 # whitespace before I scan (below), and
