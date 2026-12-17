@@ -1396,7 +1396,9 @@ identifier among them: a labelled tax, taxpayer, EIN, ITIN, VAT, UTR,
 national insurance, PAN, GSTIN, ABN, CPF, CNPJ or codice fiscale number
 leaves as `[address]`, from one table in `chan/reads.py`, and so does a
 bare GSTIN; a VAT rate, a bare count and a number with no label are not
-one and stay. Every
+one and stay, and neither is a word a label merely prefixes. A grouped
+identifier spelled with a tab, a non-breaking space or a repeated space
+between its groups leaves the same way. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
