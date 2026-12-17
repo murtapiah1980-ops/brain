@@ -103,6 +103,107 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_vessel_and_aircraft_identifiers_are_taken_out_from_one_table(self):
+        # A boat registration number, a hull
+        # identification number, an IMO or
+        # MMSI number, an aircraft
+        # registration or a tail number is a
+        # short run of letters, digits,
+        # hyphens and spaces, so none of the
+        # family reaches scrub's key-like
+        # screen and which vessel or aircraft
+        # a post names left whole -- the
+        # number names one craft exactly. I
+        # take every spelling out from one
+        # table; the label is what tells a
+        # real one from a lookalike -- a boat
+        # price, aircraft seats, a flight
+        # number -- which stays standing. The
+        # examples are built, not anyone's
+        # real numbers.
+        for text, expected in (
+            ('my boat registration number is FL1234AB', 'my boat registration number is [key]'),
+            ('vessel registration number 1234567', 'vessel registration number [key]'),
+            ('yacht registration no. 123-456-789', 'yacht registration no. [key]'),
+            ('ship registration number 123 456 789', 'ship registration number [key]'),
+            ('watercraft registration id WC123456', 'watercraft registration id [key]'),
+            ('sailboat registration number FL 1234 AB', 'sailboat registration number [key]'),
+            ('boat registration FL1234AB', 'boat registration [key]'),
+            ('vessel official number 1234567', 'vessel official number [key]'),
+            ('vessel documentation number 1234567', 'vessel documentation number [key]'),
+            ('certificate of documentation number 1234567', 'certificate of documentation number [key]'),
+            ('USCG documentation number 1234567', 'USCG documentation number [key]'),
+            ('hull identification number ABC12345D404', 'hull identification number [key]'),
+            ('hull number ABC123456', 'hull number [key]'),
+            ('hull id: ABC-123456', 'hull id: [key]'),
+            ('HIN ABC12345D404', 'HIN [key]'),
+            ('HIN number ABC12345D404', 'HIN number [key]'),
+            ('IMO number 9074729', 'IMO number [key]'),
+            ('IMO 9074729', 'IMO [key]'),
+            ('IMO ship identification number 9074729', 'IMO ship identification number [key]'),
+            ('MMSI number 123456789', 'MMSI number [key]'),
+            ('MMSI 123456789', 'MMSI [key]'),
+            ('maritime mobile service identity number 123456789', 'maritime mobile service identity number [key]'),
+            ('vessel call sign WDA1234', 'vessel call sign [key]'),
+            ('ship radio call sign WDA1234', 'ship radio call sign [key]'),
+            ('aircraft registration number N12345', 'aircraft registration number [key]'),
+            ('aircraft registration G-ABCD', 'aircraft registration [key]'),
+            ('aircraft registration mark VH-ABC', 'aircraft registration mark [key]'),
+            ('tail number N123AB', 'tail number [key]'),
+            ('tail number is G-ABCD', 'tail number is [key]'),
+            ('tail id N12345', 'tail id [key]'),
+            ('N-number N12345', 'N-number [key]'),
+            ('FAA registration number N12345', 'FAA registration number [key]'),
+            ('airplane registration number N12345', 'airplane registration number [key]'),
+            ('helicopter registration number N12345', 'helicopter registration number [key]'),
+            ('aircraft serial number 123456', 'aircraft serial number [key]'),
+            ('airframe serial number AF-123456', 'airframe serial number [key]'),
+            ('aircraft manufacturer serial number 123456', 'aircraft manufacturer serial number [key]'),
+            ('aircraft engine serial number ENG123456', 'aircraft engine serial number [key]'),
+            ('propeller serial number PROP123456', 'propeller serial number [key]'),
+            ('ICAO 24-bit address ABC123', 'ICAO 24-bit address [key]'),
+            ('ICAO address ABC123', 'ICAO address [key]'),
+            ('Mode S transponder code ABC123', 'Mode S transponder code [key]'),
+            ('aircraft transponder code ABC123', 'aircraft transponder code [key]'),
+            ('drone registration number FA1234567', 'drone registration number [key]'),
+            ('UAV registration number UAV123456', 'UAV registration number [key]'),
+            ('drone serial number DRN123456', 'drone serial number [key]'),
+            ('drone remote id serial number RID123456', 'drone remote id serial number [key]'),
+            ('boat_registration_number=FL1234AB', 'boat_registration_number=[key]'),
+            ('aircraftRegistrationNumber: N12345', 'aircraftRegistrationNumber: [key]'),
+            ('"tail number": "N12345"', '"tail number": "[key]"'),
+            ('hull-identification-number ABC12345D404', 'hull-identification-number [key]'),
+            ('Boat Registration Number FL1234AB', 'Boat Registration Number [key]'),
+            ('boat registration number ****34AB', 'boat registration number [key]'),
+            ('tail number xx-12345', 'tail number [key]'),
+            ('tail number N12345.', 'tail number [key].'),
+            ('boat registration number FL1234AB, tail number N12345', 'boat registration number [key], tail number [key]'),
+            ('aircraft registration number N1234a', 'aircraft registration number [key]'),
+            ('boat price 12345678', 'boat price 12345678'),
+            ('boat length 12345678', 'boat length 12345678'),
+            ('vessel count 12345678', 'vessel count 12345678'),
+            ('aircraft seats 12345678', 'aircraft seats 12345678'),
+            ('aircraft passengers 12345678', 'aircraft passengers 12345678'),
+            ('flight number BA249', 'flight number BA249'),
+            ('aircraft model 737800', 'aircraft model 737800'),
+            ('hull damage 12345678', 'hull damage 12345678'),
+            ('boat registration fee 12345678', 'boat registration fee 12345678'),
+            ('aircraft registration fee is 12345678', 'aircraft registration fee is 12345678'),
+            ('registration number 12345678', 'registration number 12345678'),
+            ('serial number 12345678', 'serial number 12345678'),
+            ('boat registration is pending', 'boat registration is pending'),
+            ('aircraft registration pending', 'aircraft registration pending'),
+            ('tail number is pending', 'tail number is pending'),
+            ('boat registration 2020', 'boat registration 2020'),
+            ('aircraft registration 2020', 'aircraft registration 2020'),
+            ('boat registration number 2020-01-01', 'boat registration number 2020-01-01'),
+            ('the boat registration came today', 'the boat registration came today'),
+            ('aircraft carrier number 12345678', 'aircraft carrier number 12345678'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):

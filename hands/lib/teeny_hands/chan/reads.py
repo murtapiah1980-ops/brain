@@ -48,6 +48,186 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Vessel and aircraft identifiers, one
+#: table for the whole family instead of one
+#: pattern per spelling. scrub.py is frozen,
+#: and none of these shapes reaches its
+#: key-like screen: a boat registration
+#: number, a hull identification number, an
+#: IMO or MMSI number, an aircraft
+#: registration or a tail number is a short
+#: run of letters, digits, hyphens and
+#: spaces, so which vessel or aircraft a
+#: post names left my hand whole -- the
+#: number is the handle a registry, a port,
+#: an insurer or a thief asks for first, and
+#: it names one craft exactly. Each row is a
+#: name, its pattern and the check its value
+#: must pass; a labelled row keeps its label
+#: ("tail number [key]") and takes only the
+#: value, because the label is the context a
+#: bare shape lacks: on its own a
+#: registration number is just digits, so
+#: there is no bare row, and a bare
+#: "registration number" or "serial number"
+#: stays -- that may be a car, a course or
+#: something else, which is not this family
+#: (the vehicle family's VIN is #3115). A
+#: boat price, a vessel count, aircraft
+#: seats, a flight number and a registration
+#: fee are not identifiers and stay. A
+#: masked value ("****1234") is taken too,
+#: so the visible tail does not leave
+#: standing.
+
+def _is_craft_identifier(value: str) -> bool:
+    # A vessel identifier carries a digit and
+    # is at least five characters of it (a
+    # masked tail counts its mask); a word
+    # after the label ("boat registration is
+    # pending"), a bare year, a date and a
+    # clock are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in value)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
+
+
+def _is_craft_mark(value: str) -> bool:
+    # An aircraft mark may carry no digit at
+    # all ("G-ABCD", "VH-ABC"), so beside the
+    # digit shapes above I take a hyphenated
+    # mark whose first part is the one or two
+    # letters of a national prefix, and a
+    # short all-caps mark. A word after the
+    # label ("aircraft registration pending",
+    # "tail number is pending"), a hyphenated
+    # phrase ("well-known") and a bare year
+    # are not one.
+    if _is_craft_identifier(value):
+        return True
+    compact = [ch for ch in value if ch.isalnum()]
+    if "-" in value:
+        parts = value.split("-")
+        return (len(parts) >= 2 and len(parts[0]) <= 2
+                and all(part.isalnum() for part in parts)
+                and 4 <= len(compact) <= 12
+                and any(ch.isalpha() for ch in compact))
+    return (value.isupper() and value.isalpha()
+            and 4 <= len(value) <= 6)
+
+
+_CRAFT_VALUE = (r"((?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
+                r"|\d{3,6}(?: \d{3,6}){1,4}"
+                r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
+                r"|[A-Z0-9]{2,6}(?: [A-Z0-9]{2,6}){1,5}"
+                r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+                r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
+_CRAFT_SEP = r'\s*["\']?\s*(?:(?i:is)\s+)?[:=]?\s*["\']?'
+# The document word after the craft is what
+# tells a boat registration number from a
+# boat price or a boat length, so every row
+# asks for one, or for the word that names
+# the identifier itself.
+_CRAFT_SUFFIX = (
+    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|mark|serial)){0,2}")
+_CRAFT_SUFFIX1 = _CRAFT_SUFFIX.replace("{0,2}", "{1,2}")
+_CRAFT_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced, hyphenated, underscored
+        # or camelCase. The lookahead refuses an
+        # "@", so an email after a label still
+        # leaves whole as "[address]" with its
+        # local part intact.
+        ("vessel, boat or yacht registration or document",
+         r"\b((?i:watercraft|sailboat|motorboat|vessel"
+         r"|yacht|boat|ship)"
+         r"(?:[\s_-]?(?i:registration|documentation"
+         r"|document|certificate|licen[cs]e"
+         r"|identification|official|serial)"
+         + _CRAFT_SUFFIX + r"|" + _CRAFT_SUFFIX1 + r")"
+         + _CRAFT_SEP + r")" + _CRAFT_VALUE,
+         _is_craft_identifier),
+        # The named registries and the parts
+        # that carry their own number: the hull,
+        # the IMO and MMSI numbers, the
+        # documentation certificate, the
+        # propeller, and the transponder's fixed
+        # ICAO or Mode S address (not a squawk,
+        # which is handed out per flight).
+        ("hull, IMO, MMSI, documentation or transponder",
+         r"\b((?:(?i:hull)"
+         r"(?:[\s_-]?(?i:identification|id|serial))?"
+         r"|(?i:hin)"
+         r"|(?i:imo)(?:[\s_-]?(?i:ship))?"
+         r"(?:[\s_-]?(?i:identification))?"
+         r"|(?i:mmsi)"
+         r"|(?i:maritime)[\s_-]?(?i:mobile)"
+         r"[\s_-]?(?i:service)[\s_-]?(?i:identity)"
+         r"|(?i:certificate)[\s_-]?(?i:of)"
+         r"[\s_-]?(?i:documentation)"
+         r"|(?i:uscg|coast[\s_-]?guard)"
+         r"[\s_-]?(?i:documentation)"
+         r"|(?i:documented)[\s_-]?(?i:vessel)"
+         r"|(?i:propeller)(?:[\s_-]?(?i:serial))?"
+         r"|(?i:icao)(?:[\s_-]?(?i:24[\s_-]?bit))?"
+         r"(?:[\s_-]?(?i:address|code|id))?"
+         r"|(?i:mode)[\s_-]?(?i:s)"
+         r"(?:[\s_-]?(?i:transponder))?"
+         r"|(?i:remote)[\s_-]?(?i:identification|id)"
+         + _CRAFT_SUFFIX1 + r")"
+         + _CRAFT_SUFFIX + _CRAFT_SEP + r")" + _CRAFT_VALUE,
+         _is_craft_identifier),
+        # An aircraft mark may be letters only,
+        # so this row and the next take the
+        # mark check; a drone is an aircraft
+        # here, with its registration, serial
+        # and remote id.
+        ("aircraft, helicopter or drone registration or serial",
+         r"\b((?i:unmanned[\s_-]?aircraft|aircraft"
+         r"|airplane|aeroplane|helicopter|airframe"
+         r"|drone|uav|faa|easa|caa)"
+         r"(?:[\s_-]?(?i:registration|serial"
+         r"|identification|transponder"
+         r"|manufacturer[\s_-]?serial"
+         r"|engine[\s_-]?serial"
+         r"|remote[\s_-]?(?:identification|id))"
+         + _CRAFT_SUFFIX + r"|" + _CRAFT_SUFFIX1 + r")"
+         + _CRAFT_SEP + r")" + _CRAFT_VALUE,
+         _is_craft_mark),
+        ("tail number, N-number or vessel call sign",
+         r"\b((?:(?i:tail)" + _CRAFT_SUFFIX1
+         + r"|(?i:n)[\s_-]?(?i:number)" + _CRAFT_SUFFIX
+         + r"|(?i:vessel|ship)"
+         r"(?:[\s_-]?(?i:radio))?[\s_-]?(?i:call)"
+         r"[\s_-]?(?i:sign)" + _CRAFT_SUFFIX + r")"
+         + _CRAFT_SEP + r")" + _CRAFT_VALUE,
+         _is_craft_mark),
+    )
+)
+
+
+def _take_craft_identifiers(line: str) -> str:
+    """LINE with every vessel and aircraft
+    identifier in _CRAFT_IDENTIFIERS taken
+    out, before scrub runs."""
+    for _name, pattern, check in _CRAFT_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +293,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_craft_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
