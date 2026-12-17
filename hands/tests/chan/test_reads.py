@@ -103,6 +103,67 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_court_and_legal_identifiers_are_taken_out_from_one_table(self):
+        # A court or legal identifier is an address: a case
+        # or docket number is a short run of letters, digits,
+        # hyphens and slashes, so none of the family reaches
+        # scrub's key-like screen and a poster's legal
+        # identity left my hand whole. I take every spelling
+        # out from one table; the label is what tells a real
+        # one from a lookalike -- a case study, a court date,
+        # a judgment amount, a bare count -- which stays
+        # standing. The examples are built, not anyone's real
+        # identifiers.
+        for text, expected in (
+            ('my case number is 2026-CR-12345 ok', 'my case number is [address] ok'),
+            ('case number: 1:24-cv-01234 ok', 'case number: [address] ok'),
+            ('docket number 1234 5678 9012 ok', 'docket number [address] ok'),
+            ('docket no. DKT-88412093 ok', 'docket no. [address] ok'),
+            ('docket 987654321 ok', 'docket [address] ok'),
+            ('cause number 2026/12345 ok', 'cause number [address] ok'),
+            ('court case number CC-1234567 ok', 'court case number [address] ok'),
+            ('criminal case id CRM123456 ok', 'criminal case id [address] ok'),
+            ('court file number CF-2026-1234 ok', 'court file number [address] ok'),
+            ('court file 123456789 ok', 'court file [address] ok'),
+            ('legal matter reference LMR-123456 ok', 'legal matter reference [address] ok'),
+            ('"case_number": "2026-CV-12345" ok', '"case_number": "[address]" ok'),
+            ('tribunal case number TRB-1234567 ok', 'tribunal case number [address] ok'),
+            ('arbitration reference ARB20261234 ok', 'arbitration reference [address] ok'),
+            ('litigation number LIT-88412093 ok', 'litigation number [address] ok'),
+            ('summons number SUM-123456 ok', 'summons number [address] ok'),
+            ('warrant number WRN1234567 ok', 'warrant number [address] ok'),
+            ('arrest warrant id AW-2026-1234 ok', 'arrest warrant id [address] ok'),
+            ('search warrant number SW123456789 ok', 'search warrant number [address] ok'),
+            ('indictment number IND-123456 ok', 'indictment number [address] ok'),
+            ('citation number CIT-987654 ok', 'citation number [address] ok'),
+            ('charge sheet number CS-1234567 ok', 'charge sheet number [address] ok'),
+            ('judgment number JDG-123456 ok', 'judgment number [address] ok'),
+            ('court order reference COR-88412093 ok', 'court order reference [address] ok'),
+            ('decree number DCR1234567 ok', 'decree number [address] ok'),
+            ('inmate number INM-1234567 ok', 'inmate number [address] ok'),
+            ('prisoner id 123456789 ok', 'prisoner id [address] ok'),
+            ('offender number OFF123456 ok', 'offender number [address] ok'),
+            ('probation id PRB-88412093 ok', 'probation id [address] ok'),
+            ('parole number PAR1234567 ok', 'parole number [address] ok'),
+            ('court booking number CBK-123456 ok', 'court booking number [address] ok'),
+            ('"docket_id": "DKT123456" ok', '"docket_id": "[address]" ok'),
+            ('my case number is pending ok', 'my case number is pending ok'),
+            ('case number 42 ok', 'case number 42 ok'),
+            ('case study 123456 ok', 'case study 123456 ok'),
+            ('court date is 2026-12-17 ok', 'court date is 2026-12-17 ok'),
+            ('judgment amount is 123456 ok', 'judgment amount is 123456 ok'),
+            ('case count 123456 ok', 'case count 123456 ok'),
+            ('docket number 2026-12-17 ok', 'docket number 2026-12-17 ok'),
+            ('the warrant is outstanding ok', 'the warrant is outstanding ok'),
+            ('a summons arrived today ok', 'a summons arrived today ok'),
+            ('my probation officer called ok', 'my probation officer called ok'),
+            ('the tribunal ruled against us ok', 'the tribunal ruled against us ok'),
+            ('the number 2026-CR-12345 is mine ok', 'the number 2026-CR-12345 is mine ok'),
+            ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):

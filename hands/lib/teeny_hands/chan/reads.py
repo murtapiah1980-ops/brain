@@ -48,6 +48,103 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Court and legal identifiers, one table for the whole
+#: family instead of one pattern per spelling. scrub.py is
+#: frozen, and none of these shapes reaches its key-like
+#: screen: a case, docket or warrant number is a short run
+#: of letters, digits, hyphens and slashes, so a poster's
+#: legal identity left my hand whole -- the number a court,
+#: a tribunal or a probation office would ask for first.
+#: Each row is a name, its pattern and the check its value
+#: must pass; a labelled row keeps its label ("case number
+#: [address]") and takes only the value, because the label
+#: is the context a bare shape lacks: on its own a case
+#: number is just digits, so there is no bare row. A case
+#: study, a court date, a judgment amount and a head count
+#: are not identifiers and stay. This is not the order
+#: family's booking reference (#3194): a court booking
+#: here is named as one, in full, and no bare booking row
+#: exists.
+
+def _is_legal_number(value: str) -> bool:
+    # A case, docket or warrant number carries a digit and
+    # is at least six characters of it; a word after the
+    # label ("case number is pending"), a bare count
+    # ("case number 42"), a date and a clock are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    return (6 <= len(compact) <= 24
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
+
+
+_LEGAL_VALUE = (r"(\d{2,6}(?: \d{2,6}){1,4}"
+                r"|[A-Za-z0-9][A-Za-z0-9:/-]{4,22}[A-Za-z0-9])"
+                r"(?![A-Za-z0-9:/-])")
+_LEGAL_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+_LEGAL_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an equals, the word
+        # "is", or the quotes of a pasted JSON pair. The
+        # specific rows come before the generic ones, so a
+        # court file or a custody number keeps its whole
+        # label.
+        ("court file or legal matter number",
+         r"\b((?i:(?:court[\s_-]file|legal[\s_-]matter"
+         r"|court[\s_-]case|civil[\s_-]case"
+         r"|criminal[\s_-]case|family[\s_-]case)"
+         r"[\s_-](?:number|no\.?|#|id|reference|ref\.?)"
+         r"|court[\s_-]file|legal[\s_-]matter)"
+         + _LEGAL_SEP + r")" + _LEGAL_VALUE,
+         _is_legal_number),
+        ("tribunal or arbitration number",
+         r"\b((?i:(?:tribunal|arbitration|litigation)"
+         r"(?:[\s_-]case)?"
+         r"[\s_-](?:number|no\.?|#|id|reference|ref\.?))"
+         + _LEGAL_SEP + r")" + _LEGAL_VALUE,
+         _is_legal_number),
+        ("summons, warrant or indictment number",
+         r"\b((?i:(?:summons|warrant|indictment|citation"
+         r"|charge[\s_-]sheet|arrest[\s_-]warrant"
+         r"|bench[\s_-]warrant|search[\s_-]warrant)"
+         r"[\s_-](?:number|no\.?|#|id|reference|ref\.?)"
+         r"|(?:summons|warrant|indictment))"
+         + _LEGAL_SEP + r")" + _LEGAL_VALUE,
+         _is_legal_number),
+        ("judgment or court order number",
+         r"\b((?i:(?:judgment|judgement|decree"
+         r"|court[\s_-]order)"
+         r"[\s_-](?:number|no\.?|#|id|reference|ref\.?))"
+         + _LEGAL_SEP + r")" + _LEGAL_VALUE,
+         _is_legal_number),
+        ("custody or supervision number",
+         r"\b((?i:(?:inmate|prisoner|offender|probation"
+         r"|parole|custody|court[\s_-]booking)"
+         r"[\s_-](?:number|no\.?|#|id|reference|ref\.?)"
+         r"|(?:inmate|prisoner)[\s_-]id)"
+         + _LEGAL_SEP + r")" + _LEGAL_VALUE,
+         _is_legal_number),
+        ("case or docket number",
+         r"\b((?i:(?:case|docket|cause)"
+         r"[\s_-](?:number|no\.?|#|id|reference|ref\.?)"
+         r"|docket)"
+         + _LEGAL_SEP + r")" + _LEGAL_VALUE,
+         _is_legal_number),
+    )
+)
+
+
+def _take_legal_identifiers(line: str) -> str:
+    """LINE with every court or legal identifier in
+    _LEGAL_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _LEGAL_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[address]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +210,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_legal_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
