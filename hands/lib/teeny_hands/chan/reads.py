@@ -48,6 +48,142 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Pet and animal identifiers, one table
+#: for the whole family instead of one
+#: pattern per spelling. scrub.py is
+#: frozen, and none of these shapes reaches
+#: its key-like screen: a pet licence
+#: number, a dog tag number, a microchip
+#: number or a rabies certificate number
+#: is a short run of letters, digits,
+#: hyphens and spaces, so which animal a
+#: post names, and the handle its owner is
+#: found by, left my hand whole -- the
+#: microchip number is the one a vet, a
+#: shelter or a thief asks for first, and
+#: it names one animal exactly. Each row
+#: is a name, its pattern and the check
+#: its value must pass; a labelled row
+#: keeps its label ("dog licence number
+#: [key]") and takes only the value,
+#: because the label is the context a
+#: bare shape lacks: on its own a tag
+#: number is just digits, so there is no
+#: bare row, and a bare "licence number",
+#: "tag number" or "registration number"
+#: stays -- that may be a car, a course or
+#: something else, which is not this
+#: family (a hunting or fishing licence
+#: is not this family either, and pet
+#: insurance is the insurance family's).
+#: A pet price, a dog count, a cat age
+#: and a licence fee are not identifiers
+#: and stay. A masked value ("****8901")
+#: is taken too, so the visible tail does
+#: not leave standing.
+
+def _is_pet_identifier(value: str) -> bool:
+    # A pet or animal identifier carries a
+    # digit and is at least five characters
+    # of it (a masked tail counts its
+    # mask); a word after the label ("pet
+    # licence is pending"), a bare year, a
+    # date and a clock are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in value)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
+
+
+_PET_VALUE = (r"((?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Z0-9]{2,6}(?: [A-Z0-9]{2,6}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
+_PET_SEP = r'\s*["\']?\s*(?:(?i:is)\s+)?[:=]?\s*["\']?'
+# The document word after the animal is
+# what tells a dog licence number from a
+# dog count or a pet price, so every row
+# asks for one, or for the word that names
+# the identifier itself.
+_PET_SUFFIX = (
+    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|card|serial)){0,2}")
+_PET_SUFFIX1 = _PET_SUFFIX.replace("{0,2}", "{1,2}")
+_PET_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced, hyphenated, underscored
+        # or camelCase. The lookahead refuses an
+        # "@", so an email after a label still
+        # leaves whole as "[address]" with its
+        # local part intact.
+        ("pet, dog, cat or animal licence, tag or registration",
+         r"\b((?i:pets?|dogs?|cats?|animals?"
+         r"|livestock|cattle|horses?|equine"
+         r"|poultry|sheep|goats?|pigs?|swine)"
+         r"(?:[\s_-]?(?i:owner|breeder|keeper))?"
+         r"(?:[\s_-]?(?i:flock|herd))?"
+         r"(?:[\s_-]?(?i:licen[cs]e|registration"
+         r"|identification|microchip|tag"
+         r"|certificate|passport|permit"
+         r"|flock|herd)"
+         + _PET_SUFFIX + r"|" + _PET_SUFFIX1 + r")"
+         + _PET_SEP + r")" + _PET_VALUE,
+         _is_pet_identifier),
+        # The named tags, certificates and
+        # registries: the microchip itself,
+        # the rabies tag and certificate, the
+        # ear and brand marks livestock are
+        # traced by, the pedigree and kennel
+        # registries, and the holding and
+        # premises numbers a farm is known by.
+        ("microchip, rabies, ear tag, pedigree or holding",
+         r"\b((?:(?:(?i:iso)[\s_-]?)?(?i:microchip)"
+         r"|(?i:rabies)(?:[\s_-]?(?i:vaccination))?"
+         r"(?:[\s_-]?(?i:tag|certificate|licen[cs]e))"
+         r"|(?:(?i:livestock|animal|cattle|sheep)"
+         r"[\s_-]?)?(?i:ear)[\s_-]?(?i:tag)"
+         r"|(?i:eid)[\s_-]?(?i:tag)"
+         r"|(?:(?i:animal|livestock)[\s_-]?)?"
+         r"(?i:rfid)[\s_-]?(?i:tag)"
+         r"|(?i:brand)(?:[\s_-]?(?i:inspection))?"
+         r"(?:[\s_-]?(?i:registration|certificate|licen[cs]e))"
+         r"|(?i:akc|pedigree|kennel[\s_-]?club)"
+         r"(?:[\s_-]?(?i:registration|certificate))?"
+         r"|(?i:kennel|cattery|breeder|apiary|beekeeper)"
+         r"(?:[\s_-]?(?i:licen[cs]e|registration|permit))?"
+         r"|(?i:holding|cph|premises)"
+         r"(?:[\s_-]?(?i:identification|registration))?"
+         r"|(?i:fei)(?:[\s_-]?(?i:passport|registration))?"
+         r"|(?i:ueln))"
+         + _PET_SUFFIX + _PET_SEP + r")"
+         + _PET_VALUE,
+         _is_pet_identifier),
+    )
+)
+
+
+def _take_pet_identifiers(line: str) -> str:
+    """LINE with every pet and animal
+    identifier in _PET_IDENTIFIERS taken
+    out, before scrub runs."""
+    for _name, pattern, check in _PET_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +249,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_pet_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

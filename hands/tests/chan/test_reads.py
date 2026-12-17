@@ -103,6 +103,116 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_pet_identifiers_are_taken_out_from_one_table(self):
+        # A pet licence number, a dog tag
+        # number, a microchip number or a
+        # rabies certificate number is a
+        # short run of letters, digits,
+        # hyphens and spaces, so none of
+        # the family reaches scrub's
+        # key-like screen and which animal
+        # a post names, and the handle its
+        # owner is found by, left whole --
+        # the microchip number names one
+        # animal exactly. I take every
+        # spelling out from one table; the
+        # label is what tells a real one
+        # from a lookalike -- a pet price,
+        # a dog count, a hunting licence
+        # -- which stays standing. The
+        # examples are built, not anyone's
+        # real numbers.
+        for text, expected in (
+            ('my pet licence number is PL123456', 'my pet licence number is [key]'),
+            ('dog licence number DL123456', 'dog licence number [key]'),
+            ('dog license number DL123456', 'dog license number [key]'),
+            ('cat licence number CL123456', 'cat licence number [key]'),
+            ('pet registration number PR123456', 'pet registration number [key]'),
+            ('animal registration number AR123456', 'animal registration number [key]'),
+            ('pet identification number PI123456', 'pet identification number [key]'),
+            ('animal id AN123456', 'animal id [key]'),
+            ('pet id PT123456', 'pet id [key]'),
+            ('dog tag number DT123456', 'dog tag number [key]'),
+            ('dog tag 12345678', 'dog tag [key]'),
+            ('cat tag number CT123456', 'cat tag number [key]'),
+            ('pet microchip number 985112345678901', 'pet microchip number [key]'),
+            ('dog microchip number 985112345678901', 'dog microchip number [key]'),
+            ('animal microchip id MC123456', 'animal microchip id [key]'),
+            ('livestock registration number LR123456', 'livestock registration number [key]'),
+            ('cattle identification number UK123456789012', 'cattle identification number [key]'),
+            ('horse passport number HP123456', 'horse passport number [key]'),
+            ('equine passport number EP123456', 'equine passport number [key]'),
+            ('horse registration number HR123456', 'horse registration number [key]'),
+            ('sheep flock number SF123456', 'sheep flock number [key]'),
+            ('poultry flock registration number PF123456', 'poultry flock registration number [key]'),
+            ('pet owner licence number PO123456', 'pet owner licence number [key]'),
+            ('dog breeder licence number DB123456', 'dog breeder licence number [key]'),
+            ('service animal registration number SA123456', 'service animal registration number [key]'),
+            ('exotic animal permit number EA123456', 'exotic animal permit number [key]'),
+            ('microchip number 985112345678901', 'microchip number [key]'),
+            ('microchip 985112345678901', 'microchip [key]'),
+            ('ISO microchip number 985112345678901', 'ISO microchip number [key]'),
+            ('rabies tag number RB123456', 'rabies tag number [key]'),
+            ('rabies certificate number RC123456', 'rabies certificate number [key]'),
+            ('rabies vaccination certificate number RV123456', 'rabies vaccination certificate number [key]'),
+            ('ear tag number ET123456', 'ear tag number [key]'),
+            ('livestock ear tag number LE123456', 'livestock ear tag number [key]'),
+            ('EID tag number EID123456', 'EID tag number [key]'),
+            ('animal RFID tag number RF123456', 'animal RFID tag number [key]'),
+            ('brand registration number BR123456', 'brand registration number [key]'),
+            ('brand inspection certificate number BI123456', 'brand inspection certificate number [key]'),
+            ('AKC registration number AK123456', 'AKC registration number [key]'),
+            ('pedigree registration number PG123456', 'pedigree registration number [key]'),
+            ('kennel club registration number KC123456', 'kennel club registration number [key]'),
+            ('kennel licence number KL123456', 'kennel licence number [key]'),
+            ('breeder licence number BL123456', 'breeder licence number [key]'),
+            ('cattery licence number CA123456', 'cattery licence number [key]'),
+            ('apiary registration number AP123456', 'apiary registration number [key]'),
+            ('beekeeper registration number BK123456', 'beekeeper registration number [key]'),
+            ('holding number 123456789', 'holding number [key]'),
+            ('CPH number 12-345-6789', 'CPH number [key]'),
+            ('premises identification number PIN123456', 'premises identification number [key]'),
+            ('FEI passport number FE123456', 'FEI passport number [key]'),
+            ('UELN number UE123456789', 'UELN number [key]'),
+            ('pet_licence_number=PL123456', 'pet_licence_number=[key]'),
+            ('dogLicenceNumber: DL123456', 'dogLicenceNumber: [key]'),
+            ('"microchip number": "985112345678901"', '"microchip number": "[key]"'),
+            ('dog-licence-number DL123456', 'dog-licence-number [key]'),
+            ('Pet Licence Number PL123456', 'Pet Licence Number [key]'),
+            ('microchip number ****8901', 'microchip number [key]'),
+            ('dog licence number xx-12345', 'dog licence number [key]'),
+            ('pet registration number PR123456.', 'pet registration number [key].'),
+            ('dog licence number DL123456, microchip number 985112345678901', 'dog licence number [key], microchip number [key]'),
+            ('cat licence number cl12345d', 'cat licence number [key]'),
+            ('dog tag number 123 456 789', 'dog tag number [key]'),
+            ('pet price 12345678', 'pet price 12345678'),
+            ('dog count 12345678', 'dog count 12345678'),
+            ('cat age 12345678', 'cat age 12345678'),
+            ('dog breed 12345678', 'dog breed 12345678'),
+            ('pet name 12345678', 'pet name 12345678'),
+            ('horse power 12345678', 'horse power 12345678'),
+            ('microchip price 12345678', 'microchip price 12345678'),
+            ('microchip fee 12345678', 'microchip fee 12345678'),
+            ('dog licence fee 12345678', 'dog licence fee 12345678'),
+            ('pet registration fee is 12345678', 'pet registration fee is 12345678'),
+            ('licence number 12345678', 'licence number 12345678'),
+            ('tag number 12345678', 'tag number 12345678'),
+            ('registration number 12345678', 'registration number 12345678'),
+            ('hunting licence number HL123456', 'hunting licence number HL123456'),
+            ('fishing licence number FL123456', 'fishing licence number FL123456'),
+            ('my dog is 12345678', 'my dog is 12345678'),
+            ('pet licence is pending', 'pet licence is pending'),
+            ('microchip pending', 'microchip pending'),
+            ('rabies certificate is pending', 'rabies certificate is pending'),
+            ('dog licence 2020', 'dog licence 2020'),
+            ('rabies vaccination 2020', 'rabies vaccination 2020'),
+            ('pet licence number 2020-01-01', 'pet licence number 2020-01-01'),
+            ('the dog licence came today', 'the dog licence came today'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
