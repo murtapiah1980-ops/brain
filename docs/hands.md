@@ -1393,18 +1393,21 @@ the adult boards cannot be put in.
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`), a crypto
 wallet address among them: an EVM, bech32, base58 legacy, base32 or
-Lightning spelling bare or grouped in fours, a name that resolves to a
-wallet (`janedoe.eth`, in whatever case, short subnames too), and a
-prefixless spelling behind its label
-("wallet address", "solana wallet", "tip jar"), all leave as
-`[address]`, from one table in `chan/reads.py`; a whole URL leaves
-as `[url]` even when its scheme is a wallet name or stands after an
-email local part, and grouped prose in fours that merely fits a
-legacy shape stays prose unless its checksum or its label says
-address. A price, a date, a Solidity file and the same words with
-no address after them are prose and stay. Every
-post is screened by the guard's lexicon at its strictest
-reading (outbound, as if Teeny said it) and a post with any match, even one
+Lightning spelling bare or grouped in fours (bech32 and Lightning in
+all-lowercase or all-uppercase, never mixed), a name that resolves to
+a wallet (`janedoe.eth`, in whatever case, hyphenated and
+short-subname spellings too), and a prefixless spelling behind
+its label ("wallet address", "solana wallet", "tip jar"), all
+leave as `[address]`, from one table in `chan/reads.py`; a whole
+URL leaves as `[url]` even when its scheme is a wallet name or
+stands after an email local part, an IPv6 host leaves whole even
+when its final group starts a wallet name, and grouped prose in
+fours that merely fits a legacy shape stays prose unless its
+checksum or its label says address. A price, a date, a Solidity
+file and the same words with no address after them are prose and
+stay. Every post is screened by the guard's lexicon at its
+strictest reading (outbound, as if Teeny said it) and a post with
+any match, even one
 the guard would pass to its judge, is dropped and only counted
 (`dropped.screened`). A premise is dropped only for a slur
 (`teeny_hands/slurs.py`). Pinned and closed threads (`dropped.pinned`), a

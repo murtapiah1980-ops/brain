@@ -58,9 +58,12 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: (x@janedoe.eth://host/path) would otherwise be eaten
 #: piecemeal -- the email pass takes x@janedoe.eth and the
 #: path and query are left standing, where scrub's URL
-#: rule, seeing the intact scheme, took the lot.
+#: rule, seeing the intact scheme, took the lot. The
+#: start guard covers the whole local-part alphabet, so
+#: a run of "%" is scanned once for its "@", not once
+#: from every position in it.
 _URL_FIRST = re.compile(
-    r"(?i)(?<![A-Za-z0-9+._-])(?:[\w.%+-]+@)?[_+.-]*"
+    r"(?i)(?<![\w%+.-])(?:[\w.%+-]+@)?[_+.-]*"
     r"[a-z0-9][a-z0-9+._-]*://\S+")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
@@ -115,6 +118,7 @@ _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral(?:\s+thread)?\s*(?:#\d+)?\s*$|\bth
 
 _B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 _B32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+_B32U = _B32.upper()
 
 
 def _wallet_shape(*shapes: str, mixed: tuple = ()) -> Any:
@@ -122,7 +126,11 @@ def _wallet_shape(*shapes: str, mixed: tuple = ()) -> Any:
     separators are set aside it must read whole as one of
     SHAPES, and hold a digit and a letter both, so a run of
     prose words in fours never passes for an address. A
-    grouped value that only reads as one of the MIXED shapes
+    hyphen is a grouping separator in a numeric spelling
+    but a literal character in a resolving name (a-b.eth),
+    so the value is read both ways; only a name shape can
+    pass with its hyphens kept. A grouped value that only
+    reads as one of the MIXED shapes
     must also hold both cases: a legacy base58 or Solana
     address is mixed case, while grouped prose that happens
     to fit its alphabet and length ("send to room 1234 when
@@ -131,27 +139,41 @@ def _wallet_shape(*shapes: str, mixed: tuple = ()) -> Any:
 
     def check(value: str) -> bool:
         bare = value.replace(" ", "").replace("-", "")
+        spaced = value.replace(" ", "")
         grouped = " " in value or "-" in value
         both_cases = (any(c.isupper() for c in bare)
                       and any(c.islower() for c in bare))
         return ((any(c.isdigit() for c in bare) or "." in bare)
                 and any(c.isalpha() for c in bare)
-                and any(p.fullmatch(bare)
+                and any(p.fullmatch(candidate)
                         and (not needs_mixed or not grouped or both_cases)
-                        for p, needs_mixed in patterns))
+                        for p, needs_mixed in patterns
+                        for candidate in (bare, spaced)))
 
     return check
 
 
-_EVM_SHAPES = (r"0x[0-9a-fA-F]{40}",)
+_EVM_SHAPES = (r"0[xX][0-9a-fA-F]{40}",)
+# Bech32 and Lightning spellings are all-lowercase or
+# all-uppercase, never mixed, so each shape is written in
+# one case only; the matcher rows below read either case
+# and a mixed-case candidate fails its check and stays.
 _BECH32_SHAPES = (r"(?:bc1|tb1)[" + _B32 + r"]{39}",
                   r"(?:bc1|tb1)[" + _B32 + r"]{59}",
                   r"bcrt1[" + _B32 + r"]{39}", r"bcrt1[" + _B32 + r"]{59}",
                   r"ltc1[" + _B32 + r"]{39}", r"ltc1[" + _B32 + r"]{59}",
                   r"addr1[" + _B32 + r"]{98}", r"stake1[" + _B32 + r"]{53}",
-                  r"zs1[" + _B32 + r"]{76}")
+                  r"zs1[" + _B32 + r"]{76}",
+                  r"(?:BC1|TB1)[" + _B32U + r"]{39}",
+                  r"(?:BC1|TB1)[" + _B32U + r"]{59}",
+                  r"BCRT1[" + _B32U + r"]{39}", r"BCRT1[" + _B32U + r"]{59}",
+                  r"LTC1[" + _B32U + r"]{39}", r"LTC1[" + _B32U + r"]{59}",
+                  r"ADDR1[" + _B32U + r"]{98}", r"STAKE1[" + _B32U + r"]{53}",
+                  r"ZS1[" + _B32U + r"]{76}")
 _LIGHTNING_SHAPES = (r"ln(?:bc|tb|bcrt)(?:\d+[munp]?)?1[" + _B32 + r"]{50,500}",
-                     r"lnurl1[" + _B32 + r"]{30,500}")
+                     r"lnurl1[" + _B32 + r"]{30,500}",
+                     r"LN(?:BC|TB|BCRT)(?:\d+[MUNP]?)?1[" + _B32U + r"]{50,500}",
+                     r"LNURL1[" + _B32U + r"]{30,500}")
 _BASE58_SHAPES = (r"[13][" + _B58 + r"]{25,34}",
                   r"[LM][" + _B58 + r"]{26,33}",
                   r"D[" + _B58 + r"]{33}",
@@ -168,7 +190,8 @@ _LABELLED_NAME_SHAPES = (r"(?i)(?:[a-z0-9][a-z0-9-]{0,62}\.)*"
                          r"[a-z0-9][a-z0-9-]{2,62}\."
                          r"(?:eth|sol|crypto|nft|dao|wallet)",)
 _SOLANA_SHAPES = (r"[" + _B58 + r"]{43,44}",)
-_BITCOIN_CASH_SHAPES = (r"[qp][" + _B32 + r"]{41}",)
+_BITCOIN_CASH_SHAPES = (r"[qp][" + _B32 + r"]{41}",
+                        r"[QP][" + _B32U + r"]{41}")
 
 
 _AMBIGUOUS_SHAPES = tuple(
@@ -249,13 +272,14 @@ _WALLET_ADDRESSES = (
     # An EVM address, plain or grouped in fours either side
     # of the 0x.
     ("evm",
-     re.compile(r"(?<![A-Za-z0-9])()(0x(?:[0-9a-fA-F]{40}"
+     re.compile(r"(?<![A-Za-z0-9])()(0[xX](?:[0-9a-fA-F]{40}"
                 r"|(?:[0-9a-fA-F]{4}[ -]){9}[0-9a-fA-F]{4}"
                 r"|[0-9a-fA-F]{2}[ -](?:[0-9a-fA-F]{4}[ -]){8}"
                 r"[0-9a-fA-F]{4}[ -][0-9a-fA-F]{2}))(?![0-9A-Za-z])"),
      _wallet_shape(*_EVM_SHAPES)),
     # A bech32 address behind its chain prefix, plain or
-    # grouped in fours.
+    # grouped in fours, in either case but never mixed
+    # (the shapes are single-case, so mixed stays).
     ("bech32",
      re.compile(r"(?<![A-Za-z0-9])()((?:bc1|tb1)[" + _B32 + r"]{39}"
                 r"|(?:bc1|tb1)[" + _B32 + r"]{59}"
@@ -267,9 +291,10 @@ _WALLET_ADDRESSES = (
                 r"|addr[ -]1[" + _B32 + r"]{3}|stak[ -]e1[" + _B32 + r"]{2}"
                 r"|bcrt[ -]1[" + _B32 + r"]{3})"
                 r"(?:[ -][" + _B32 + r"]{4}){2,30}(?:[ -][" + _B32 + r"]{1,4})?)"
-                r"(?![A-Za-z0-9])"),
+                r"(?![A-Za-z0-9])", re.IGNORECASE),
      _wallet_shape(*_BECH32_SHAPES)),
-    # A Lightning invoice or LNURL, plain or grouped.
+    # A Lightning invoice or LNURL, plain or grouped, in
+    # either case but never mixed, like bech32 above.
     ("lightning",
      re.compile(r"(?<![A-Za-z0-9])()(ln(?:bc|tb|bcrt)(?:\d+[munp]?)?1["
                 + _B32 + r"]{50,500}"
@@ -277,7 +302,8 @@ _WALLET_ADDRESSES = (
                 r"|ln(?:bc|tb)(?:[ -][" + _B32 + r"1]{4}){8,60}"
                 r"(?:[ -][" + _B32 + r"1]{1,4})?"
                 r"|lnur(?:[ -][" + _B32 + r"1]{4}){8,60}"
-                r"(?:[ -][" + _B32 + r"1]{1,4})?)(?![A-Za-z0-9])"),
+                r"(?:[ -][" + _B32 + r"1]{1,4})?)(?![A-Za-z0-9])",
+                re.IGNORECASE),
      _wallet_shape(*_LIGHTNING_SHAPES)),
     # A base58 legacy address behind its chain letter, plain
     # or grouped in fours: Bitcoin, Litecoin, Dogecoin, XRP,
@@ -335,7 +361,11 @@ def _take_wallet_addresses(line: str) -> str:
     until its value passes its check, so the word after the
     address stays, and the search resumes where the accepted
     value ends, so a second address in the groups the first
-    candidate swallowed is still read."""
+    candidate swallowed is still read. The IPv6 and MAC
+    spans are taken out before this table runs, so a
+    final group that also starts a wallet name
+    (2001:...:abc.eth) cannot split its host and leave
+    the first seven groups standing."""
     for _name, pattern, check in _WALLET_ADDRESSES:
         out: list[str] = []
         pos = 0
@@ -473,7 +503,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_wallet_addresses(_EMAIL.sub("[address]", _EMBEDDED.sub("[host]", _URL_FIRST.sub("[url]", line)))), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_wallet_addresses(_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", _EMBEDDED.sub("[host]", _URL_FIRST.sub("[url]", line)))))), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

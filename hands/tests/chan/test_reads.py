@@ -258,6 +258,36 @@ class PlainTextTest(Scratch):
                          'send it to [address] please')
         self.assertEqual(reads.plain('solana name: JANEDOE.SOL ok'),
                          'solana name: [address] ok')
+        # A hyphen in a resolving name is a literal
+        # character, not a grouping separator: a-b.eth
+        # reads whole, bare and behind its label alike.
+        self.assertEqual(reads.plain('send it to a-b.eth please'),
+                         'send it to [address] please')
+        self.assertEqual(reads.plain('wallet address: a-b.eth ok'),
+                         'wallet address: [address] ok')
+        # Bech32 and Lightning spellings are all-lowercase
+        # or all-uppercase, never mixed: the uppercase
+        # grouped spellings go like the lowercase ones
+        # above, and a mixed-case spelling stays standing.
+        self.assertEqual(reads.plain('donate BC1Q W508 D6QE JXTD G4Y5 R3ZA RVAR Y0C5 XW7K V8F3 T4 thanks'),
+                         'donate [address] thanks')
+        self.assertEqual(reads.plain('pay LNUR L1DP QPZR Y9X8 GF2T VDW0 S3JN 54KH CE6M UA7L QQQS YQCY Q5RQ WZQF PG9S CRGW PUGP 34XS E now'),
+                         'pay [address] now')
+        self.assertEqual(reads.plain('pay LNBC 2500 U1PV JLUE ZQPZ RY9X 8GF2 TVDW 0S3J N54K HCE6 MUA7 LQQQ SYQC YQ5R QWZQ FPG9 SCRG WPUG P34X SE now'),
+                         'pay [address] now')
+        self.assertEqual(reads.plain('wallet address: BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4 ok'),
+                         'wallet address: [address] ok')
+        self.assertEqual(reads.plain('deposit address: QPM2QSZNHKS23Z7629MMS6S4CWEF74VCWVY22GDX6A ok'),
+                         'deposit address: [address] ok')
+        self.assertEqual(reads.plain('send 0Xde0B 2956 69a9 FD93 d5F2 8D9E c85E 40f4 cb69 7BAd please'),
+                         'send [address] please')
+        self.assertEqual(reads.plain('donate Bc1q W508 d6qe JXTD g4y5 R3ZA rvar Y0C5 xw7k V8F3 t4 thanks'),
+                         'donate Bc1q W508 d6qe JXTD g4y5 R3ZA rvar Y0C5 xw7k V8F3 t4 thanks')
+        # An IPv6 host goes whole even when its final
+        # group also starts a wallet name: the host span
+        # is taken before the wallet table can split it.
+        self.assertEqual(reads.plain('host 2001:db8:85a3:0:0:8a2e:370:abc.eth end'),
+                         'host [host].eth end')
         self.assertEqual(reads.plain('it costs $50.00 today'),
                          'it costs $50.00 today')
         self.assertEqual(reads.plain('the price is $1,250.99 now'),
