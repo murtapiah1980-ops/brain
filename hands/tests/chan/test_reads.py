@@ -142,12 +142,30 @@ class PlainTextTest(Scratch):
             ('CPF 123.456.789-09 ok', 'CPF [address] ok'),
             ('CNPJ 12.345.678/0001-95 ok', 'CNPJ [address] ok'),
             ('codice fiscale RSSMRA80A01H501U ok', 'codice fiscale [address] ok'),
+            # A grouped identifier spelled with a non-breaking
+            # space, a tab or a repeated space between its
+            # groups is the same identifier.
+            ('tax reference number 12345\u00a067890 ok', 'tax reference number [address] ok'),
+            ('tax file number 123\t456  782 ok', 'tax file number [address] ok'),
+            ('VAT number GB123\t4567\u00a089 ok', 'VAT number [address] ok'),
+            ('UTR 12345  67890 ok', 'UTR [address] ok'),
+            ('NI number AB\u00a012 34\t56 C ok', 'NI number [address] ok'),
+            ('ABN 12\u00a0345 678\t901 ok', 'ABN [address] ok'),
+            ('"tin":"123456789" ok', '"tin":"[address]" ok'),
+            ("tax id = '123456789' ok", "tax id = '[address]' ok"),
+            ('tax id is: 123456789 ok', 'tax id is: [address] ok'),
+            ('TIN123456789 ok', 'TIN[address] ok'),
             ('my tax id is pending ok', 'my tax id is pending ok'),
             ('tax id 42 ok', 'tax id 42 ok'),
             ('VAT is 20 percent ok', 'VAT is 20 percent ok'),
             ('the VAT rate is 20% ok', 'the VAT rate is 20% ok'),
             ('tax reference number 2026-12-16 ok', 'tax reference number 2026-12-16 ok'),
             ('a tin of 123456 beans ok', 'a tin of 123456 beans ok'),
+            # A label that is only the prefix of a longer word
+            # is no label, and the word stands whole.
+            ('tinfoil123 is useful', 'tinfoil123 is useful'),
+            ('tax identity123456 is pending', 'tax identity123456 is pending'),
+            ('TIN' + ' ' * 400 + '! ok', 'TIN ! ok'),
             ('the pan is hot ok', 'the pan is hot ok'),
             ('EIN is missing ok', 'EIN is missing ok'),
             ('the number 123456789 is mine ok', 'the number 123456789 is mine ok'),
