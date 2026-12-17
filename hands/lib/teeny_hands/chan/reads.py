@@ -48,6 +48,140 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Firearm identifiers, one table for the
+#: whole family instead of one pattern per
+#: spelling. scrub.py is frozen, and none of
+#: these shapes reaches its key-like screen:
+#: a firearm serial number, a gun licence or
+#: permit number, an FFL number or a
+#: concealed carry permit number is a short
+#: run of letters, digits, hyphens and
+#: spaces, so which firearm, licence or
+#: permit a post names left my hand whole --
+#: the number is the handle a registry, a
+#: dealer, an insurer or a thief asks for
+#: first, and it names one firearm or one
+#: licence exactly. Each row is a name, its
+#: pattern and the check its value must
+#: pass; a labelled row keeps its label
+#: ("firearm serial number [key]") and takes
+#: only the value, because the label is the
+#: context a bare shape lacks: on its own a
+#: serial number is just digits, so there is
+#: no bare row, and a bare "serial number",
+#: "licence number" or "permit number" stays
+#: -- that may be a car, a course or
+#: something else, which is not this family
+#: (a hunting or fishing licence is not
+#: this family either). A gun price, a gun
+#: count, a rifle model and a licence fee
+#: are not identifiers and stay. A masked
+#: value ("****1234") is taken too, so the
+#: visible tail does not leave standing.
+
+def _is_firearm_identifier(value: str) -> bool:
+    # A firearm identifier carries a digit
+    # and is at least five characters of it
+    # (a masked tail counts its mask); a
+    # word after the label ("gun licence is
+    # pending"), a bare year, a date and a
+    # clock are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in value)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
+
+
+_FIREARM_VALUE = (r"((?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
+                  r"|\d{3,6}(?: \d{3,6}){1,4}"
+                  r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
+                  r"|[A-Z0-9]{2,6}(?: [A-Z0-9]{2,6}){1,5}"
+                  r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+                  r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
+_FIREARM_SEP = r'\s*["\']?\s*(?:(?i:is)\s+)?[:=]?\s*["\']?'
+# The document word after the firearm is
+# what tells a gun licence number from a
+# gun price or a gun count, so every row
+# asks for one, or for the word that names
+# the identifier itself.
+_FIREARM_SUFFIX = (
+    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|card|serial)){0,2}")
+_FIREARM_SUFFIX1 = _FIREARM_SUFFIX.replace("{0,2}", "{1,2}")
+_FIREARM_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced, hyphenated, underscored
+        # or camelCase. The lookahead refuses an
+        # "@", so an email after a label still
+        # leaves whole as "[address]" with its
+        # local part intact.
+        ("firearm, gun, rifle or pistol serial, licence or permit",
+         r"\b((?i:firearms?|guns?|rifles?|pistols?"
+         r"|handguns?|shotguns?|revolvers?|carbines?"
+         r"|muzzleloaders?|airguns?|weapons?|arms"
+         r"|suppressors?|silencers?)"
+         r"(?:[\s_-]?(?i:dealer|owner|import|export"
+         r"|purchase|transfer|sale))?"
+         r"(?:[\s_-]?(?i:serial|registration"
+         r"|licen[cs]e|permit|certificate"
+         r"|identification|background[\s_-]?check)"
+         + _FIREARM_SUFFIX + r"|" + _FIREARM_SUFFIX1 + r")"
+         + _FIREARM_SEP + r")" + _FIREARM_VALUE,
+         _is_firearm_identifier),
+        # The named licences, permits and
+        # registries: the dealer's federal
+        # licence, the carry permit under its
+        # several names, the owner card, the
+        # NFA tax stamp and the background
+        # check transaction.
+        ("FFL, carry permit, FOID, tax stamp or NICS",
+         r"\b((?:(?i:ffl)"
+         r"|(?i:federal)[\s_-]?(?i:firearms?)"
+         r"[\s_-]?(?i:licen[cs]e)"
+         r"|(?i:atf)(?:[\s_-]?(?i:form)[\s_-]?4473)?"
+         r"(?:[\s_-]?(?i:licen[cs]e|permit))?"
+         r"|(?i:concealed)[\s_-]?(?:(?i:carry|handgun)"
+         r"[\s_-]?)?(?i:permit|licen[cs]e)"
+         r"|(?i:ccw|chl|cwp)"
+         r"(?:[\s_-]?(?i:permit|licen[cs]e|card))?"
+         r"|(?i:carry)[\s_-]?(?i:permit|licen[cs]e)"
+         r"|(?i:foid)(?:[\s_-]?(?i:card))?"
+         r"|(?i:firearms?)[\s_-]?(?i:owner)"
+         r"[\s_-]?(?i:identification)"
+         r"(?:[\s_-]?(?i:card))?"
+         r"|(?i:nfa)(?:[\s_-]?(?i:tax))?"
+         r"[\s_-]?(?i:stamp|registration|permit)"
+         r"|(?i:tax)[\s_-]?(?i:stamp)"
+         r"|(?i:nics)(?:[\s_-]?(?i:transaction))?"
+         r"|(?i:background)[\s_-]?(?i:check)"
+         r"[\s_-]?(?i:transaction))"
+         + _FIREARM_SUFFIX + _FIREARM_SEP + r")"
+         + _FIREARM_VALUE,
+         _is_firearm_identifier),
+    )
+)
+
+
+def _take_firearm_identifiers(line: str) -> str:
+    """LINE with every firearm identifier in
+    _FIREARM_IDENTIFIERS taken out, before
+    scrub runs."""
+    for _name, pattern, check in _FIREARM_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +247,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_firearm_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

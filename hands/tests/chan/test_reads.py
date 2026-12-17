@@ -103,6 +103,106 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_firearm_identifiers_are_taken_out_from_one_table(self):
+        # A firearm serial number, a gun
+        # licence or permit number, an FFL
+        # number or a concealed carry permit
+        # number is a short run of letters,
+        # digits, hyphens and spaces, so none
+        # of the family reaches scrub's
+        # key-like screen and which firearm,
+        # licence or permit a post names left
+        # whole -- the number names one
+        # firearm or one licence exactly. I
+        # take every spelling out from one
+        # table; the label is what tells a
+        # real one from a lookalike -- a gun
+        # price, a rifle model, a hunting
+        # licence -- which stays standing.
+        # The examples are built, not
+        # anyone's real numbers.
+        for text, expected in (
+            ('my firearm serial number is ABC123456', 'my firearm serial number is [key]'),
+            ('gun serial number 12345678', 'gun serial number [key]'),
+            ('rifle serial no. 123-456-789', 'rifle serial no. [key]'),
+            ('pistol serial number 123 456 789', 'pistol serial number [key]'),
+            ('handgun serial id HG123456', 'handgun serial id [key]'),
+            ('shotgun serial number SG 1234 AB', 'shotgun serial number [key]'),
+            ('revolver serial number RV123456', 'revolver serial number [key]'),
+            ('carbine serial number CB123456', 'carbine serial number [key]'),
+            ('firearm registration number FR1234567', 'firearm registration number [key]'),
+            ('gun registration number 1234567', 'gun registration number [key]'),
+            ('weapon registration number WP123456', 'weapon registration number [key]'),
+            ('arms licence number AL123456', 'arms licence number [key]'),
+            ('suppressor serial number SUP123456', 'suppressor serial number [key]'),
+            ('silencer serial number SIL123456', 'silencer serial number [key]'),
+            ('firearm identification number FI123456', 'firearm identification number [key]'),
+            ('gun id GN123456', 'gun id [key]'),
+            ('firearm licence number FL123456', 'firearm licence number [key]'),
+            ('firearms license number FL123456', 'firearms license number [key]'),
+            ('gun licence number GL123456', 'gun licence number [key]'),
+            ('gun permit number GP123456', 'gun permit number [key]'),
+            ('pistol permit number PP123456', 'pistol permit number [key]'),
+            ('handgun permit number HP123456', 'handgun permit number [key]'),
+            ('firearm certificate number FC123456', 'firearm certificate number [key]'),
+            ('shotgun certificate number SC123456', 'shotgun certificate number [key]'),
+            ('firearm owner identification card number FO123456', 'firearm owner identification card number [key]'),
+            ('gun dealer licence number GD123456', 'gun dealer licence number [key]'),
+            ('firearm import permit number IP123456', 'firearm import permit number [key]'),
+            ('firearm transfer number FT123456', 'firearm transfer number [key]'),
+            ('FFL number 123456789', 'FFL number [key]'),
+            ('FFL 123456789', 'FFL [key]'),
+            ('federal firearms license number 123456789', 'federal firearms license number [key]'),
+            ('federal firearm licence number 123456789', 'federal firearm licence number [key]'),
+            ('ATF licence number ATF123456', 'ATF licence number [key]'),
+            ('concealed carry permit number CC123456', 'concealed carry permit number [key]'),
+            ('concealed handgun licence number CH123456', 'concealed handgun licence number [key]'),
+            ('concealed permit number CP123456', 'concealed permit number [key]'),
+            ('CCW permit number CCW123456', 'CCW permit number [key]'),
+            ('CHL number CHL123456', 'CHL number [key]'),
+            ('carry permit number CP123456', 'carry permit number [key]'),
+            ('FOID card number FOID123456', 'FOID card number [key]'),
+            ('FOID number 123456789', 'FOID number [key]'),
+            ('NFA tax stamp number NFA123456', 'NFA tax stamp number [key]'),
+            ('tax stamp number TS123456', 'tax stamp number [key]'),
+            ('NICS transaction number NTN123456', 'NICS transaction number [key]'),
+            ('background check transaction number BC123456', 'background check transaction number [key]'),
+            ('firearm background check number BC123456', 'firearm background check number [key]'),
+            ('firearm_serial_number=ABC123456', 'firearm_serial_number=[key]'),
+            ('gunLicenceNumber: GL123456', 'gunLicenceNumber: [key]'),
+            ('"firearm serial number": "ABC123456"', '"firearm serial number": "[key]"'),
+            ('concealed-carry-permit-number CC123456', 'concealed-carry-permit-number [key]'),
+            ('Firearm Serial Number ABC123456', 'Firearm Serial Number [key]'),
+            ('firearm serial number ****3456', 'firearm serial number [key]'),
+            ('gun licence number xx-12345', 'gun licence number [key]'),
+            ('gun permit number GP123456.', 'gun permit number [key].'),
+            ('firearm serial number ABC123456, gun licence number GL123456', 'firearm serial number [key], gun licence number [key]'),
+            ('rifle serial number abc12345d', 'rifle serial number [key]'),
+            ('gun price 12345678', 'gun price 12345678'),
+            ('gun count 12345678', 'gun count 12345678'),
+            ('rifle model 12345678', 'rifle model 12345678'),
+            ('rifle caliber 12345678', 'rifle caliber 12345678'),
+            ('pistol grip 12345678', 'pistol grip 12345678'),
+            ('gun show 12345678', 'gun show 12345678'),
+            ('firearm licence fee 12345678', 'firearm licence fee 12345678'),
+            ('gun permit fee is 12345678', 'gun permit fee is 12345678'),
+            ('serial number 12345678', 'serial number 12345678'),
+            ('licence number 12345678', 'licence number 12345678'),
+            ('permit number 12345678', 'permit number 12345678'),
+            ('hunting licence number HL123456', 'hunting licence number HL123456'),
+            ('fishing licence number FL123456', 'fishing licence number FL123456'),
+            ('gun licence is pending', 'gun licence is pending'),
+            ('firearm serial pending', 'firearm serial pending'),
+            ('concealed carry permit is pending', 'concealed carry permit is pending'),
+            ('gun licence 2020', 'gun licence 2020'),
+            ('firearm registration 2020', 'firearm registration 2020'),
+            ('gun licence number 2020-01-01', 'gun licence number 2020-01-01'),
+            ('the gun licence came today', 'the gun licence came today'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
