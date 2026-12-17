@@ -103,6 +103,126 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_outdoor_identifiers_are_taken_out_from_one_table(self):
+        # A hunting licence number, a
+        # fishing licence number, a deer
+        # tag number or a park pass number
+        # is a short run of letters,
+        # digits, hyphens and spaces, so
+        # none of the family reaches
+        # scrub's key-like screen and the
+        # number a warden or a ranger asks
+        # for, and the handle its holder
+        # is found by, left whole. I take
+        # every spelling out from one
+        # table; the label is what tells a
+        # real one from a lookalike -- a
+        # hunting season, a duck count, a
+        # licence fee -- which stays
+        # standing. The examples are
+        # built, not anyone's real numbers.
+        for text, expected in (
+            ('my hunting licence number is HL123456', 'my hunting licence number is [key]'),
+            ('hunting license number HL123456', 'hunting license number [key]'),
+            ('fishing licence number FL123456', 'fishing licence number [key]'),
+            ('fishing license number FL123456', 'fishing license number [key]'),
+            ('angling licence number AL123456', 'angling licence number [key]'),
+            ('rod licence number RL123456', 'rod licence number [key]'),
+            ('trapping licence number TL123456', 'trapping licence number [key]'),
+            ('archery permit number AP123456', 'archery permit number [key]'),
+            ('bowhunting permit number BP123456', 'bowhunting permit number [key]'),
+            ('falconry permit number FP123456', 'falconry permit number [key]'),
+            ('spearfishing licence number SL123456', 'spearfishing licence number [key]'),
+            ('shellfishing licence number SF123456', 'shellfishing licence number [key]'),
+            ('crabbing licence number CL123456', 'crabbing licence number [key]'),
+            ('sport fishing licence number SP123456', 'sport fishing licence number [key]'),
+            ('recreational fishing permit number RF123456', 'recreational fishing permit number [key]'),
+            ('commercial fishing licence number CF123456', 'commercial fishing licence number [key]'),
+            ('combination licence number CB123456', 'combination licence number [key]'),
+            ('sportsman licence number SM123456', 'sportsman licence number [key]'),
+            ('big game licence number BG123456', 'big game licence number [key]'),
+            ('small game permit number SG123456', 'small game permit number [key]'),
+            ('upland game licence number UG123456', 'upland game licence number [key]'),
+            ('hunter licence number HN123456', 'hunter licence number [key]'),
+            ('hunter id HN123456', 'hunter id [key]'),
+            ('angler licence number AN123456', 'angler licence number [key]'),
+            ('trapper licence number TR123456', 'trapper licence number [key]'),
+            ('hunting permit HP123456', 'hunting permit [key]'),
+            ('fishing permit FP123456', 'fishing permit [key]'),
+            ('deer tag number DT123456', 'deer tag number [key]'),
+            ('elk tag number ET123456', 'elk tag number [key]'),
+            ('moose permit number MP123456', 'moose permit number [key]'),
+            ('bear tag number BT123456', 'bear tag number [key]'),
+            ('turkey tag number TT123456', 'turkey tag number [key]'),
+            ('waterfowl stamp number WS123456', 'waterfowl stamp number [key]'),
+            ('duck stamp number DS123456', 'duck stamp number [key]'),
+            ('federal duck stamp number FD123456', 'federal duck stamp number [key]'),
+            ('migratory bird stamp number MB123456', 'migratory bird stamp number [key]'),
+            ('migratory bird hunting permit number MH123456', 'migratory bird hunting permit number [key]'),
+            ('salmon tag number ST123456', 'salmon tag number [key]'),
+            ('trout stamp number TS123456', 'trout stamp number [key]'),
+            ('halibut licence number HB123456', 'halibut licence number [key]'),
+            ('alligator tag number AT123456', 'alligator tag number [key]'),
+            ('HIP number HIP123456', 'HIP number [key]'),
+            ('harvest information program number HI123456', 'harvest information program number [key]'),
+            ('hunter education certificate number HE123456', 'hunter education certificate number [key]'),
+            ('hunter safety certificate number HS123456', 'hunter safety certificate number [key]'),
+            ('national park pass number NP123456', 'national park pass number [key]'),
+            ('state park pass number SP123456', 'state park pass number [key]'),
+            ('park permit number PP123456', 'park permit number [key]'),
+            ('recreation pass number RP123456', 'recreation pass number [key]'),
+            ('recreation permit number RE123456', 'recreation permit number [key]'),
+            ('camping permit number CP123456', 'camping permit number [key]'),
+            ('campsite permit number CS123456', 'campsite permit number [key]'),
+            ('wilderness permit number WP123456', 'wilderness permit number [key]'),
+            ('backcountry permit number BC123456', 'backcountry permit number [key]'),
+            ('trail permit number TP123456', 'trail permit number [key]'),
+            ('beach permit number BE123456', 'beach permit number [key]'),
+            ('foraging permit number FO123456', 'foraging permit number [key]'),
+            ('mushroom permit number MU123456', 'mushroom permit number [key]'),
+            ('firewood permit number FW123456', 'firewood permit number [key]'),
+            ('christmas tree permit number CT123456', 'christmas tree permit number [key]'),
+            ('OHV permit number OH123456', 'OHV permit number [key]'),
+            ('snowmobile permit number SN123456', 'snowmobile permit number [key]'),
+            ('hunting_licence_number=HL123456', 'hunting_licence_number=[key]'),
+            ('fishingLicenceNumber: FL123456', 'fishingLicenceNumber: [key]'),
+            ('"hunting licence number": "HL123456"', '"hunting licence number": "[key]"'),
+            ('hunting-licence-number HL123456', 'hunting-licence-number [key]'),
+            ('Hunting Licence Number HL123456', 'Hunting Licence Number [key]'),
+            ('hunting licence number ****3456', 'hunting licence number [key]'),
+            ('fishing licence number xx-12345', 'fishing licence number [key]'),
+            ('hunting licence number HL123456.', 'hunting licence number [key].'),
+            ('hunting licence number HL123456, fishing licence number FL123456', 'hunting licence number [key], fishing licence number [key]'),
+            ('deer tag number dt12345d', 'deer tag number [key]'),
+            ('hunting licence number 123 456 789', 'hunting licence number [key]'),
+            ('hunting season 12345678', 'hunting season 12345678'),
+            ('fishing report 12345678', 'fishing report 12345678'),
+            ('duck count 12345678', 'duck count 12345678'),
+            ('deer population 12345678', 'deer population 12345678'),
+            ('hunting licence fee 12345678', 'hunting licence fee 12345678'),
+            ('fishing licence fee is 12345678', 'fishing licence fee is 12345678'),
+            ('park pass price 12345678', 'park pass price 12345678'),
+            ('camping fee 12345678', 'camping fee 12345678'),
+            ('permit fee 12345678', 'permit fee 12345678'),
+            ('licence number 12345678', 'licence number 12345678'),
+            ('permit number 12345678', 'permit number 12345678'),
+            ('pass number 12345678', 'pass number 12345678'),
+            ('tag number 12345678', 'tag number 12345678'),
+            ('dog licence number DL123456', 'dog licence number DL123456'),
+            ('firearm licence number FA123456', 'firearm licence number FA123456'),
+            ('my hunting is 12345678', 'my hunting is 12345678'),
+            ('hunting licence is pending', 'hunting licence is pending'),
+            ('fishing licence pending', 'fishing licence pending'),
+            ('duck stamp is pending', 'duck stamp is pending'),
+            ('hunting licence 2020', 'hunting licence 2020'),
+            ('fishing licence 2020', 'fishing licence 2020'),
+            ('hunting licence number 2020-01-01', 'hunting licence number 2020-01-01'),
+            ('the hunting licence came today', 'the hunting licence came today'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):

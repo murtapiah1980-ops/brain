@@ -48,6 +48,146 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Hunting, fishing and outdoor permit
+#: identifiers, one table for the whole
+#: family instead of one pattern per
+#: spelling. scrub.py is frozen, and none
+#: of these shapes reaches its key-like
+#: screen: a hunting licence number, a
+#: fishing licence number, a deer tag
+#: number or a park pass number is a
+#: short run of letters, digits, hyphens
+#: and spaces, so the number a warden, a
+#: ranger or a campsite host asks for,
+#: and the handle its holder is found by,
+#: left my hand whole. Each row is a
+#: name, its pattern and the check its
+#: value must pass; a labelled row keeps
+#: its label ("hunting licence number
+#: [key]") and takes only the value,
+#: because the label is the context a
+#: bare shape lacks: on its own a permit
+#: number is just digits, so there is no
+#: bare row, and a bare "licence number",
+#: "permit number", "pass number" or "tag
+#: number" stays -- that may be a car, a
+#: course or something else, which is not
+#: this family (a dog licence is the pet
+#: family's, a firearm licence the
+#: firearm family's). A hunting season, a
+#: duck count, a licence fee and a park
+#: pass price are not identifiers and
+#: stay. A masked value ("****3456") is
+#: taken too, so the visible tail does
+#: not leave standing.
+
+def _is_outdoor_identifier(value: str) -> bool:
+    # A hunting, fishing or outdoor permit
+    # identifier carries a digit and is at
+    # least five characters of it (a masked
+    # tail counts its mask); a word after
+    # the label ("hunting licence is
+    # pending"), a bare year, a date and a
+    # clock are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in value)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
+
+
+_OUTDOOR_VALUE = (r"((?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Z0-9]{2,6}(?: [A-Z0-9]{2,6}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
+_OUTDOOR_SEP = r'\s*["\']?\s*(?:(?i:is)\s+)?[:=]?\s*["\']?'
+# The document word after the activity is
+# what tells a hunting licence number
+# from a hunting season or a licence fee,
+# so every row asks for one, or for the
+# word that names the identifier itself.
+_OUTDOOR_SUFFIX = (
+    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|card|serial)){0,2}")
+_OUTDOOR_SUFFIX1 = _OUTDOOR_SUFFIX.replace("{0,2}", "{1,2}")
+_OUTDOOR_DOC = (
+    r"(?i:licen[cs]e|permit|tag|stamp"
+    r"|endorsement|validation|certificate"
+    r"|registration|authorization|authorisation)")
+_OUTDOOR_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced, hyphenated, underscored
+        # or camelCase. The lookahead refuses an
+        # "@", so an email after a label still
+        # leaves whole as "[address]" with its
+        # local part intact.
+        ("hunting, fishing or trapping licence, permit or tag",
+         r"\b((?:(?i:sport|recreational|commercial"
+         r"|resident|nonresident|non-resident"
+         r"|annual|lifetime|federal|state)[\s_-]?)?"
+         r"(?i:hunting|fishing|angling|trapping"
+         r"|archery|bowhunting|falconry"
+         r"|spearfishing|shellfishing|crabbing"
+         r"|clamming|lobster|shrimping|rod"
+         r"|combination|combo|sportsman"
+         r"|big[\s_-]?game|small[\s_-]?game"
+         r"|upland[\s_-]?game"
+         r"|migratory[\s_-]?bird(?:[\s_-]?hunting)?"
+         r"|deer|elk|moose|bear|turkey|waterfowl"
+         r"|duck|goose|pheasant|grouse|salmon"
+         r"|trout|halibut|sturgeon|alligator"
+         r"|bobcat|hunter|angler|trapper|fisherman)"
+         r"(?:[\s_-]?" + _OUTDOOR_DOC
+         + _OUTDOOR_SUFFIX + r"|" + _OUTDOOR_SUFFIX1 + r")"
+         + _OUTDOOR_SEP + r")" + _OUTDOOR_VALUE,
+         _is_outdoor_identifier),
+        # The named stamps, programmes and
+        # certificates, and the outdoor
+        # recreation permits and passes a
+        # ranger or a campsite host asks for.
+        ("duck stamp, HIP, hunter education or park pass",
+         r"\b((?:(?:(?i:federal)[\s_-]?)?"
+         r"(?i:duck|waterfowl)[\s_-]?(?i:stamp)"
+         r"|(?-i:HIP)"
+         r"|(?i:harvest)[\s_-]?(?i:information)"
+         r"(?:[\s_-]?(?i:program|programme))?"
+         r"|(?i:hunter)[\s_-]?(?i:education|safety)"
+         r"(?:[\s_-]?(?i:certificate|card))?"
+         r"|(?:(?i:national|state)[\s_-]?)?"
+         r"(?i:park|recreation|camping|campsite"
+         r"|wilderness|backcountry|trail|beach"
+         r"|foraging|mushroom|firewood"
+         r"|christmas[\s_-]?tree|ohv|atv|snowmobile)"
+         r"(?:[\s_-]?(?i:permit|pass|licen[cs]e|tag))?)"
+         + _OUTDOOR_SUFFIX + _OUTDOOR_SEP + r")"
+         + _OUTDOOR_VALUE,
+         _is_outdoor_identifier),
+    )
+)
+
+
+def _take_outdoor_identifiers(line: str) -> str:
+    """LINE with every hunting, fishing
+    and outdoor permit identifier in
+    _OUTDOOR_IDENTIFIERS taken out, before
+    scrub runs."""
+    for _name, pattern, check in _OUTDOOR_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +253,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_outdoor_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
