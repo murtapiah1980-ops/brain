@@ -89,28 +89,55 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 def _is_civil_identifier(value: str) -> bool:
     # A civil identifier carries a digit and
     # is at least six characters of it (a
-    # masked tail counts its mask); a word
-    # after the label ("birth certificate is
-    # pending"), a bare year, a date and a
-    # clock are not one.
+    # masked tail counts its mask, whether
+    # the mask is stars or a leading run of
+    # x's -- an x buried in the value is
+    # just a letter); a word after the label
+    # ("birth certificate is pending"), a
+    # bare year, a date and a clock are not
+    # one. A spaced value is read whole, so
+    # its groups may carry more between
+    # them, and each group of it carries a
+    # digit or is a short letter prefix:
+    # ordinary uppercase prose ("ALL GOOD
+    # IN 2019") is a sentence that happens
+    # to hold a year, not an identifier.
     compact = [ch for ch in value if ch.isalnum()]
-    masked = any(ch in "*\u2022" for ch in value)
-    return ((6 <= len(compact) <= 32
+    masked = bool(re.match(
+        r"(?:[*\u2022]{2,}|[xX]{2,})[- ]?\d", value))
+    spaced = " " in value
+    return ((6 <= len(compact) <= (48 if spaced else 32)
              or (masked and 3 <= len(compact) <= 32))
             and any(ch.isdigit() for ch in compact)
+            and (not spaced or all(
+                any(ch.isdigit() for ch in group)
+                or len(group) <= 2
+                for group in value.split(" ")))
             and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", value)
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", value))
 
 
+# A spaced value is captured whole -- every
+# group of it, however wide -- and only then
+# checked, so no tail group is left standing
+# behind a masked prefix; ordinary prose
+# after it stays outside the capture. The
+# separator's alternatives are mutually
+# exclusive, so no whitespace run is ever
+# split across several unbounded fields.
 _CIVIL_VALUE = (r"((?:[*\u2022]{2,}|[xX]{2,})[- ]?\d{3,}"
-                r"|\d{3,6}(?: \d{3,6}){1,4}"
+                r"|\d{3,8}(?: \d{3,8}){1,5}"
                 r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
-                r"|[A-Z0-9]{2,6}(?: [A-Z0-9]{2,6}){1,5}"
+                r"|[A-Z0-9]{2,8}(?: [A-Z0-9]{2,8}){1,5}"
                 r"|[A-Za-z0-9][A-Za-z0-9:/.-]{4,30}[A-Za-z0-9])"
                 r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
-_CIVIL_SEP = r'\s*["\']?\s*(?:(?i:is)\s+)?[:=]?\s*["\']?'
+_CIVIL_SEP = (r'(?:\s*["\']\s*[:=]\s*["\']?'
+              r'|\s+(?i:is)(?:\s+|\s*[:=]\s*)["\']?'
+              r'|\s*[:=]\s*["\']?'
+              r'|\s+["\']?'
+              r'|)')
 # The document word after the event is what
 # tells a birth certificate number from a
 # birth date or a birth weight, so every row
@@ -170,6 +197,14 @@ def _take_civil_identifiers(line: str) -> str:
     """LINE with every civil and vital-records
     identifier in _CIVIL_IDENTIFIERS taken
     out, before scrub runs."""
+    # Horizontal whitespace is folded to one
+    # space first: a grouped number typed
+    # with a double space or a tab is still
+    # one identifier, and a long run of
+    # spaces after a label cannot make the
+    # scan backtrack. Newlines are the
+    # caller's lines and are preserved.
+    line = re.sub(r"[^\S\n]+", " ", line)
     for _name, pattern, check in _CIVIL_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
             return (match.group(1) + "[key]"
