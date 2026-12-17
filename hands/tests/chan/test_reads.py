@@ -113,8 +113,12 @@ class PlainTextTest(Scratch):
         # table; the label is what tells a real one from
         # a lookalike -- a property value, a head count,
         # a delivery parcel, an auction lot -- which
-        # stays standing. The examples are built, not
-        # anyone's real identifiers.
+        # stays standing. I match a value whole before I
+        # check it, spaced groupings included, and a
+        # label glued to a longer word is not a label.
+        # An email or a URL after a label leaves whole
+        # first, as "[address]" or "[url]". The examples
+        # are built, not anyone's real identifiers.
         for text, expected in (
             ('assessor parcel number 123-45-678.901 ok', 'assessor parcel number [address] ok'),
             ("assessor's parcel number: 123456789012 ok", "assessor's parcel number: [address] ok"),
@@ -164,8 +168,38 @@ class PlainTextTest(Scratch):
             ('UPRN is pending ok', 'UPRN is pending ok'),
             ('the number DN123456 is mine ok', 'the number DN123456 is mine ok'),
             ('meet at 12:34:56 on 2026-12-17', 'meet at 12:34:56 on 2026-12-17'),
+            # A spaced grouping goes whole, letter groups
+            # included, with no tail left standing; the
+            # words after it stay.
+            ('deposited plan number DP 123456 ok', 'deposited plan number [address] ok'),
+            ('title number DN 123456 ok', 'title number [address] ok'),
+            ('title number AB CD 123456 ok', 'title number [address] ok'),
+            ('cadastral reference 1234567AB 1234C0001 ok', 'cadastral reference [address] ok'),
+            ('property id 123 456 789-01 ok', 'property id [address] ok'),
+            ('property id 12.34.56.78.90.12.34.56.78.90 ok', 'property id [address] ok'),
+            ('property id 123456 ok fine today', 'property id [address] ok fine today'),
+            ('property id 123456 2026-12-17 ok', 'property id [address] 2026-12-17 ok'),
+            # A label glued to a longer word is not a
+            # label; a separated, quoted or "#"-ended one
+            # still is.
+            ('APNewsletter123456 ok', 'APNewsletter123456 ok'),
+            ('property identity123456 ok', 'property identity123456 ok'),
+            ('property id now ready 123456 ok', 'property id now ready 123456 ok'),
+            ('property #123456 ok', 'property #[address] ok'),
+            ('property no.123456 ok', 'property no.[address] ok'),
+            # Whole addresses leave before the property
+            # table can take a piece of one.
+            ('property id DN123456@example.com ok', 'property id [address] ok'),
+            ('property id https://example.com/123456 ok', 'property id [url] ok'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
+        # A long run of spaces after a label folds
+        # before I match, so it cannot make the
+        # separator pattern work through every split
+        # of the run.
+        self.assertEqual(
+            reads.plain('property id' + ' ' * 5000 + 'x ok'),
+            'property id x ok')
 
 
 class BoardFenceTest(Scratch):
