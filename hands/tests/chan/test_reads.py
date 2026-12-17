@@ -139,6 +139,7 @@ class PlainTextTest(Scratch):
             ('voucher: ABCD EFGH 1234 ok', 'voucher: [key] ok'),
             ('gift card code ab12 cd34 ef56 gh78 ok', 'gift card code [key] ok'),
             ('voucher code Ab12 Cd34 Ef56 ok', 'voucher code [key] ok'),
+            ('voucher code abcd efgh 1234 ok', 'voucher code [key] ok'),
             ('voucher code abcd1234 efgh5678 ok', 'voucher code [key] ok'),
             ('gift card number 6032  1234  5678  9012 ok', 'gift card number [key] ok'),
             ('gift card number 6032\t1234\t5678\t9012 ok', 'gift card number [key] ok'),
