@@ -184,6 +184,12 @@ class PlainTextTest(Scratch):
             ('lottery ticket number LT1234567890.', 'lottery ticket number [key].'),
             ('lottery ticket number LT12345678, casino account number CA12345678', 'lottery ticket number [key], casino account number [key]'),
             ('lottery ticket number 1234 5678 9012', 'lottery ticket number [key]'),
+            ('lottery ticket number 1234 5678 9012 3456 7890 1234', 'lottery ticket number [key]'),
+            ('scratch card number 1234 5678 9012 3456 7890 1234', 'scratch card number [key]'),
+            ('betting account number 1234 5678 9012 3456 7890 1234', 'betting account number [key]'),
+            ('lottery ticket number 1234 5678 9012 3456 7890 1234 5678', 'lottery ticket number [key]'),
+            ('lottery ticket number 123456 123456 123456 123456 123456 123456', 'lottery ticket number [key]'),
+            ('lottery ticket number ab12 cd34 ef56 gh78 ij90 kl12 mn34', 'lottery ticket number [key]'),
             ('lottery ticket number ab12 cd34 ef56', 'lottery ticket number [key]'),
             ('lottery ticket number AB12 CD34 EF56', 'lottery ticket number [key]'),
             ('prize claim code PC12345678?ref=abc123', 'prize claim code [key]'),
@@ -220,6 +226,19 @@ class PlainTextTest(Scratch):
             ('12345678', '12345678'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
+        # A long whitespace run before a
+        # malformed value must not stall
+        # my separator on any of my three
+        # rows: each run is taken by one
+        # possessive token, so I answer at
+        # once and the malformed tail
+        # stays standing.
+        for label in ('lottery ticket number',
+                      'scratch card number',
+                      'betting account number'):
+            self.assertEqual(
+                reads.plain(label + ' ' * 500 + '!'),
+                label + ' !')
 
 
 class BoardFenceTest(Scratch):

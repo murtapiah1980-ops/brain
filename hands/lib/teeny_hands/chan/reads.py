@@ -104,8 +104,14 @@ def _is_lottery_identifier(value: str) -> bool:
         return True
     compact = [ch for ch in head if ch.isalnum()]
     masked = any(ch in "*\u2022" for ch in head)
-    return ((5 <= len(compact) <= 32
-             or (masked and 3 <= len(compact) <= 32))
+    # A spaced, grouped value may run
+    # to ten groups, so I let it carry
+    # more of itself than a single run:
+    # six groups of six must not fail
+    # my check and leave whole.
+    limit = 64 if " " in head else 32
+    return ((5 <= len(compact) <= limit
+             or (masked and 3 <= len(compact) <= limit))
             and any(ch.isdigit() for ch in compact)
             and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
             and not re.fullmatch(
@@ -115,14 +121,24 @@ def _is_lottery_identifier(value: str) -> bool:
 
 _LOTTERY_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"|(?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|\d{3,6}(?: \d{3,6}){1,9}"
+              r"(?!(?: \d{3,6})(?![A-Za-z0-9]))"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,9}"
+              r"(?!(?: (?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{2,6})(?![A-Za-z0-9]))"
               r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
               r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
               r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
-_LOTTERY_SEP = r'\s*["\']?\s*(?:(?i:is)\s+)?[:=]?\s*["\']?'
+# Each whitespace run in my separator
+# is possessive, taken by one token
+# and never split among the optional
+# quote, "is" and colon or equals
+# between them: a long run before a
+# malformed value cannot make the
+# matcher try every split of it.
+_LOTTERY_SEP = r'\s*+[\"\']?\s*+(?:(?i:is)\s++)?[:=]?\s*+[\"\']?'
 # The ticket, claim or account word
 # after the name is what tells a lottery
 # ticket number from a lottery fee or a
