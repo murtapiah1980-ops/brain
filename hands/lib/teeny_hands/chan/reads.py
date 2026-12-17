@@ -88,7 +88,17 @@ def _shape_is_enough(value: str) -> bool:
 _TAX_VALUE = (r"(\d{2,6}(?: \d{2,6}){1,4}"
               r"|[A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
               r"(?![A-Za-z0-9-])")
-_TAX_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+# The separator between a label and its value: whitespace, a
+# colon or equals, the word "is", or the quotes of a pasted
+# JSON pair, in the combinations those spellings take. Each
+# whitespace run has exactly one quantifier that can consume
+# it, so a label in front of a long run of spaces and then a
+# character that is no value costs time in proportion to the
+# run, not its square.
+_TAX_SEP = (r"(?:\s+(?i:is)(?![A-Za-z])\s*(?:[:=]\s*)?[\"']?"
+            r"|\s*[\"']\s*(?:[:=]\s*)?[\"']?"
+            r"|\s*[:=]\s*[\"']?"
+            r"|\s+|)")
 _TAX_IDENTIFIERS = tuple(
     (name, re.compile(pattern), check)
     for name, pattern, check in (
@@ -97,13 +107,13 @@ _TAX_IDENTIFIERS = tuple(
         ("individual taxpayer identification number",
          r"\b((?i:ITIN|individual[\s_-]taxpayer[\s_-]"
          r"identification[\s_-](?:number|no\.?|#|id))"
-         + _TAX_SEP + r")(9\d{2}-\d{2}-\d{4}|9\d{8})"
+         + r"(?![A-Za-z])" + _TAX_SEP + r")(9\d{2}-\d{2}-\d{4}|9\d{8})"
          r"(?![0-9-])",
          _shape_is_enough),
         ("employer identification number",
          r"\b((?i:EIN|employer[\s_-]identification[\s_-]"
          r"(?:number|no\.?|#|id))"
-         + _TAX_SEP + r")(\d{2}-\d{7}|\d{9})(?![0-9-])",
+         + r"(?![A-Za-z])" + _TAX_SEP + r")(\d{2}-\d{7}|\d{9})(?![0-9-])",
          _shape_is_enough),
         ("tax identifier",
          r"\b((?i:tax(?:payer)?[\s_-]"
@@ -113,12 +123,12 @@ _TAX_IDENTIFIERS = tuple(
          r"|registration[\s_-](?:number|no\.?|#|id)"
          r"|id(?:[\s_-](?:number|no\.?|#))?)"
          r"|TIN|TFN)"
-         + _TAX_SEP + r")" + _TAX_VALUE,
+         + r"(?![A-Za-z])" + _TAX_SEP + r")" + _TAX_VALUE,
          _is_tax_number),
         ("VAT number",
          r"\b((?i:VAT[\s_-](?:registration[\s_-])?"
          r"(?:number|no\.?|#|id|reference|ref\.?))"
-         + _TAX_SEP
+         + r"(?![A-Za-z])" + _TAX_SEP
          + r")([A-Za-z]{2}\d{3} \d{4} \d{2}"
          r"|[A-Za-z]{2} ?[A-Za-z0-9][A-Za-z0-9-]{4,13}"
          r"[A-Za-z0-9]|\d[\d -]{5,14}\d)(?![A-Za-z0-9-])",
@@ -126,48 +136,48 @@ _TAX_IDENTIFIERS = tuple(
         ("unique taxpayer reference",
          r"\b((?i:UTR|unique[\s_-]taxpayer[\s_-]"
          r"(?:reference|ref\.?)(?:[\s_-](?:number|no\.?|#|id))?)"
-         + _TAX_SEP + r")(\d{5} \d{5}|\d{10})(?![0-9])",
+         + r"(?![A-Za-z])" + _TAX_SEP + r")(\d{5} \d{5}|\d{10})(?![0-9])",
          _shape_is_enough),
         ("national insurance number",
          r"\b((?i:national[\s_-]insurance[\s_-]"
          r"(?:number|no\.?|#|id)"
          r"|NI[\s_-](?:number|no\.?|#|id))"
-         + _TAX_SEP
+         + r"(?![A-Za-z])" + _TAX_SEP
          + r")([A-Za-z]{2} ?\d{2} ?\d{2} ?\d{2} ?[A-Za-z])"
          r"(?![A-Za-z0-9])",
          _shape_is_enough),
         ("permanent account number",
          r"\b((?i:PAN[\s_-](?:number|no\.?|#|id|card)"
          r"|permanent[\s_-]account[\s_-](?:number|no\.?|#|id))"
-         + _TAX_SEP + r")([A-Za-z]{5}\d{4}[A-Za-z])"
+         + r"(?![A-Za-z])" + _TAX_SEP + r")([A-Za-z]{5}\d{4}[A-Za-z])"
          r"(?![A-Za-z0-9])",
          _shape_is_enough),
         ("GSTIN",
          r"\b((?i:GSTIN)(?:[\s_-](?:number|no\.?|#|id))?"
-         + _TAX_SEP
+         + r"(?![A-Za-z])" + _TAX_SEP
          + r")(\d{2}[A-Za-z]{5}\d{4}[A-Za-z][A-Za-z0-9]"
          r"[Zz][A-Za-z0-9])(?![A-Za-z0-9])",
          _shape_is_enough),
         ("australian business number",
          r"\b((?i:ABN|australian[\s_-]business[\s_-]"
          r"(?:number|no\.?|#|id))"
-         + _TAX_SEP + r")(\d{2} \d{3} \d{3} \d{3}|\d{11})"
+         + r"(?![A-Za-z])" + _TAX_SEP + r")(\d{2} \d{3} \d{3} \d{3}|\d{11})"
          r"(?![0-9])",
          _shape_is_enough),
         ("CPF",
          r"\b((?i:CPF)(?:[\s_-](?:number|no\.?|#|id))?"
-         + _TAX_SEP + r")(\d{3}\.\d{3}\.\d{3}-\d{2}|\d{11})"
+         + r"(?![A-Za-z])" + _TAX_SEP + r")(\d{3}\.\d{3}\.\d{3}-\d{2}|\d{11})"
          r"(?![0-9])",
          _shape_is_enough),
         ("CNPJ",
          r"\b((?i:CNPJ)(?:[\s_-](?:number|no\.?|#|id))?"
-         + _TAX_SEP
+         + r"(?![A-Za-z])" + _TAX_SEP
          + r")(\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}|\d{14})"
          r"(?![0-9])",
          _shape_is_enough),
         ("codice fiscale",
          r"\b((?i:codice[\s_-]fiscale)"
-         + _TAX_SEP
+         + r"(?![A-Za-z])" + _TAX_SEP
          + r")([A-Za-z]{6}\d{2}[A-Za-z]\d{2}[A-Za-z]\d{3}"
          r"[A-Za-z])(?![A-Za-z0-9])",
          _shape_is_enough),
@@ -257,7 +267,12 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_tax_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    # Whitespace is folded before the tax table runs, the
+    # same fold scrub applies after it: a grouped identifier
+    # spelled with a non-breaking space, a tab or a repeated
+    # space between its groups is the same identifier, and
+    # the table only has to know the single-space spelling.
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_tax_identifiers(" ".join(_EMBEDDED.sub("[host]", line).split())), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
