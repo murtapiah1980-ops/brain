@@ -86,7 +86,20 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: so the visible tail does not leave
 #: standing, and a query tail glued
 #: to a value goes with it, so no
-#: tail is left.
+#: tail is left. My value pattern's
+#: group caps cover every length my
+#: check accepts, so a longer spaced
+#: or hyphenated identifier goes
+#: whole too, a masked tail may be
+#: grouped, and a query tail may
+#: carry a slash. I take an email
+#: address out before my rows run,
+#: so a label inside its domain
+#: cannot cut it in half, and if my
+#: label is glued into a longer
+#: key-like run I take that whole
+#: run, as scrub would have, rather
+#: than leave its front standing.
 
 def _is_transit_identifier(value: str) -> bool:
     # A transit, parking or toll
@@ -119,14 +132,28 @@ def _is_transit_identifier(value: str) -> bool:
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
 
 
+# I bound every branch of my value
+# pattern, the masked tail included,
+# so a long run after a label costs
+# me linear time, and I let the
+# group caps reach every compact
+# length my check accepts (32), so
+# no group of an accepted value is
+# left standing. A spaced group's
+# separator is any whitespace, so a
+# nonbreaking space the HTML parser
+# decoded does not hide a group.
 _TRANSIT_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
-              r"|(?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:[*\u2022]{2,32}|[xX]{2,29})[-\s]?"
+              r"[A-Za-z0-9]{3,32}"
+              r"(?:[-\s](?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{2,32}){0,7}"
+              r"|\d{3,6}(?:\s\d{3,6}){1,15}"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
-              r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
-              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
+              r"(?:\s(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,15}"
+              r"|[A-Za-z0-9]{2,32}(?:[-_][A-Za-z0-9]{2,32}){1,15}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,61}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+\-/]{1,60})?"
               r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
 _TRANSIT_SEP = (r'(?:\s+(?:["\']\s*)?|["\']\s*)?'
               r'(?:(?i:is)\s+|[:=]\s*)?["\']?')
@@ -233,10 +260,44 @@ def _take_transit_identifiers(line: str) -> str:
     _TRANSIT_IDENTIFIERS taken out,
     before scrub runs."""
     for _name, pattern, check in _TRANSIT_IDENTIFIERS:
-        def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
-        line = pattern.sub(out, line)
+        out: list[str] = []
+        pos = 0
+        for match in pattern.finditer(line):
+            if match.start() < pos or not check(match.group(2)):
+                continue
+            start, end = match.span()
+            # If my label is glued by a
+            # hyphen into a longer run
+            # that scrub's key-like screen
+            # would have taken whole (32
+            # or more run characters, or
+            # one of its key prefixes), I
+            # take the whole run myself:
+            # replacing only my value
+            # would leave the run's front
+            # too short for scrub, which
+            # runs after me, to catch.
+            lo = start
+            while lo and (line[lo - 1].isalnum()
+                          or line[lo - 1] in "-_"):
+                lo -= 1
+            hi = end
+            while hi < len(line) and (line[hi].isalnum()
+                                      or line[hi] in "-_"):
+                hi += 1
+            token = line[lo:hi]
+            if lo < start and (len(token) >= 32 or re.match(
+                    r"(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)"
+                    r"[-_A-Za-z0-9]{6,}", token)):
+                out.append(line[pos:lo])
+                out.append("[redacted]")
+                pos = hi
+            else:
+                out.append(line[pos:start])
+                out.append(match.group(1) + "[key]")
+                pos = end
+        out.append(line[pos:])
+        line = "".join(out)
     return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
@@ -303,7 +364,10 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_transit_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    # I take email addresses out before my transit rows run, so a label
+    # inside an address's domain cannot cut the address in half and leave
+    # its front standing; scrub and the address screens still run after.
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_transit_identifiers(_EMAIL.sub("[address]", _EMBEDDED.sub("[host]", line))), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

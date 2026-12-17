@@ -196,6 +196,25 @@ class PlainTextTest(Scratch):
             ('transit card number john.doe@example.com', 'transit card number [address]'),
             ('transit card number www.example.com/card?id=TC12345678', 'transit card number [key]'),
             ('toll account number TO12345678&ref=abc123', 'toll account number [key]'),
+            # I cover every length my check accepts, so a longer grouped
+            # value goes whole and no group of it is left standing; a
+            # grouped masked tail, a nonbreaking space between groups and
+            # a slash in a query tail go whole too. An address whose
+            # domain carries my label leaves whole as an address, and a
+            # label glued into a longer key-like run takes that whole run
+            # with it, while a short glued label keeps its label.
+            ('transit card number 1234 5678 9012 3456 7890 1234', 'transit card number [key]'),
+            ('transit card number AB12-CD34-EF56-GH78-IJ90-KL12-MN34', 'transit card number [key]'),
+            ('transit card number ab12 cd34 ef56 gh78 ij90 kl12 mn34 op56', 'transit card number [key]'),
+            ('transit card number AB12/CD34/EF56/GH78/IJ90/KL12/MN34/OP56', 'transit card number [key]'),
+            ('transit card number ****1234-5678', 'transit card number [key]'),
+            ('transit card number ****1234 hello', 'transit card number [key] hello'),
+            ('transit card number 1234\u00a05678\u00a09012', 'transit card number [key]'),
+            ('parking permit number PP12345678?ref=/abc123', 'parking permit number [key]'),
+            ('john@transitcard12345.com', '[address]'),
+            ('aaaaaaaaaaaaaaa-transitcard12345678', '[redacted]'),
+            ('prefix-transitcard12345678', 'prefix-transitcard[key]'),
+            ('transit fare 1234 5678 9012 3456 7890 1234', 'transit fare 1234 5678 9012 3456 7890 1234'),
             ('transit fare 12345678', 'transit fare 12345678'),
             ('bus fare 12345678', 'bus fare 12345678'),
             ('parking fee 12345678', 'parking fee 12345678'),
