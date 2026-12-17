@@ -117,6 +117,16 @@ class PlainTextTest(Scratch):
             ('my membership number is 123456789 ok', 'my membership number is [address] ok'),
             ('member id: MEM-88412093 ok', 'member id: [address] ok'),
             ('member number 1234 5678 9012 ok', 'member number [address] ok'),
+            # A spaced grouping goes whole however long a group
+            # is, however many groups there are, and however
+            # long the whole number runs: I leave no tail of it
+            # standing, and I do not leave it whole for
+            # outgrowing a length cap either.
+            ('member number 123456 7890123 ok', 'member number [address] ok'),
+            ('member number 1234 5678 9012345 ok', 'member number [address] ok'),
+            ('member number 1234 5678 9012 3456 7890 1234 ok', 'member number [address] ok'),
+            ('member number 123456 123456 123456 123456 ok', 'member number [address] ok'),
+            ('member number 123456 7890123 and 42 ok', 'member number [address] and 42 ok'),
             ('membership card number 123-456-789 ok', 'membership card number [address] ok'),
             ('membership card 987654321 ok', 'membership card [address] ok'),
             ('"member_id": "123456789" ok', '"member_id": "[address]" ok'),
@@ -142,6 +152,8 @@ class PlainTextTest(Scratch):
             ('season ticket number ST-1234567 ok', 'season ticket number [address] ok'),
             ('my membership is pending ok', 'my membership is pending ok'),
             ('member id 42 ok', 'member id 42 ok'),
+            ('member number 12 34 ok', 'member number 12 34 ok'),
+            ('loyalty points 123456 7890123 ok', 'loyalty points 123456 7890123 ok'),
             ('loyalty points 123456 ok', 'loyalty points 123456 ok'),
             ('frequent flyer miles 123456 ok', 'frequent flyer miles 123456 ok'),
             ('member count 123456 ok', 'member count 123456 ok'),

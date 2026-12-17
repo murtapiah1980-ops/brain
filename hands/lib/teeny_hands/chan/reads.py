@@ -68,15 +68,21 @@ def _is_membership_number(value: str) -> bool:
     # A membership number carries a digit and is at least six
     # characters of it; a word after the label ("library card
     # is expired"), a bare count ("member id 42") and a date
-    # are not one.
+    # are not one. I set no upper length: the label already
+    # says this is an identifier, so a longer grouping must
+    # not stand whole, or leave its tail standing, for
+    # outgrowing a cap I picked.
     compact = [ch for ch in value if ch.isalnum()]
-    return (6 <= len(compact) <= 20
+    return (6 <= len(compact)
             and any(ch.isdigit() for ch in compact)
             and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
 
 
-_MEMBERSHIP_VALUE = (r"(\d{2,6}(?: \d{2,6}){1,4}"
-                     r"|[A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
+# A spaced or hyphenated digit grouping goes whole, however
+# long a group is and however many groups there are: capping
+# either left the tail standing after I took the head.
+_MEMBERSHIP_VALUE = (r"(\d+(?:(?: +|-)\d+)+"
+                     r"|[A-Za-z0-9][A-Za-z0-9-]{4,}[A-Za-z0-9])"
                      r"(?![A-Za-z0-9-])")
 _MEMBERSHIP_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
 _MEMBERSHIP_IDENTIFIERS = tuple(
