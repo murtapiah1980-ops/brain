@@ -102,6 +102,45 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
                          "aa:bb-cc:dd-ee:ff")
 
+    def test_insurance_identifiers_are_taken_out_from_one_table(self):
+        # An insurance identifier is an address: a policy or
+        # claim number is a short run of letters, digits and
+        # hyphens, so none of the family reaches scrub's
+        # key-like screen and a poster's cover left my hand
+        # whole. I take every spelling out from one table; the
+        # label is what tells a real one from a lookalike, which
+        # stays standing, and health cover stays too -- that is
+        # the medical family's. The examples are built, not
+        # anyone's real identifiers.
+        for text, expected in (
+            ('my policy number is AB12345678 ok', 'my policy number is [address] ok'),
+            ('auto insurance policy number: POL-48291037 ok', 'auto insurance policy number: [address] ok'),
+            ('homeowners policy no. 1234567890 ok', 'homeowners policy no. [address] ok'),
+            ('life insurance policy # L-99887766 ok', 'life insurance policy # [address] ok'),
+            ('renters policy id RNT-2024-8841 ok', 'renters policy id [address] ok'),
+            ('"policy_number": "AB12345678" ok', '"policy_number": "[address]" ok'),
+            ('"auto_insurance_policy_number": "POL-48291037" ok', '"auto_insurance_policy_number": "[address]" ok'),
+            ('policy number 1234 5678 9012 renews soon ok', 'policy number [address] renews soon ok'),
+            ('claim number CLM-2026-004512 ok', 'claim number [address] ok'),
+            ('insurance claim reference: 0099887766 ok', 'insurance claim reference: [address] ok'),
+            ('auto claim no. A88412093 ok', 'auto claim no. [address] ok'),
+            ('"claim_number": "CLM-2026-004512" ok', '"claim_number": "[address]" ok'),
+            ('insurance quote number QTE-77120934 ok', 'insurance quote number [address] ok'),
+            ('travel insurance quote ref TRV-55231098 ok', 'travel insurance quote ref [address] ok'),
+            ('binder number BND-31029485 ok', 'binder number [address] ok'),
+            ('certificate of insurance number COI-66412093 ok', 'certificate of insurance number [address] ok'),
+            ('COI number 66412093 ok', 'COI number [address] ok'),
+            ('the insurance policy is expensive ok', 'the insurance policy is expensive ok'),
+            ('policy number is pending ok', 'policy number is pending ok'),
+            ('claim number 42 ok', 'claim number 42 ok'),
+            ('policy number 2026-12-16 ok', 'policy number 2026-12-16 ok'),
+            ('filed a claim yesterday ok', 'filed a claim yesterday ok'),
+            ('the number AB12345678 is mine ok', 'the number AB12345678 is mine ok'),
+            ('health insurance policy number AB123456 ok', 'health insurance policy number AB123456 ok'),
+            ('health insurance claim number CLM-2026-004512 ok', 'health insurance claim number CLM-2026-004512 ok'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
 
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):

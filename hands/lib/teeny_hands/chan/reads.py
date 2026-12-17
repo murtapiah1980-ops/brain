@@ -48,6 +48,93 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Insurance identifiers, one table for the whole family instead
+#: of one pattern per spelling. scrub.py is frozen, and none of
+#: these shapes reaches its key-like screen: a policy or claim
+#: number is a short run of letters, digits and hyphens, so a
+#: poster's cover left my hand whole -- the number an insurer
+#: would ask for first. Each row is a name, its pattern and the
+#: check its value must pass; a labelled row keeps its label
+#: ("policy number [address]") and takes only the value, because
+#: the label is the context a bare shape lacks: on its own a
+#: policy number is just alphanumerics, so I take no bare row.
+#: Health cover is not here: a health-insurance member,
+#: subscriber or policy identifier is the medical family's, so
+#: a health label never matches a row below.
+
+
+def _is_insurance_number(value: str) -> bool:
+    # A policy, claim, quote, binder or certificate number
+    # carries a digit and is at least six characters of it; a
+    # word after the label ("policy number is pending"), a bare
+    # count ("claim number 42") and a date are not one.
+    compact = [ch for ch in value if ch.isalnum()]
+    return (6 <= len(compact) <= 20
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
+
+
+_INSURANCE_VALUE = (r"(\d{4}(?: \d{4}){1,3}"
+                    r"|[A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
+                    r"(?![A-Za-z0-9-])")
+_INSURANCE_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+# A health label in front of the match, however far into the
+# label the match starts, keeps the row from taking it.
+_NOT_HEALTH = (r"(?<!health )(?<!health-)(?<!medical )"
+               r"(?<!health insurance )(?<!health-insurance )"
+               r"(?<!medical insurance )")
+_INSURANCE_KIND = (r"(?:(?i:auto|car|motor|home|house|homeowners?|"
+                   r"renters?|life|travel|pet|property|liability|"
+                   r"umbrella|flood|fire|boat|motorcycle)"
+                   r"[\s_-])?")
+_INSURANCE_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an equals, the word
+        # "is", or the quotes of a pasted JSON pair.
+        ("policy number",
+         _NOT_HEALTH + r"\b((?i:" + _INSURANCE_KIND +
+         r"(?:insurance[\s_-])?policy[\s_-](?:number|no\.?|#|id))"
+         + _INSURANCE_SEP + r")" + _INSURANCE_VALUE,
+         _is_insurance_number),
+        ("claim number",
+         _NOT_HEALTH + r"\b((?i:" + _INSURANCE_KIND +
+         r"(?:insurance[\s_-])?claim[\s_-]"
+         r"(?:number|no\.?|#|id|reference|ref\.?))"
+         + _INSURANCE_SEP + r")" + _INSURANCE_VALUE,
+         _is_insurance_number),
+        ("quote number",
+         _NOT_HEALTH + r"\b((?i:" + _INSURANCE_KIND +
+         r"insurance[\s_-]quote[\s_-]"
+         r"(?:number|no\.?|#|id|reference|ref\.?))"
+         + _INSURANCE_SEP + r")" + _INSURANCE_VALUE,
+         _is_insurance_number),
+        ("binder number",
+         _NOT_HEALTH + r"\b((?i:" + _INSURANCE_KIND +
+         r"(?:insurance[\s_-])?binder[\s_-](?:number|no\.?|#|id))"
+         + _INSURANCE_SEP + r")" + _INSURANCE_VALUE,
+         _is_insurance_number),
+        ("certificate number",
+         _NOT_HEALTH + r"\b((?i:certificate[\s_-]of[\s_-]"
+         r"insurance[\s_-](?:number|no\.?|#|id)"
+         r"|COI[\s_-](?:number|no\.?|#|id))"
+         + _INSURANCE_SEP + r")" + _INSURANCE_VALUE,
+         _is_insurance_number),
+    )
+)
+
+
+def _take_insurance_identifiers(line: str) -> str:
+    """LINE with every insurance identifier in
+    _INSURANCE_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _INSURANCE_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[address]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
+
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +200,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_insurance_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
