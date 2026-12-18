@@ -132,6 +132,10 @@ _PET_IDENTIFIERS = tuple(
          r"\b((?i:pets?|dogs?|cats?|animals?"
          r"|livestock|cattle|horses?|equine"
          r"|poultry|sheep|goats?|pigs?|swine)"
+         # A possessive on the animal
+         # ("my dog's licence number")
+         # is part of the label.
+         r"(?:['\u2019]s?)?"
          r"(?:[\s_-]?(?i:owner|breeder|keeper))?"
          r"(?:[\s_-]?(?i:flock|herd))?"
          r"(?:[\s_-]?(?i:licen[cs]e|registration"
