@@ -56,7 +56,7 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: comma- or space-separated, with the zone designator (47P/48P) in
 #: front when the poster writes it. No URL, email, IP or key-like run
 #: matches it, so a location left whole.
-_TH_UTM = re.compile(r"(?:\b4[78][A-Z]\s*)?(?<![\d.])[2-8]\d{5}(?:\.\d+)?(?:\s*,\s*|\s+)(?:[6-9]\d{5}|1\d{6}|2[0-2]\d{5})(?:\.\d+)?(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+_TH_UTM = re.compile(r"(?:\b4[78]P\s*)?(?<![\d.])[2-8]\d{5}(?:\.\d+)?(?:\s*,\s*|\s+)(?:[6-9]\d{5}|1\d{6}|2[0-2]\d{5})(?:\.\d+)?(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
