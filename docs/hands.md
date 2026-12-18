@@ -1409,8 +1409,10 @@ licence, a flood risk activity permit, or a waste, recycling,
 landfill, pollution, flood, asbestos, emissions, environmental,
 producer, packaging, sewerage, effluent or air quality id leaves as
 `[key]`, from one table in `chan/reads.py`; a waste count, a
-recycling rate, a landfill tax rate and a number with no label are
-not identifiers and stay. Every
+quantity with its unit (`125000 tonnes`), a recycling rate, a
+landfill tax rate and a number with no label are not identifiers
+and stay, and a whole key-like token still leaves as scrub's
+`[redacted]`, not `[key]`. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

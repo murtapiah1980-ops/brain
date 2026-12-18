@@ -93,8 +93,18 @@ def _is_environment_identifier(value: str) -> bool:
     # year, a date in either order and a
     # clock are not one, and a URL or an
     # address after a label is left for
-    # scrub to take whole.
-    head = value.split("?", 1)[0]
+    # scrub to take whole. A whole
+    # key-like token ("sk-...") is scrub's
+    # too, so it still leaves as its
+    # "[redacted]", not my "[key]", and a
+    # quantity with its unit ("125000
+    # tonnes", glued or spaced) is a
+    # count, not an identifier. The query
+    # tail is cut on either delimiter it
+    # can start with, "?" or "&", so a
+    # long tail cannot push the identifier
+    # itself past the length check.
+    head = re.split(r"[?&]", value, maxsplit=1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -105,6 +115,13 @@ def _is_environment_identifier(value: str) -> bool:
         # all.
         return True
     core = head.strip("()[]")
+    if re.fullmatch(r"(?i:sk)[-_][A-Za-z0-9][A-Za-z0-9_-]*", core):
+        return False
+    if re.fullmatch(
+            r"\d+(?: \d+)*(?:[.,]\d+)? ?"
+            r"(?i:tonnes?|tons?|kg|kilograms?|litres?|liters?|m3)",
+            core):
+        return False
     compact = [ch for ch in head if ch.isalnum()]
     masked = any(ch in "*\u2022" for ch in head)
     return ((5 <= len(compact) <= 32
@@ -116,6 +133,15 @@ def _is_environment_identifier(value: str) -> bool:
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", core))
 
 
+# The query tail after a value is one
+# run of one character class with no
+# length cap and no nested repeat, so
+# however long it is it goes with the
+# identifier and cannot backtrack
+# through itself; the unit lookahead
+# keeps a quantity with its unit
+# ("125000 tonnes") standing, because
+# that is a count, not an identifier.
 # A masked value names each of its
 # separator shapes outright -- one run
 # of mask, one separator, one run of
@@ -139,8 +165,10 @@ _ENVIRONMENT_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"|(?: \d{2,6}){2,5})"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
-              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+              r"(?:[?&][A-Za-z0-9=&%._~+:/@-]+)?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])"
+              r"(?!\s*(?i:tonnes?|tons?|kg|kilograms?"
+              r"|litres?|liters?|m3)\b)")
 # One separator shape at a time, each
 # with a single run of spaces, so a
 # long blank after a label cannot
@@ -470,7 +498,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_environment_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_environment_identifiers(_EMBEDDED.sub("[host]", " ".join(line.split()))), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
