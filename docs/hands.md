@@ -1394,8 +1394,8 @@ text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`), a
 food hygiene or food safety identifier among them: a labelled Food
 Standards Agency, food hygiene rating, safer food better business,
-food safety management, HACCP, Natasha law, border control post,
-approved establishment, slaughterhouse, abattoir, or hygiene
+food safety management system, HACCP, Natasha law, border
+control post, approved establishment, slaughterhouse, abattoir, or hygiene
 improvement, remedial action or emergency prohibition notice
 reference, a food business, food premises or mobile food business
 registration, a food business operator, food establishment or food

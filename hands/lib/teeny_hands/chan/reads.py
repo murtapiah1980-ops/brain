@@ -95,7 +95,11 @@ def _is_food_identifier(value: str) -> bool:
     # one, and a URL or an address after a
     # label is left for scrub to take
     # whole.
-    head = value.split("?", 1)[0]
+    # I split a query tail off at "?" or
+    # "&" alike before I judge the head,
+    # so a long tail cannot make a short
+    # identifier look too long to take.
+    head = re.split(r"[?&]", value, maxsplit=1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -114,7 +118,19 @@ def _is_food_identifier(value: str) -> bool:
             and not re.fullmatch(r"\d{4}[-./]\d{1,2}[-./]\d{1,2}", core)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", core)
-            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", core))
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", core)
+            # A letters-only group and one
+            # year ("ok 2026") is prose with
+            # a year after it, not the spaced
+            # identifier "AB 1234" I take.
+            and not re.fullmatch(
+                r"[A-Za-z]{2,6} (?:19|20)\d{2}", core)
+            # Nor is a quantity word and its
+            # number ("count 12345678") one:
+            # that shape is the count I keep
+            # standing, however it is spaced.
+            and core.split(" ", 1)[0].lower()
+            not in {"count", "total", "level", "score"})
 
 
 # A masked value names each of its
@@ -130,18 +146,26 @@ _FOOD_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"[- ][A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
-              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|\d{3,8}(?: \d{3,8}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,8})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,8}){1,5}"
               r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
               r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
-              r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
-              r"|(?: \d{2,6}){2,5})"
+              r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,8}"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,8}){0,4}"
+              r"|(?: \d{2,6}){1,5})"
+              r"|[A-Z]{2,6} \d{7,8}"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
-              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+              # I consume a glued query tail
+              # however long it runs, so its
+              # length can never block the
+              # identifier in front of it, and
+              # I refuse a "+" continuation, so
+              # a plus-alias address is left
+              # whole for the address screen.
+              r"(?:[?&][A-Za-z0-9=&%._~+-]+)?"
+              r"(?![A-Za-z0-9:/@_?&=%+-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
 # long blank after a label cannot
@@ -202,6 +226,7 @@ _FOOD_IDENTIFIERS = tuple(
          r"(?:[ \t\u00a0_-]+)?(?i:business)"
          r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:safety)"
          r"(?:[ \t\u00a0_-]+)?(?i:management)"
+         r"(?:(?:[ \t\u00a0_-]+)?(?i:system))?"
          r"|(?i:haccp)"
          r"|(?i:natasha)(?:[ \t\u00a0_-]+)?(?i:law)"
          r"|(?i:border)(?:[ \t\u00a0_-]+)?(?i:control)"
@@ -341,15 +366,18 @@ _FOOD_IDENTIFIERS = tuple(
 )
 
 
-def _take_food_identifiers(line: str) -> str:
-    """LINE with every food hygiene and food safety identifier in
-    _FOOD_IDENTIFIERS taken out, before scrub runs."""
+def _take_food_identifiers(text: str) -> str:
+    """TEXT with every food hygiene and food safety identifier in
+    _FOOD_IDENTIFIERS taken out, before scrub runs. I run it over
+    the whole text, not line by line, and _FOOD_SEP's whitespace
+    includes a newline, so a label and its value split across
+    lines are still taken together."""
     for _name, pattern, check in _FOOD_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
             return (match.group(1) + "[key]"
                     if check(match.group(2)) else match.group(0))
-        line = pattern.sub(out, line)
-    return line
+        text = pattern.sub(out, text)
+    return text
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -415,7 +443,8 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_food_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    text = _take_food_identifiers(_EMBEDDED.sub("[host]", text))
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(line, 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
