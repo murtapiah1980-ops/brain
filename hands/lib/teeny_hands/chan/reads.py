@@ -48,6 +48,440 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Social care and safeguarding
+#: identifiers, one table for the
+#: whole family instead of one
+#: pattern per spelling. scrub.py
+#: is frozen, and none of these
+#: shapes reaches its key-like
+#: screen: a safeguarding
+#: referral, a care plan, a child
+#: protection case or a direct
+#: payment account number is a
+#: short run of letters, digits,
+#: hyphens and spaces, so the
+#: number a social worker, a
+#: safeguarding team or a care
+#: provider asks for first, and
+#: the handle one person's care,
+#: support and safety are filed
+#: under, left my hand whole.
+#: Each row is a name, its
+#: pattern and the check its
+#: value must pass; a labelled
+#: row keeps its label
+#: ("safeguarding reference
+#: [key]") and takes only the
+#: value, because the label is
+#: the context a bare shape
+#: lacks: on its own a care
+#: reference is just a run of
+#: digits, so there is no bare
+#: row (a bare care or service
+#: user id is not this family's,
+#: a social worker or foster
+#: carer registration is the
+#: professional family's, and an
+#: adoption certificate is the
+#: civil family's). A care
+#: amount, a safeguarding
+#: training count and a social
+#: care budget are not
+#: identifiers and stay. A masked
+#: value ("****-****-5678") is
+#: taken too, so the visible
+#: tail does not leave standing,
+#: and a query tail glued to a
+#: value goes with it, so no
+#: tail is left.
+
+def _is_social_care_identifier(value: str) -> bool:
+    # A social care or
+    # safeguarding identifier
+    # carries a digit and is at
+    # least five characters of it
+    # (a masked tail counts its
+    # mask); a word after the
+    # label ("safeguarding is
+    # pending"), a bare year, a
+    # date and a clock are not
+    # one, and a URL or an address
+    # after a label is left for
+    # scrub to take whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL
+        # whole but leaves a bare
+        # www. host, so I take that
+        # one here, query tail and
+        # all.
+        return True
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
+
+
+# A masked value names each of
+# its separator shapes outright
+# -- one run of mask, one
+# separator, one run of mask --
+# so a long run of stars or
+# blanks cannot backtrack
+# through an optional-separator
+# group.
+_SOCIAL_CARE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time,
+# each with a single run of
+# spaces, so a long blank after
+# a label cannot backtrack
+# through nested repeats: the
+# word "is", a colon or equals
+# (with the quotes of a pasted
+# JSON pair), or plain spaces.
+_SOCIAL_CARE_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label ("my
+# care plan's reference is ...")
+# is part of the label, not of
+# the value.
+_SOCIAL_CARE_POSS = r"(?:['\u2019]s)?"
+# The number, id or reference
+# word after the name is what
+# tells a safeguarding
+# reference from a safeguarding
+# training count, so every row
+# asks for one, or for the
+# compound that names the
+# identifier itself.
+_SOCIAL_CARE_SUFFIX = (
+    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|registration)(?![a-z])){0,2}")
+_SOCIAL_CARE_SUFFIX1 = _SOCIAL_CARE_SUFFIX.replace("{0,2}", "{1,3}")
+_SOCIAL_CARE_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a
+        # colon, an equals, the word
+        # "is", or the quotes of a
+        # pasted JSON pair, and the
+        # label may be spaced,
+        # hyphenated, underscored or
+        # camelCase. The lookahead
+        # refuses an "@", so an email
+        # after a label still leaves
+        # whole as "[address]" with
+        # its local part intact, and
+        # a spaced or hyphenated
+        # value's groups each carry a
+        # digit, so the words after
+        # it stay. A named statutory
+        # route or scheme first: a
+        # mash or multi agency
+        # safeguarding hub, dols, a
+        # deprivation of liberty or
+        # liberty protection
+        # safeguard, a section 42, 47
+        # or 17 enquiry, a direct
+        # payment, a personal or
+        # personal health budget, an
+        # individual service fund, a
+        # care act or children act
+        # assessment and the court of
+        # protection.
+        ("named statutory route or scheme",
+         r"\b((?:(?i:mash)"
+         r"(?:[\s_-]?(?i:referral|case))?"
+         r"|(?i:multi)[\s_-]?(?i:agency)"
+         r"[\s_-]?(?i:safeguarding)"
+         r"[\s_-]?(?i:hub)"
+         r"|(?i:dols)(?:[\s_-]?"
+         r"(?i:authorisation|authorization"
+         r"|assessment))?"
+         r"|(?i:deprivation)[\s_-]?(?i:of)"
+         r"[\s_-]?(?i:liberty)(?:[\s_-]?"
+         r"(?i:safeguards?|authorisation"
+         r"|authorization))?"
+         r"|(?i:liberty)[\s_-]?(?i:protection)"
+         r"[\s_-]?(?i:safeguards?)"
+         r"|(?:(?i:section)|(?i:s)\.?)"
+         r"[\s_-]?(?:42|47|17)(?:[\s_-]?"
+         r"(?i:enquiry|inquiry|assessment"
+         r"|investigation))?"
+         r"|(?i:direct)[\s_-]?(?i:payments?)"
+         r"(?:[\s_-]?(?i:account))?"
+         r"|(?i:personal)(?:[\s_-]?(?i:health))?"
+         r"[\s_-]?(?i:budget)"
+         r"|(?i:individual)[\s_-]?(?i:service)"
+         r"[\s_-]?(?i:fund)"
+         r"|(?i:care)[\s_-]?(?i:act)"
+         r"[\s_-]?(?i:assessment)"
+         r"|(?i:children)(?:['\u2019]s)?"
+         r"[\s_-]?(?i:act)[\s_-]?(?i:assessment)"
+         r"|(?i:court)[\s_-]?(?i:of)"
+         r"[\s_-]?(?i:protection)"
+         r"(?:[\s_-]?(?i:case))?"
+         r")"
+         + _SOCIAL_CARE_POSS + _SOCIAL_CARE_SUFFIX
+         + _SOCIAL_CARE_SEP + r")"
+         + _SOCIAL_CARE_VALUE,
+         _is_social_care_identifier),
+        # The compounds that name the
+        # identifier itself: adult or
+        # children's social care,
+        # children's services, a
+        # social care assessment,
+        # case, record, plan, package
+        # or referral, social
+        # services, a social worker
+        # case, a care and support
+        # plan, a care assessment,
+        # plan, package or record, a
+        # support plan, a carer
+        # assessment or support plan,
+        # a safeguarding referral,
+        # enquiry, case or concern,
+        # adult or child
+        # safeguarding, a child
+        # protection plan, case or
+        # register, a child in need
+        # plan, a looked after child
+        # placement, a care leaver
+        # pathway plan, early help, a
+        # family support case, a
+        # parenting or connected
+        # person assessment, kinship
+        # care, special guardianship,
+        # fostering, a foster
+        # placement, an adoption
+        # assessment or support, a
+        # mental capacity assessment,
+        # a best interests decision,
+        # residential, nursing home,
+        # care home, supported
+        # living, respite, domiciliary
+        # or home care, day care or a
+        # day centre, shared lives,
+        # reablement, intermediate
+        # care, telecare, assistive
+        # technology, meals on
+        # wheels, discharge to assess,
+        # a hospital discharge
+        # referral, a service user
+        # record and a pathway plan.
+        ("social care or safeguarding entry",
+         r"\b((?:(?i:adult)[\s_-]?(?i:social)"
+         r"[\s_-]?(?i:care)(?:[\s_-]?"
+         r"(?i:assessment|case|record|file"
+         r"|plan|package|review|referral))?"
+         r"|(?i:children)(?:['\u2019]s)?"
+         r"[\s_-]?(?i:social)[\s_-]?(?i:care)"
+         r"(?:[\s_-]?(?i:assessment|case"
+         r"|record|file|plan|package|review"
+         r"|referral))?"
+         r"|(?i:children)(?:['\u2019]s)?"
+         r"[\s_-]?(?i:services)(?:[\s_-]?"
+         r"(?i:case|record|file|referral"
+         r"|assessment))?"
+         r"|(?i:social)[\s_-]?(?i:care)"
+         r"[\s_-]?(?:(?i:assessment|case"
+         r"|record|file|plan|package|review"
+         r"|referral)|(?i:service)"
+         r"[\s_-]?(?i:user))"
+         r"|(?i:social)[\s_-]?(?i:services)"
+         r"[\s_-]?(?i:case|record|file"
+         r"|referral|assessment)"
+         r"|(?i:social)[\s_-]?(?i:worker)"
+         r"[\s_-]?(?i:case|record|file|referral)"
+         r"|(?i:care)[\s_-]?(?i:and)"
+         r"[\s_-]?(?i:support)"
+         r"[\s_-]?(?i:plan|assessment)"
+         r"|(?i:care)[\s_-]?(?i:leaver)"
+         r"(?:[\s_-]?(?i:pathway)"
+         r"[\s_-]?(?i:plan)|[\s_-]?"
+         r"(?i:record|case|plan))?"
+         r"|(?i:care)[\s_-]?(?i:assessment"
+         r"|plan|package|record|file|review"
+         r"|referral)(?:[\s_-]?(?i:review))?"
+         r"|(?i:support)[\s_-]?(?i:plan)"
+         r"(?:[\s_-]?(?i:review))?"
+         r"|(?i:carer)(?:['\u2019]s)?"
+         r"[\s_-]?(?:(?i:assessment|referral"
+         r"|record)|(?i:support)"
+         r"[\s_-]?(?i:plan))"
+         r"|(?i:safeguarding)[\s_-]?"
+         r"(?i:referral|enquiry|inquiry|case"
+         r"|concern|alert|record|plan|review"
+         r"|investigation)"
+         r"|(?:(?i:adult|child))[\s_-]?"
+         r"(?i:safeguarding)(?:[\s_-]?"
+         r"(?i:referral|enquiry|inquiry|case"
+         r"|concern|alert|record|plan))?"
+         r"|(?i:child)[\s_-]?(?i:protection)"
+         r"[\s_-]?(?i:plan|case|conference"
+         r"|register|enquiry|inquiry|referral"
+         r"|record)"
+         r"|(?i:child)[\s_-]?(?i:in)"
+         r"[\s_-]?(?i:need)(?:[\s_-]?"
+         r"(?i:plan|case|assessment|record))?"
+         r"|(?i:looked)[\s_-]?(?i:after)"
+         r"[\s_-]?(?i:child)(?:[\s_-]?"
+         r"(?i:placement|record|case|review))?"
+         r"|(?i:child)[\s_-]?(?i:looked)"
+         r"[\s_-]?(?i:after)(?:[\s_-]?"
+         r"(?i:placement|record|case|review))?"
+         r"|(?i:early)[\s_-]?(?i:help)"
+         r"(?:[\s_-]?(?i:assessment|plan|case"
+         r"|referral|record))?"
+         r"|(?i:family)[\s_-]?(?i:support)"
+         r"[\s_-]?(?i:case|plan|referral"
+         r"|record|assessment)"
+         r"|(?i:parenting)[\s_-]?(?i:assessment)"
+         r"|(?i:connected)[\s_-]?(?i:person)"
+         r"[\s_-]?(?i:assessment)"
+         r"|(?i:kinship)[\s_-]?(?i:care)"
+         r"(?:[\s_-]?(?i:assessment|placement"
+         r"|case|record))?"
+         r"|(?i:special)[\s_-]?(?i:guardianship)"
+         r"(?:[\s_-]?(?i:assessment|support"
+         r"|case|record))?"
+         r"|(?i:fostering)(?:[\s_-]?"
+         r"(?i:assessment|placement|case"
+         r"|record|panel))?"
+         r"|(?i:foster)[\s_-]?(?i:placement)"
+         r"|(?i:adoption)[\s_-]?"
+         r"(?i:assessment|support|panel|case)"
+         r"|(?i:mental)[\s_-]?(?i:capacity)"
+         r"(?:[\s_-]?(?i:assessment|case"
+         r"|record))?"
+         r"|(?i:best)[\s_-]?(?i:interests)"
+         r"(?:[\s_-]?(?i:decision|meeting"
+         r"|case|record))?"
+         r"|(?i:residential)[\s_-]?(?i:care)"
+         r"(?:[\s_-]?(?i:placement|case"
+         r"|record))?"
+         r"|(?i:nursing)[\s_-]?(?i:home)"
+         r"(?:[\s_-]?(?i:placement|case"
+         r"|record))?"
+         r"|(?i:care)[\s_-]?(?i:home)"
+         r"(?:[\s_-]?(?i:placement|case"
+         r"|record))?"
+         r"|(?i:supported)[\s_-]?(?i:living)"
+         r"(?:[\s_-]?(?i:placement|case"
+         r"|record))?"
+         r"|(?i:respite)(?:[\s_-]?"
+         r"(?i:care|placement|case|record))?"
+         r"|(?i:domiciliary)[\s_-]?(?i:care)"
+         r"(?:[\s_-]?(?i:package|case|record))?"
+         r"|(?i:home)[\s_-]?(?i:care)"
+         r"(?:[\s_-]?(?i:package|case|record))?"
+         r"|(?i:day)[\s_-]?(?i:care)"
+         r"(?:[\s_-]?(?i:placement|case"
+         r"|record))?"
+         r"|(?i:day)[\s_-]?(?i:centre|center)"
+         r"(?:[\s_-]?(?i:placement|case"
+         r"|record))?"
+         r"|(?i:shared)[\s_-]?(?i:lives)"
+         r"(?:[\s_-]?(?i:placement|case"
+         r"|record))?"
+         r"|(?i:reablement)(?:[\s_-]?"
+         r"(?i:case|record|package|referral))?"
+         r"|(?i:intermediate)[\s_-]?(?i:care)"
+         r"(?:[\s_-]?(?i:case|record"
+         r"|placement))?"
+         r"|(?i:telecare)(?:[\s_-]?"
+         r"(?i:account|case|record|referral))?"
+         r"|(?i:assistive)[\s_-]?(?i:technology)"
+         r"(?:[\s_-]?(?i:case|record|referral))?"
+         r"|(?i:meals)[\s_-]?(?i:on)"
+         r"[\s_-]?(?i:wheels)(?:[\s_-]?"
+         r"(?i:account|case|record))?"
+         r"|(?i:discharge)[\s_-]?(?i:to)"
+         r"[\s_-]?(?i:assess)(?:[\s_-]?"
+         r"(?i:case|record|referral))?"
+         r"|(?i:hospital)[\s_-]?(?i:discharge)"
+         r"[\s_-]?(?i:referral|case|record"
+         r"|assessment)"
+         r"|(?i:service)[\s_-]?(?i:user)"
+         r"[\s_-]?(?i:record|case|file)"
+         r"|(?i:pathway)[\s_-]?(?i:plan)"
+         r")"
+         + _SOCIAL_CARE_POSS + _SOCIAL_CARE_SUFFIX
+         + _SOCIAL_CARE_SEP + r")"
+         + _SOCIAL_CARE_VALUE,
+         _is_social_care_identifier),
+        # The bare nouns need their id
+        # or reference word: "my carer
+        # is 12345678" is a value, not
+        # a carer, and a care amount
+        # is not a care plan, so this
+        # row asks for one: a
+        # safeguarding, carer, social
+        # care, child protection,
+        # early help, child in need,
+        # looked after child, care
+        # leaver, respite, telecare,
+        # reablement or fostering id,
+        # number or reference. A carer
+        # registration stays: that is
+        # the professional family's
+        # spelling, as a bare care or
+        # service user id stays too.
+        ("social care or safeguarding identifier",
+         r"\b((?:(?i:safeguarding)"
+         r"|(?i:carer)(?![\s_-]?"
+         r"(?i:registration))"
+         r"|(?i:social)[\s_-]?(?i:care)"
+         r"|(?i:child)[\s_-]?(?i:protection)"
+         r"|(?i:early)[\s_-]?(?i:help)"
+         r"|(?i:child)[\s_-]?(?i:in)"
+         r"[\s_-]?(?i:need)"
+         r"|(?i:looked)[\s_-]?(?i:after)"
+         r"[\s_-]?(?i:child)"
+         r"|(?i:care)[\s_-]?(?i:leaver)"
+         r"|(?i:respite|telecare|reablement"
+         r"|fostering))"
+         + _SOCIAL_CARE_POSS + _SOCIAL_CARE_SUFFIX1
+         + _SOCIAL_CARE_SEP + r")"
+         + _SOCIAL_CARE_VALUE,
+         _is_social_care_identifier),
+    )
+)
+
+
+def _take_social_care_identifiers(line: str) -> str:
+    """LINE with every social care
+    and safeguarding identifier in
+    _SOCIAL_CARE_IDENTIFIERS taken
+    out, before scrub runs."""
+    for _name, pattern, check in _SOCIAL_CARE_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +547,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_social_care_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

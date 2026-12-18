@@ -1391,7 +1391,21 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+social care or safeguarding identifier among them: a labelled mash,
+section 42, 47 or 17 enquiry, direct payment or personal budget
+reference, a social care assessment, case, record, plan, package or
+referral, a care assessment, care plan or support plan, a carer
+assessment, a safeguarding referral, enquiry or case, a child
+protection plan or register, a child in need or looked after child
+reference, a care leaver pathway plan, an early help or family
+support case, a fostering, kinship care, respite, residential care,
+supported living, telecare or reablement reference, or a
+safeguarding, carer, social care, child protection, early help,
+respite, telecare, reablement or fostering id leaves as `[key]`,
+from one table in `chan/reads.py`; a care amount, a safeguarding
+training count, a social care budget and a number with no label are
+not identifiers and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
