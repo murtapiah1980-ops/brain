@@ -352,21 +352,32 @@ def _take_research_identifiers(line: str) -> str:
             # fact, not another group
             # of the identifier: the
             # spaced shape joins it, so
-            # hand the trailing pure
-            # digit groups back while
-            # what is left still names
-            # the identifier itself.
+            # I hand the trailing pure
+            # digit groups back only
+            # when a count word right
+            # after the value ("enrolled",
+            # "participants") says they
+            # are a count. Without that
+            # word they are part of the
+            # identifier ("participant
+            # id AB12345 67890") and I
+            # take the whole value out.
             head, sep, tail = value.partition("?")
             if not sep:
                 head, sep, tail = value.partition("&")
             groups = head.split(" ")
             kept = []
-            while (len(groups) > 1
-                   and groups[-1].isdigit()
-                   and any(ch.isalpha()
-                           for ch in " ".join(groups[:-1]))
-                   and check(" ".join(groups[:-1]))):
-                kept.insert(0, groups.pop())
+            after = line[match.end():]
+            if re.match(r"\s+(?:enrolled|participants?|patients?"
+                        r"|subjects?|volunteers?|respondents?"
+                        r"|attendees?|people|cases?)\b",
+                        after, re.IGNORECASE):
+                while (len(groups) > 1
+                       and groups[-1].isdigit()
+                       and any(ch.isalpha()
+                               for ch in " ".join(groups[:-1]))
+                       and check(" ".join(groups[:-1]))):
+                    kept.insert(0, groups.pop())
             if kept:
                 return (match.group(1) + "[key] "
                         + " ".join(kept)

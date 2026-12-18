@@ -253,6 +253,8 @@ class PlainTextTest(Scratch):
             ('participant id PA12345678?next=https://example.com/a,b', 'participant id [key]'),
             ('participant id PA12345678?next=https://example.com/a#frag1', 'participant id [key]'),
             ('clinical trial id NCT12345678 10000 enrolled', 'clinical trial id [key] 10000 enrolled'),
+            ('participant id AB12345 67890', 'participant id [key]'),
+            ('participant id AB12345 67890 enrolled', 'participant id [key] 67890 enrolled'),
             ('participant id 12345&nbsp;67890', 'participant id [key]'),
             ('research grant RG12345678', 'research grant [key]'),
             ('grant amount 12345678', 'grant amount 12345678'),
