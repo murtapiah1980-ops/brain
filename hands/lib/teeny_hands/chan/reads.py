@@ -290,7 +290,16 @@ def plain(value: Any) -> str:
     # whole key-like token go first for the same reason: a
     # GSTIN inside either must not be replaced before scrub
     # can recognise the span it sits in.
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_tax_identifiers(_KEYISH.sub("[redacted]", _EMAIL.sub("[address]", _URL.sub("[url]", " ".join(_EMBEDDED.sub("[host]", line).split()))))), 10_000)))) for line in text.split("\n")]
+    # The tax table reads the whole text, not one line at
+    # a time: a label and its value split by a newline
+    # ("tax id:" on one line, the number on the next) are
+    # one labelled identifier, and the separator already
+    # spans the break, so the value leaves and the label
+    # and the line break stand. Each line is folded and
+    # its whole spans taken out first, as before, and
+    # scrub still runs per line after the table.
+    folded = [_KEYISH.sub("[redacted]", _EMAIL.sub("[address]", _URL.sub("[url]", " ".join(_EMBEDDED.sub("[host]", line).split())))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(line, 10_000)))) for line in _take_tax_identifiers("\n".join(folded)).split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

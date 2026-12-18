@@ -202,6 +202,15 @@ class PlainTextTest(Scratch):
             ('EIN is missing ok', 'EIN is missing ok'),
             ('the number 123456789 is mine ok', 'the number 123456789 is mine ok'),
             ('meet at 12:34:56 on 2026-12-16', 'meet at 12:34:56 on 2026-12-16'),
+            # A label and its value split by a newline are
+            # one labelled identifier: the value leaves
+            # whole and the label and the break stand,
+            # while a word on the next line is still prose.
+            ('tax id:\n123-45-6789 ok', 'tax id:\n[address] ok'),
+            ('tax id\n123456789 ok', 'tax id\n[address] ok'),
+            ('hello<br>tax id:<br>123-45-6789<br>bye ok',
+             'hello\ntax id:\n[address]\nbye ok'),
+            ('tax id\npending ok', 'tax id\npending ok'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 
