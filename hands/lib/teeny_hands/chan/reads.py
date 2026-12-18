@@ -48,6 +48,256 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Tenancy and housing
+#: identifiers, one table for the
+#: whole family instead of one
+#: pattern per spelling. scrub.py
+#: is frozen, and none of these
+#: shapes reaches its key-like
+#: screen: a tenancy reference, a
+#: rent account number, a housing
+#: application or a deposit
+#: protection certificate number
+#: is a short run of letters,
+#: digits, hyphens and spaces, so
+#: the number a landlord, a
+#: letting agent, a housing
+#: association or a deposit
+#: scheme asks for first, and the
+#: handle one household's home,
+#: rent and deposit are filed
+#: under, left my hand whole. Each
+#: row is a name, its pattern and
+#: the check its value must pass; a
+#: labelled row keeps its label
+#: ("tenancy reference [key]") and
+#: takes only the value, because
+#: the label is the context a bare
+#: shape lacks: on its own a
+#: tenancy reference is just a run
+#: of digits, so there is no bare
+#: row (a bare tenant id is the
+#: cloud family's, and a bare
+#: property or account reference
+#: is theirs too). A rent amount,
+#: a tenancy length and a housing
+#: price are not identifiers and
+#: stay. A masked value
+#: ("****-****-5678") is taken
+#: too, so the visible tail does
+#: not leave standing, and a query
+#: tail glued to a value goes with
+#: it, so no tail is left.
+
+def _is_tenancy_identifier(value: str) -> bool:
+    # A tenancy or housing
+    # identifier carries a digit and
+    # is at least five characters of
+    # it (a masked tail counts its
+    # mask); a word after the label
+    # ("tenancy is pending"), a bare
+    # year, a date and a clock are
+    # not one, and a URL or an
+    # address after a label is left
+    # for scrub to take whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL
+        # whole but leaves a bare www.
+        # host, so I take that one
+        # here, query tail and all.
+        return True
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
+
+
+# A masked value names each of its
+# separator shapes outright -- one
+# run of mask, one separator, one
+# run of mask -- so a long run of
+# stars or blanks cannot backtrack
+# through an optional-separator
+# group.
+_TENANCY_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time,
+# each with a single run of
+# spaces, so a long blank after a
+# label cannot backtrack through
+# nested repeats: the word "is", a
+# colon or equals (with the quotes
+# of a pasted JSON pair), or plain
+# spaces.
+_TENANCY_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label ("my
+# candidate's number is ...") is
+# part of the label, not of the
+# value.
+_TENANCY_POSS = r"(?:['\u2019]s)?"
+# The number, id or reference word
+# after the name is what tells a
+# tenancy reference from a rent
+# amount or a tenancy length, so
+# every row asks for one, or for
+# the compound that names the
+# identifier itself.
+_TENANCY_SUFFIX = (
+    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|registration)(?![a-z])){0,2}")
+_TENANCY_SUFFIX1 = _TENANCY_SUFFIX.replace("{0,2}", "{1,3}")
+_TENANCY_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon,
+        # an equals, the word "is", or
+        # the quotes of a pasted JSON
+        # pair, and the label may be
+        # spaced, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so
+        # an email after a label still
+        # leaves whole as "[address]"
+        # with its local part intact,
+        # and a spaced or hyphenated
+        # value's groups each carry a
+        # digit, so the words after it
+        # stay. A named deposit scheme
+        # or housing route first: dps,
+        # tds or mydeposits, a deposit
+        # protection service, scheme or
+        # certificate, a tenancy
+        # deposit scheme or
+        # certificate, a right to rent
+        # check, a right to buy or
+        # shared ownership application
+        # and choice based lettings.
+        ("named deposit scheme or housing route",
+         r"\b((?:(?i:dps|tds|mydeposits)"
+         r"(?:[\s_-]?(?i:deposit|certificate))?"
+         r"|(?i:deposit)[\s_-]?(?i:protection)"
+         r"(?:[\s_-]?(?i:service|scheme|certificate))?"
+         r"|(?i:tenancy)[\s_-]?(?i:deposit)"
+         r"[\s_-]?(?i:scheme|certificate)"
+         r"|(?i:right)[\s_-]?(?i:to)[\s_-]?"
+         r"(?:(?i:rent)(?:[\s_-]?(?i:check))?"
+         r"|(?i:buy)(?:[\s_-]?(?i:application))?)"
+         r"|(?i:shared)[\s_-]?(?i:ownership)"
+         r"(?:[\s_-]?(?i:application))?"
+         r"|(?i:choice)[\s_-]?(?i:based)"
+         r"[\s_-]?(?i:lettings)"
+         r")"
+         + _TENANCY_POSS + _TENANCY_SUFFIX
+         + _TENANCY_SEP + r")"
+         + _TENANCY_VALUE,
+         _is_tenancy_identifier),
+        # The compounds that name the
+        # identifier itself: a tenancy
+        # agreement or deposit, a
+        # housing application,
+        # allocation, register, waiting
+        # list or association, council
+        # or social housing, a council
+        # tenancy, a rent account, book
+        # or statement, a landlord
+        # registration or
+        # accreditation, a letting or
+        # managing agent, tenant
+        # referencing, a
+        # service charge or ground rent
+        # account, a homelessness
+        # application or case and
+        # temporary accommodation.
+        ("tenancy or housing entry",
+         r"\b((?:(?i:tenancy)[\s_-]?"
+         r"(?i:agreement|deposit)"
+         r"|(?i:housing)[\s_-]?"
+         r"(?:(?i:application|allocation"
+         r"|register|association)"
+         r"|(?i:waiting)[\s_-]?(?i:list))"
+         r"|(?:(?i:council|social)[\s_-]?"
+         r"(?i:housing))"
+         r"|(?i:council)[\s_-]?(?i:tenancy)"
+         r"|(?i:rent)[\s_-]?"
+         r"(?i:account|book|statement)"
+         r"|(?i:landlord)[\s_-]?"
+         r"(?i:registration|accreditation)"
+         r"|(?:(?i:letting|managing)[\s_-]?"
+         r"(?i:agent))"
+         r"|(?i:tenant)[\s_-]?(?i:referencing)"
+         r"|(?i:service)[\s_-]?(?i:charge)"
+         r"[\s_-]?(?i:account)"
+         r"|(?i:ground)[\s_-]?(?i:rent)"
+         r"[\s_-]?(?i:account)"
+         r"|(?i:homelessness)[\s_-]?"
+         r"(?i:application|case)"
+         r"|(?i:temporary)[\s_-]?"
+         r"(?i:accommodation)"
+         r"(?:[\s_-]?(?i:placement))?"
+         r")"
+         + _TENANCY_POSS + _TENANCY_SUFFIX
+         + _TENANCY_SEP + r")"
+         + _TENANCY_VALUE,
+         _is_tenancy_identifier),
+        # The bare nouns need their id
+        # or reference word: "my
+        # tenancy is 12345678" is a
+        # value, not a tenancy, and a
+        # rent amount is not a rent
+        # account, so this row asks for
+        # one: a tenancy, landlord,
+        # lease, leaseholder,
+        # freeholder, guarantor,
+        # housing or letting id, number
+        # or reference. A bare tenant
+        # id stays: that is the cloud
+        # family's spelling.
+        ("tenancy or housing identifier",
+         r"\b((?i:tenancy|landlord|lease"
+         r"|leaseholder|freeholder"
+         r"|guarantor|housing|letting)"
+         + _TENANCY_POSS + _TENANCY_SUFFIX1
+         + _TENANCY_SEP + r")"
+         + _TENANCY_VALUE,
+         _is_tenancy_identifier),
+    )
+)
+
+
+def _take_tenancy_identifiers(line: str) -> str:
+    """LINE with every tenancy
+    and housing identifier in
+    _TENANCY_IDENTIFIERS taken out,
+    before scrub runs."""
+    for _name, pattern, check in _TENANCY_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +363,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_tenancy_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

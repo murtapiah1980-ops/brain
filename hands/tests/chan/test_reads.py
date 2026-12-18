@@ -103,6 +103,149 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_tenancy_and_housing_identifiers_are_taken_out_from_one_table(self):
+        # A tenancy reference, a rent
+        # account number, a housing
+        # application or a deposit
+        # protection certificate number
+        # is a short run of letters,
+        # digits, hyphens and spaces,
+        # so none of the family
+        # reaches scrub's key-like
+        # screen and the number a
+        # landlord, a letting agent, a
+        # housing association or a
+        # deposit scheme asks for
+        # first, and the handle one
+        # household's home, rent and
+        # deposit are filed under,
+        # left whole. I take every
+        # spelling out from one
+        # table; the label is what
+        # tells a real one from a
+        # lookalike -- a rent amount,
+        # a tenancy length, a housing
+        # price -- which stays
+        # standing. The examples are
+        # built, not anyone's real
+        # numbers.
+        for text, expected in (
+            ('dps deposit id DP12345678', 'dps deposit id [key]'),
+            ('tds certificate number TD12345678', 'tds certificate number [key]'),
+            ('mydeposits reference MY12345678', 'mydeposits reference [key]'),
+            ('deposit protection certificate number DP12345678', 'deposit protection certificate number [key]'),
+            ('deposit protection service reference 12345678', 'deposit protection service reference [key]'),
+            ('deposit protection scheme id 12345678', 'deposit protection scheme id [key]'),
+            ('tenancy deposit scheme reference TS12345678', 'tenancy deposit scheme reference [key]'),
+            ('tenancy deposit certificate number 12345678', 'tenancy deposit certificate number [key]'),
+            ('right to rent check reference RR12345678', 'right to rent check reference [key]'),
+            ('right to rent reference 12345678', 'right to rent reference [key]'),
+            ('right to buy application reference RB12345678', 'right to buy application reference [key]'),
+            ('shared ownership application number SO12345678', 'shared ownership application number [key]'),
+            ('choice based lettings reference CB12345678', 'choice based lettings reference [key]'),
+            ('tenancy agreement reference TA12345678', 'tenancy agreement reference [key]'),
+            ('tenancy agreement number 12345678', 'tenancy agreement number [key]'),
+            ('tenancy deposit reference TD12345678', 'tenancy deposit reference [key]'),
+            ('housing application number HA12345678', 'housing application number [key]'),
+            ('housing application reference 12345678', 'housing application reference [key]'),
+            ('housing allocation reference HL12345678', 'housing allocation reference [key]'),
+            ('housing register number HR12345678', 'housing register number [key]'),
+            ('housing waiting list number HW12345678', 'housing waiting list number [key]'),
+            ('housing association reference HS12345678', 'housing association reference [key]'),
+            ('council housing reference CH12345678', 'council housing reference [key]'),
+            ('social housing reference SH12345678', 'social housing reference [key]'),
+            ('council tenancy reference CT12345678', 'council tenancy reference [key]'),
+            ('rent account number RA12345678', 'rent account number [key]'),
+            ('rent account reference 12345678', 'rent account reference [key]'),
+            ('rent book number RB12345678', 'rent book number [key]'),
+            ('rent statement reference RS12345678', 'rent statement reference [key]'),
+            ('landlord registration number LR12345678', 'landlord registration number [key]'),
+            ('landlord accreditation number LA12345678', 'landlord accreditation number [key]'),
+            ('letting agent reference LE12345678', 'letting agent reference [key]'),
+            ('managing agent reference MA12345678', 'managing agent reference [key]'),
+            ('tenant referencing reference TR12345678', 'tenant referencing reference [key]'),
+            ('guarantor reference GU12345678', 'guarantor reference [key]'),
+            ('service charge account number SC12345678', 'service charge account number [key]'),
+            ('ground rent account number GR12345678', 'ground rent account number [key]'),
+            ('homelessness application reference HO12345678', 'homelessness application reference [key]'),
+            ('homelessness case reference 12345678', 'homelessness case reference [key]'),
+            ('temporary accommodation reference TE12345678', 'temporary accommodation reference [key]'),
+            ('temporary accommodation placement number 12345678', 'temporary accommodation placement number [key]'),
+            ('tenancy reference TN12345678', 'tenancy reference [key]'),
+            ('tenancy number 12345678', 'tenancy number [key]'),
+            ('tenancy id TN12345678', 'tenancy id [key]'),
+            ('landlord reference LL12345678', 'landlord reference [key]'),
+            ('landlord id 12345678', 'landlord id [key]'),
+            ('lease reference LS12345678', 'lease reference [key]'),
+            ('lease number 12345678', 'lease number [key]'),
+            ('leaseholder reference LH12345678', 'leaseholder reference [key]'),
+            ('leaseholder id 12345678', 'leaseholder id [key]'),
+            ('freeholder reference FH12345678', 'freeholder reference [key]'),
+            ('freeholder number 12345678', 'freeholder number [key]'),
+            ('guarantor id GU12345678', 'guarantor id [key]'),
+            ('guarantor number 12345678', 'guarantor number [key]'),
+            ('housing reference HU12345678', 'housing reference [key]'),
+            ('housing id 12345678', 'housing id [key]'),
+            ('letting reference LT12345678', 'letting reference [key]'),
+            ('letting number 12345678', 'letting number [key]'),
+            ('tenancy_reference=TN12345678', 'tenancy_reference=[key]'),
+            ('tenancyReference: TN12345678', 'tenancyReference: [key]'),
+            ('housingApplicationNumber: HA12345678', 'housingApplicationNumber: [key]'),
+            ('"tenancy reference": "TN12345678"', '"tenancy reference": "[key]"'),
+            ('tenancy-reference TN12345678', 'tenancy-reference [key]'),
+            ('Tenancy Reference TN12345678', 'Tenancy Reference [key]'),
+            ('tenancy reference tn1234567d', 'tenancy reference [key]'),
+            ('tenancy reference ****-****-5678', 'tenancy reference [key]'),
+            ('rent account number **** **** 5678', 'rent account number [key]'),
+            ('housing application id xx-xx-1234567', 'housing application id [key]'),
+            ('deposit protection certificate ****67890', 'deposit protection certificate [key]'),
+            ('tenancy reference TN12345678.', 'tenancy reference [key].'),
+            ('tenancy reference TN12345678, rent account number RA12345678, housing id HU12345678', 'tenancy reference [key], rent account number [key], housing id [key]'),
+            ('tenancy reference 1234 5678 9012', 'tenancy reference [key]'),
+            ('tenancy agreement reference ab12 cd34 ef56', 'tenancy agreement reference [key]'),
+            ('tenancy agreement reference AB12-CD34-EF56', 'tenancy agreement reference [key]'),
+            ('tenancy reference TN12345678?ref=abc123', 'tenancy reference [key]'),
+            ('tenancy reference TN12345678&ref=abc123', 'tenancy reference [key]'),
+            ('tenancy reference https://example.com/tenancy?id=12345678', 'tenancy reference [url]'),
+            ('tenancy reference john.doe@example.com', 'tenancy reference [address]'),
+            ('tenancy reference www.example.com/tenancy?id=12345678', 'tenancy reference [key]'),
+            ("my tenancy's reference is TN12345678", "my tenancy's reference is [key]"),
+            ("my landlord's id is LL12345678", "my landlord's id is [key]"),
+            ('my housing application’s number is HA12345678', 'my housing application’s number is [key]'),
+            ('rent amount 12345678', 'rent amount 12345678'),
+            ('rent price 12345678', 'rent price 12345678'),
+            ('rent per month 12345678', 'rent per month 12345678'),
+            ('tenancy length 12345678', 'tenancy length 12345678'),
+            ('tenancy duration 12345678', 'tenancy duration 12345678'),
+            ('tenancy start date 12345678', 'tenancy start date 12345678'),
+            ('housing price 12345678', 'housing price 12345678'),
+            ('housing market 12345678', 'housing market 12345678'),
+            ('housing count 12345678', 'housing count 12345678'),
+            ('landlord count 12345678', 'landlord count 12345678'),
+            ('lease term 12345678', 'lease term 12345678'),
+            ('lease years 12345678', 'lease years 12345678'),
+            ('deposit amount 12345678', 'deposit amount 12345678'),
+            ('guarantor count 12345678', 'guarantor count 12345678'),
+            ('housing application count 12345678', 'housing application count 12345678'),
+            ('rent account balance 12345678', 'rent account balance 12345678'),
+            ('my tenancy is 12345678', 'my tenancy is 12345678'),
+            ('my landlord is 12345678', 'my landlord is 12345678'),
+            ('tenancy is pending', 'tenancy is pending'),
+            ('housing is pending', 'housing is pending'),
+            ('tenancy reference 2026', 'tenancy reference 2026'),
+            ('tenancy reference 2026-01-01', 'tenancy reference 2026-01-01'),
+            ('tenancy reference 01/01/2026', 'tenancy reference 01/01/2026'),
+            ('tenant id TE12345678', 'tenant id TE12345678'),
+            ('account number AC12345678', 'account number AC12345678'),
+            ('property reference PR12345678', 'property reference PR12345678'),
+            ('tenancies reference 12345678', 'tenancies reference 12345678'),
+            ('landlordship id 12345678', 'landlordship id 12345678'),
+            ('the tenancy letter came today', 'the tenancy letter came today'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
