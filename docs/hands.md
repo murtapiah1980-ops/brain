@@ -1393,13 +1393,19 @@ the adult boards cannot be put in.
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`). A
 location identifier goes too: one table in `chan/reads.py` names each
-spelling -- a GPS pair (as `[coordinates]`), a what3words triple behind
-its `///` or `what3words.com/` prefix, a plus code and a UK, Canadian and
-Japanese postal code (as `[address]`) -- with its pattern, its flags and
-its label, and one pass takes them all out, after a URL or an email
-holding one has gone whole. Ordinary numbers, dates, prices and dotted
-text that merely look like one stay, a bare three-label hostname such as
-`docs.python.org` among them. Every
+spelling -- a GPS pair (as `[coordinates]`, a sentence-ending full stop
+after it left standing), a what3words triple behind its `///` or
+`what3words.com/` prefix, a plus code in any of its valid full, padded
+or shortened shapes and a UK, Canadian and Japanese postal code (as
+`[address]`) -- with its pattern, its flags and its label, and one pass
+takes them all out, after a URL or an email holding one has gone whole.
+Ordinary numbers, dates, prices and dotted text that merely look like
+one stay, a bare three-label hostname such as `docs.python.org` among
+them; the one exception is a Japanese code's bare form, so a bare
+`ddd-dddd` run is taken out even when it could as easily be a phone or
+order number. Screening reads a post or premise as it read before the
+table took anything out, as well as the text that would leave, so
+taking a location identifier out can never unscreen one. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

@@ -85,31 +85,57 @@ _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral(?:\s+thread)?\s*(?:#\d+)?\s*$|\bth
 #: email, a MAC and an IPv6 literal locally, from one table: each row is
 #: a name, its pattern, its flags and the label it leaves. The patterns
 #: are the ones from my small per-format pull requests: a GPS
-#: pair is precise to four decimal places or more and in range, so a
-#: short or out-of-range decimal pair stands; a what3words triple is
-#: three dictionary words joined by dots only behind its "///" or
-#: "what3words.com/" prefix, so a bare three-label hostname or dotted
-#: phrase ("docs.python.org", "hello.world.again") stands; a plus code
-#: is drawn from its 20-character alphabet, the short form only in the
-#: uppercase it is printed in; a UK
-#: inward code never holds C, I, K, M, O or V and GIR 0AA is its one
-#: special outward code; Canada Post never uses D, F, I, O, Q or U and W
-#: and Z never lead; a Japanese code is three digits, a hyphen and four
-#: digits, with or without the postal mark.
+#: pair is precise to four decimal places or more and in range, the
+#: extrema included ("90.0000,180.0000" goes, "90,180" stands), and a
+#: sentence-ending full stop after the longitude is punctuation, not
+#: part of the pair, so it stays standing after the label; a
+#: what3words triple is three dictionary words joined by dots only
+#: behind its "///" or "what3words.com/" prefix, so a bare three-label
+#: hostname or dotted phrase ("docs.python.org", "hello.world.again")
+#: stands; a plus code is drawn from its 20-character alphabet in a
+#: valid shape only -- a full code (eight characters, the separator,
+#: then no suffix or two to seven more, fifteen digits at most, its
+#: first two characters in the latitude and longitude ranges a full
+#: code can hold), a padded code (two, four or six digits and the
+#: "0" padding up to the separator, nothing after it), or a shortened
+#: code (two, four or six characters before the separator, the same
+#: suffixes as a full code) in the uppercase it is printed in, so a
+#: one-character or over-long suffix, an odd shortened prefix, a
+#: padded code carrying a suffix and a lowercase shortened code all
+#: stand; a UK inward code never holds C, I, K, M, O or V and GIR 0AA
+#: is its one special outward code; Canada Post never uses D, F, I, O,
+#: Q or U and W and Z never lead; a Japanese code is three digits, a
+#: hyphen and four digits, with or without the postal mark -- the
+#: bare form included, so a bare "ddd-dddd" run goes even when it
+#: could as easily be a phone or order number, as docs/hands.md says.
 _LOCATION_IDENTIFIERS = (
     ("GPS coordinates",
-     r"(?<![\d.])[-+]?(?:90(?:\.0{4,})?|[0-8]?\d\.\d{4,})"
+     r"(?<![\d.])[-+]?(?:90\.0{4,}|[0-8]?\d\.\d{4,})"
      r"\s*,\s*"
-     r"[-+]?(?:180(?:\.0{4,})?|1[0-7]\d\.\d{4,}|\d{1,2}\.\d{4,})(?![\d.])",
+     r"[-+]?(?:180\.0{4,}|1[0-7]\d\.\d{4,}|\d{1,2}\.\d{4,})(?!\d|\.\d)",
      0, "[coordinates]"),
     ("what3words",
      r"(?<![\w.])(?:///|what3words\.com/)[^\W\d_]{2,}"
      r"(?:\.[^\W\d_]{2,}){2}(?!\w)(?!\.[^\W\d_])",
      re.IGNORECASE, "[address]"),
     ("plus code",
-     r"(?<![0-9A-Za-z+_])(?:[23456789CFGHJMPQRVWX]{8}\+[23456789CFGHJMPQRVWX]{2,3}"
-     r"|[23456789cfghjmpqrvwx]{8}\+[23456789cfghjmpqrvwx]{2,3}"
-     r"|[23456789CFGHJMPQRVWX]{4}(?:[23456789CFGHJMPQRVWX]{2})?\+[23456789CFGHJMPQRVWX]{2,3})"
+     r"(?<![0-9A-Za-z+_])(?:"
+     # A full code, in either case or mixed: the first character
+     # holds a latitude under 90 and the second a longitude under
+     # 180, or it is no place on Earth and stands.
+     r"[23456789Cc][23456789CFGHJMPQRVcfghjmpqrv]"
+     r"[23456789CFGHJMPQRVWXcfghjmpqrvwx]{6}"
+     r"\+(?:[23456789CFGHJMPQRVWXcfghjmpqrvwx]{2,7})?"
+     # A padded code: two, four or six digits, "0" padding to the
+     # separator, and nothing after it.
+     r"|[23456789Cc][23456789CFGHJMPQRVcfghjmpqrv]"
+     r"(?:0{6}|[23456789CFGHJMPQRVWXcfghjmpqrvwx]{2}0{4}"
+     r"|[23456789CFGHJMPQRVWXcfghjmpqrvwx]{4}0{2})\+"
+     # A shortened code, uppercase only: two, four or six
+     # characters before the separator.
+     r"|[23456789CFGHJMPQRVWX]{2}(?:[23456789CFGHJMPQRVWX]{2}"
+     r"(?:[23456789CFGHJMPQRVWX]{2})?)?"
+     r"\+(?:[23456789CFGHJMPQRVWX]{2,7})?)"
      r"(?![0-9A-Za-z+_])",
      0, "[address]"),
     ("UK postcode",
@@ -187,6 +213,16 @@ class _Text(html.parser.HTMLParser):
 def plain(value: Any) -> str:
     """A comment as plain text: no reply links, no addresses, nothing
     key-like; lines kept, blank runs folded. "" for a non-string."""
+    return _plain(value)
+
+
+def _plain(value: Any, *, _location_identifiers: bool = True) -> str:
+    """plain(), with the location table switchable off for screening
+    alone: with it off, the text as it read before the table took
+    anything out, so a lexicon match inside a span the table removes
+    (a what3words-shaped span holding the only slur, say) still
+    drops the post or premise exactly as it did before the table
+    existed. Only the table's own reading can leave the hand."""
     if not isinstance(value, str):
         return ""
     parser = _Text()
@@ -196,7 +232,8 @@ def plain(value: Any) -> str:
     # Location identifiers go last, after scrub and the email pattern
     # have taken a URL or an email whole, so a dotted triple inside
     # an address is never taken out piecemeal and its domain left.
-    lines = [_take_out_location_identifiers(_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000))))) for line in text.split("\n")]
+    lines = [(_take_out_location_identifiers(line_out) if _location_identifiers else line_out)
+             for line_out in (_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n"))]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
@@ -266,10 +303,19 @@ def _age_hours(at: Any) -> float | None:
     return age if math.isfinite(age) else None
 
 
-def premise(thread: Mapping[str, Any]) -> str:
-    """A thread's subject and its first post, on one line, clipped."""
-    subject = plain(thread.get("sub"))
-    body = " / ".join(line for line in plain(thread.get("com")).split("\n") if line)
+def premise(thread: Mapping[str, Any], *,
+            _location_identifiers: bool = True) -> str:
+    """A thread's subject and its first post, on one line, clipped.
+    With _LOCATION_IDENTIFIERS off, the premise as it read before
+    the location table took anything out, clipped the same way: the
+    projection I screen (see _plain), never a premise that leaves."""
+    subject = _plain(thread.get("sub"),
+                     _location_identifiers=_location_identifiers)
+    body = " / ".join(
+        line for line in _plain(
+            thread.get("com"),
+            _location_identifiers=_location_identifiers).split("\n")
+        if line)
     text = f"{subject}: {body}" if subject and body else subject or body
     return _clip(text, PREMISE_CHARS)
 
@@ -295,6 +341,15 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
         dropped.general += 1
         return None
     text = premise(thread)
+    # I screen the premise as it read before the location table
+    # took anything out, as well as the premise that would leave:
+    # a slur the table removes inside a location span still drops
+    # the premise, and one the table's shortening brings inside
+    # the clip drops it too. Only the masked premise can leave.
+    screened = premise(thread, _location_identifiers=False)
+    if len(screened) >= PREMISE_MIN and hateful(screened):
+        dropped.screened += 1
+        return None
     if len(text) < PREMISE_MIN:
         dropped.empty += 1
         return None
@@ -353,7 +408,14 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
         if not text and not subject:
             dropped.empty += 1
             continue
-        if not clean(f"{subject}\n{text}"):
+        # I screen the post as it read before the location table
+        # took anything out, as well as the post that would leave
+        # (see _shape): taking a location identifier out can never
+        # unscreen a post.
+        screened = (
+            f"{_plain(post.get('sub'), _location_identifiers=False)}\n"
+            f"{_clip(_plain(post.get('com'), _location_identifiers=False), _TEXT_CHARS)}")
+        if not clean(f"{subject}\n{text}") or not clean(screened):
             dropped.screened += 1
             continue
         entry: Json = {"no": post_no, "op": resto == 0}
