@@ -59,11 +59,36 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("meet at 7535100.12 , 4654300.87 ok"),
             "meet at [address] ok")
-        # Glued to a key-like run, the pair is not mine to take out
-        # piecemeal: the whole run stays for the key-like pass.
+        # Glued to a key-like run, the whole run goes with the pair:
+        # leaving it for the key-like pass left the northing standing.
         self.assertEqual(
             reads.plain("abcdefghijklmnopqrstuvwxy7535100.12,4654300.87"),
-            "[redacted].12,4654300.87")
+            "[address]")
+        self.assertEqual(
+            reads.plain("meet at 7535100.12; 4654300.87 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 7535100.12 4654300.87 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 7300000.12, 4500000.87 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 7799999.12, 4699999.87 ok"),
+            "meet at [address] ok")
+        # Just outside my bands, ordinary seven-digit pairs stay.
+        self.assertEqual(
+            reads.plain("meet at 7253510.12, 4654300.87 ok"),
+            "meet at 7253510.12, 4654300.87 ok")
+        self.assertEqual(
+            reads.plain("meet at 7853510.12, 4654300.87 ok"),
+            "meet at 7853510.12, 4654300.87 ok")
+        self.assertEqual(
+            reads.plain("meet at 7535100.12, 4499999.87 ok"),
+            "meet at 7535100.12, 4499999.87 ok")
+        self.assertEqual(
+            reads.plain("meet at 7535100.12, 4700000.87 ok"),
+            "meet at 7535100.12, 4700000.87 ok")
         self.assertEqual(
             reads.plain("room 14 on floor 4"),
             "room 14 on floor 4")
