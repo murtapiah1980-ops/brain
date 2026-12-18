@@ -182,7 +182,11 @@ class PlainTextTest(Scratch):
             ('birth certificate number ****5678 9012', 'birth certificate number [key]'),
             ('birth certificate number 123-456 789', 'birth certificate number [key]'),
             ('birth certificate number https://example.com/records/12345678?ref=abcdef123456', 'birth certificate number [url]'),
-            ('birth certificate number example.com/12345678?ref=abcdef123456', 'birth certificate number example.com/12345678?ref=abcdef123456'),
+            ('birth certificate number example.com/12345678?ref=abcdef123456', 'birth certificate number [key]'),
+            ('birth certificate number www.example.com/records/12345678?ref=abcdef123456', 'birth certificate number [key]'),
+            ('birth certificate number records.example.co.uk:8080/12345678#entry123456', 'birth certificate number [key]'),
+            ('birth certificate number example.com/12345678?ref=abcdef123456 ok', 'birth certificate number [key] ok'),
+            ('birth certificate number example.com', 'birth certificate number example.com'),
             ('birth certificate number is: 12345678', 'birth certificate number is: [key]'),
             ('birth certificate number jane.doe@example.com', 'birth certificate number [address]'),
             ('birth certificate number' + ' ' * 400 + '!', 'birth certificate number !'),
@@ -209,6 +213,18 @@ class PlainTextTest(Scratch):
             ('12345678', '12345678'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
+        # Taking identifiers out does not fold a
+        # line's whitespace: a line with none, and
+        # the spacing outside a taken one, stand
+        # as written.
+        self.assertEqual(
+            reads._take_civil_identifiers(
+                'keep  double   spaces\tand tabs'),
+            'keep  double   spaces\tand tabs')
+        self.assertEqual(
+            reads._take_civil_identifiers(
+                'note  here: birth certificate number 12345678  ok'),
+            'note  here: birth certificate number [key]  ok')
 
 
 class BoardFenceTest(Scratch):
