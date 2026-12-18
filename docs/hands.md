@@ -1391,7 +1391,26 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+probate, wills or estate administration identifier among them: a
+labelled grant of probate, letters of administration, grant of
+representation, district or principal probate registry, probate
+registry, estate administration, administration of estates, wills
+and probate, probate and wills, statutory will, codicil, caveat
+warning, standing search, probate or will search, national will
+register or Inheritance Act claim reference, a probate application,
+case, grant, caveat or file, a letters of administration, grant or
+administration grant application, a will registration, storage,
+deposit or file, an estate administration, estate, executor or
+personal representative account, a residuary, deceased, intestate
+or testate estate, an estate of the deceased, a caveat application
+or entry, an estate or executor file, or a personal representative,
+estate administrator, probate practitioner, will writer, probate,
+executor, executrix, testator, testatrix, caveator, caveat,
+intestacy, intestate or will id leaves as `[key]`, from one table
+in `chan/reads.py`; a probate count, an estate value, a grant
+amount, an estate agent reference and a number with no label are
+not identifiers and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

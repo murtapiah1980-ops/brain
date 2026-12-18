@@ -48,6 +48,312 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Probate, wills and estate
+#: administration identifiers, one
+#: table for the whole family instead
+#: of one pattern per spelling.
+#: scrub.py is frozen, and none of
+#: these shapes reaches its key-like
+#: screen: a probate application, a
+#: grant of probate or an estate
+#: administration account number is a
+#: short run of letters, digits,
+#: hyphens and spaces, so the number a
+#: probate registry, an executor or a
+#: will writer asks for first, and the
+#: handle one deceased person's estate
+#: is filed under, left my hand whole.
+#: Each row is a name, its pattern and
+#: the check its value must pass; a
+#: labelled row keeps its label
+#: ("probate application [key]") and
+#: takes only the value, because the
+#: label is the context a bare shape
+#: lacks: on its own an application
+#: number is just a run of digits, so
+#: there is no bare row (an inheritance
+#: tax reference is the tax family's, a
+#: funeral reference is the funeral
+#: family's, and a lasting power of
+#: attorney is the social care and
+#: court families'). A probate count,
+#: an estate value, a grant amount and
+#: an estate agent reference are not
+#: identifiers and stay. A masked value
+#: ("****-****-5678") and a bracketed
+#: one ("(PB12345678)") are taken too,
+#: so the visible tail does not leave
+#: standing, and a query tail glued to
+#: a value, however long, goes with it,
+#: so no tail is left.
+
+def _is_probate_identifier(value: str) -> bool:
+    # A probate or estate identifier
+    # carries a digit and is at least five
+    # characters of it (a masked tail
+    # counts its mask); a word after the
+    # label ("probate is pending"), a bare
+    # year, a date in either order and a
+    # clock are not one, and a URL or an
+    # address after a label is left for
+    # scrub to take whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL
+        # whole but leaves a bare
+        # www. host, so I take that
+        # one here, query tail and
+        # all.
+        return True
+    core = head.strip("()[]")
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}[-./]\d{1,2}[-./]\d{1,2}", core)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", core)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", core))
+
+
+# A masked value names each of its
+# separator shapes outright -- one run
+# of mask, one separator, one run of
+# mask -- so a long run of stars or
+# blanks cannot backtrack through an
+# optional-separator group.
+_PROBATE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
+              r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
+              r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
+              r"|(?: \d{2,6}){2,5})"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time, each
+# with a single run of spaces, so a
+# long blank after a label cannot
+# backtrack through nested repeats:
+# the word "is", a colon or equals
+# (with the quotes of a pasted JSON
+# pair), or plain spaces.
+_PROBATE_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label is part of
+# the label, not of the value.
+_PROBATE_POSS = r"(?:['\u2019]s)?"
+# The number, id or reference word
+# after the name is what tells a
+# probate application from a probate
+# count, so every row asks for one, or
+# for the compound that names the
+# identifier itself.
+_PROBATE_SUFFIX = (
+    r"(?:(?:[ \t\u00a0_-]+)?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|registration)(?![a-z])){0,2}")
+_PROBATE_SUFFIX1 = _PROBATE_SUFFIX.replace("{0,2}", "{1,3}")
+_PROBATE_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced with any run of
+        # horizontal whitespace, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so an
+        # email after a label still leaves
+        # whole as "[address]" with its local
+        # part intact, and a spaced value's
+        # groups carry a digit, so the words
+        # after it stay. A named scheme or
+        # route first: a grant of probate,
+        # letters of administration, a grant
+        # of representation, the district and
+        # principal probate registries and a
+        # probate registry, estate
+        # administration and the
+        # administration of estates, wills and
+        # probate and probate and wills, a
+        # statutory will, a codicil, a caveat
+        # warning, a standing search, a
+        # probate or will search, a national
+        # will register entry and an
+        # Inheritance Act claim. An
+        # inheritance tax reference is the tax
+        # family's, a funeral reference is the
+        # funeral family's, and a lasting
+        # power of attorney is the social care
+        # and court families', so none is
+        # here.
+        ("named scheme or route",
+         r"\b((?:(?i:district)"
+         r"(?:[ \t\u00a0_-]+)?(?i:probate)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registry)"
+         r"|(?i:principal)"
+         r"(?:[ \t\u00a0_-]+)?(?i:probate)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registry)"
+         r"|(?i:letters)(?:[ \t\u00a0_-]+)?(?i:of)"
+         r"(?:[ \t\u00a0_-]+)?(?i:administration)"
+         r"|(?i:grant)(?:[ \t\u00a0_-]+)?(?i:of)"
+         r"(?:[ \t\u00a0_-]+)?(?i:representation)"
+         r"|(?i:administration)"
+         r"(?:[ \t\u00a0_-]+)?(?i:of)"
+         r"(?:[ \t\u00a0_-]+)?(?i:estates)"
+         r"|(?i:national)(?:[ \t\u00a0_-]+)?(?i:will)"
+         r"(?:[ \t\u00a0_-]+)?(?i:register)"
+         r"|(?i:grant)(?:[ \t\u00a0_-]+)?(?i:of)"
+         r"(?:[ \t\u00a0_-]+)?(?i:probate)"
+         r"|(?i:estate)"
+         r"(?:[ \t\u00a0_-]+)?(?i:administration)"
+         r"|(?i:wills)(?:[ \t\u00a0_-]+)?(?i:and)"
+         r"(?:[ \t\u00a0_-]+)?(?i:probate)"
+         r"|(?i:probate)(?:[ \t\u00a0_-]+)?(?i:and)"
+         r"(?:[ \t\u00a0_-]+)?(?i:wills)"
+         r"|(?i:probate)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registry)"
+         r"|(?i:inheritance)(?:[ \t\u00a0_-]+)?(?i:act)"
+         r"(?:[ \t\u00a0_-]+)?(?i:claim)"
+         r"|(?i:caveat)(?:[ \t\u00a0_-]+)?(?i:warning)"
+         r"|(?i:standing)(?:[ \t\u00a0_-]+)?(?i:search)"
+         r"|(?i:probate)(?:[ \t\u00a0_-]+)?(?i:search)"
+         r"|(?i:will)(?:[ \t\u00a0_-]+)?(?i:search)"
+         r"|(?i:statutory)(?:[ \t\u00a0_-]+)?(?i:will)"
+         r"|(?i:codicil)"
+         r")"
+         + _PROBATE_POSS + _PROBATE_SUFFIX
+         + _PROBATE_SEP + r")"
+         + _PROBATE_VALUE,
+         _is_probate_identifier),
+        # The compounds that name the
+        # identifier itself: a probate
+        # application, case, grant, caveat or
+        # file; a letters of administration
+        # application; a grant or
+        # administration grant application; a
+        # will registration, storage, deposit
+        # or file; an estate administration,
+        # estate, executor or personal
+        # representative account; a residuary,
+        # deceased, intestate or testate
+        # estate entry; an estate of the
+        # deceased entry; a caveat application
+        # or entry; and an estate or executor
+        # file. An estate agent reference is
+        # the property family's, so it is not
+        # here.
+        ("probate and estate entry",
+         r"\b((?:(?i:letters)(?:[ \t\u00a0_-]+)?(?i:of)"
+         r"(?:[ \t\u00a0_-]+)?(?i:administration)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:estate)"
+         r"(?:[ \t\u00a0_-]+)?(?i:administration)"
+         r"(?:[ \t\u00a0_-]+)?(?i:account)"
+         r"|(?i:personal)"
+         r"(?:[ \t\u00a0_-]+)?(?i:representative)"
+         r"(?:[ \t\u00a0_-]+)?(?i:account)"
+         r"|(?i:estate)(?:[ \t\u00a0_-]+)?(?i:of)"
+         r"(?:[ \t\u00a0_-]+)?(?i:the)"
+         r"(?:[ \t\u00a0_-]+)?(?i:deceased)"
+         r"|(?i:probate)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:probate)(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"|(?i:probate)(?:[ \t\u00a0_-]+)?(?i:grant)"
+         r"|(?i:probate)(?:[ \t\u00a0_-]+)?(?i:caveat)"
+         r"|(?i:probate)(?:[ \t\u00a0_-]+)?(?i:file)"
+         r"|(?i:grant)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:administration)"
+         r"(?:[ \t\u00a0_-]+)?(?i:grant)"
+         r"|(?i:will)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registration)"
+         r"|(?i:will)(?:[ \t\u00a0_-]+)?(?i:storage)"
+         r"|(?i:will)(?:[ \t\u00a0_-]+)?(?i:deposit)"
+         r"|(?i:will)(?:[ \t\u00a0_-]+)?(?i:file)"
+         r"|(?i:estate)(?:[ \t\u00a0_-]+)?(?i:account)"
+         r"|(?i:executor)"
+         r"(?:[ \t\u00a0_-]+)?(?i:account)"
+         r"|(?i:residuary)"
+         r"(?:[ \t\u00a0_-]+)?(?i:estate)"
+         r"|(?i:deceased)(?:[ \t\u00a0_-]+)?(?i:estate)"
+         r"|(?i:intestate)"
+         r"(?:[ \t\u00a0_-]+)?(?i:estate)"
+         r"|(?i:testate)(?:[ \t\u00a0_-]+)?(?i:estate)"
+         r"|(?i:caveat)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:caveat)(?:[ \t\u00a0_-]+)?(?i:entry)"
+         r"|(?i:estate)(?:[ \t\u00a0_-]+)?(?i:file)"
+         r"|(?i:executor)(?:[ \t\u00a0_-]+)?(?i:file)"
+         r")"
+         + _PROBATE_POSS + _PROBATE_SUFFIX
+         + _PROBATE_SEP + r")"
+         + _PROBATE_VALUE,
+         _is_probate_identifier),
+        # The bare nouns need their id or
+        # reference word: "my executor is
+        # 12345678" is a value, not an
+        # executor, and a probate count is not
+        # a probate reference, so this row
+        # asks for one: a personal
+        # representative, estate
+        # administrator, probate practitioner,
+        # will writer, probate, executor,
+        # executrix, testator, testatrix,
+        # caveator, caveat, intestacy,
+        # intestate or will id, number or
+        # reference.
+        ("probate and estate identifier",
+         r"\b((?:(?i:personal)"
+         r"(?:[ \t\u00a0_-]+)?(?i:representative)"
+         r"|(?i:estate)"
+         r"(?:[ \t\u00a0_-]+)?(?i:administrator)"
+         r"|(?i:probate)"
+         r"(?:[ \t\u00a0_-]+)?(?i:practitioner)"
+         r"|(?i:will)(?:[ \t\u00a0_-]+)?(?i:writer)"
+         r"|(?i:probate)"
+         r"|(?i:executor)"
+         r"|(?i:executrix)"
+         r"|(?i:testator)"
+         r"|(?i:testatrix)"
+         r"|(?i:caveator)"
+         r"|(?i:caveat)"
+         r"|(?i:intestacy)"
+         r"|(?i:intestate)"
+         r"|(?i:will)"
+         r")"
+         + _PROBATE_POSS + _PROBATE_SUFFIX1
+         + _PROBATE_SEP + r")"
+         + _PROBATE_VALUE,
+         _is_probate_identifier),
+    )
+)
+
+
+def _take_probate_identifiers(line: str) -> str:
+    """LINE with every probate, wills and estate administration identifier in
+    _PROBATE_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _PROBATE_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +419,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_probate_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

@@ -103,6 +103,136 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_probate_wills_and_estate_administration_identifiers_are_taken_out_from_one_table(self):
+        # A probate application, a grant of
+        # probate or an estate
+        # administration account number is a
+        # short run of letters, digits,
+        # hyphens and spaces, so none of the
+        # family reaches scrub's key-like
+        # screen and the number a probate
+        # registry, an executor or a will
+        # writer asks for first, and the
+        # handle one deceased person's
+        # estate is filed under, left whole.
+        # I take every spelling out from one
+        # table; the label is what tells a
+        # real one from a lookalike -- a
+        # probate count, an estate value, a
+        # grant amount, an estate agent
+        # reference -- which stays standing.
+        # The examples are built, not
+        # anyone's real numbers.
+        for text, expected in (
+            ('district probate registry reference PB12345678', 'district probate registry reference [key]'),
+            ('principal probate registry reference 12345678', 'principal probate registry reference [key]'),
+            ('letters of administration reference PB12345678', 'letters of administration reference [key]'),
+            ('grant of representation reference 12345678', 'grant of representation reference [key]'),
+            ('administration of estates reference PB12345678', 'administration of estates reference [key]'),
+            ('national will register reference 12345678', 'national will register reference [key]'),
+            ('grant of probate reference PB12345678', 'grant of probate reference [key]'),
+            ('estate administration reference 12345678', 'estate administration reference [key]'),
+            ('wills and probate reference PB12345678', 'wills and probate reference [key]'),
+            ('probate and wills reference 12345678', 'probate and wills reference [key]'),
+            ('probate registry reference PB12345678', 'probate registry reference [key]'),
+            ('inheritance act claim reference 12345678', 'inheritance act claim reference [key]'),
+            ('caveat warning reference PB12345678', 'caveat warning reference [key]'),
+            ('standing search reference 12345678', 'standing search reference [key]'),
+            ('probate search reference PB12345678', 'probate search reference [key]'),
+            ('will search reference 12345678', 'will search reference [key]'),
+            ('statutory will reference PB12345678', 'statutory will reference [key]'),
+            ('codicil reference 12345678', 'codicil reference [key]'),
+            ('letters of administration application reference PB12345678', 'letters of administration application reference [key]'),
+            ('estate administration account reference 12345678', 'estate administration account reference [key]'),
+            ('personal representative account reference PB12345678', 'personal representative account reference [key]'),
+            ('estate of the deceased reference 12345678', 'estate of the deceased reference [key]'),
+            ('probate application reference PB12345678', 'probate application reference [key]'),
+            ('probate case reference 12345678', 'probate case reference [key]'),
+            ('probate grant reference PB12345678', 'probate grant reference [key]'),
+            ('probate caveat reference 12345678', 'probate caveat reference [key]'),
+            ('probate file reference PB12345678', 'probate file reference [key]'),
+            ('grant application reference 12345678', 'grant application reference [key]'),
+            ('administration grant reference PB12345678', 'administration grant reference [key]'),
+            ('will registration reference 12345678', 'will registration reference [key]'),
+            ('will storage reference PB12345678', 'will storage reference [key]'),
+            ('will deposit reference 12345678', 'will deposit reference [key]'),
+            ('will file reference PB12345678', 'will file reference [key]'),
+            ('estate account reference 12345678', 'estate account reference [key]'),
+            ('executor account reference PB12345678', 'executor account reference [key]'),
+            ('residuary estate reference 12345678', 'residuary estate reference [key]'),
+            ('deceased estate reference PB12345678', 'deceased estate reference [key]'),
+            ('intestate estate reference 12345678', 'intestate estate reference [key]'),
+            ('testate estate reference PB12345678', 'testate estate reference [key]'),
+            ('caveat application reference 12345678', 'caveat application reference [key]'),
+            ('caveat entry reference PB12345678', 'caveat entry reference [key]'),
+            ('estate file reference 12345678', 'estate file reference [key]'),
+            ('executor file reference PB12345678', 'executor file reference [key]'),
+            ('personal representative reference 12345678', 'personal representative reference [key]'),
+            ('estate administrator reference PB12345678', 'estate administrator reference [key]'),
+            ('probate practitioner reference 12345678', 'probate practitioner reference [key]'),
+            ('will writer reference PB12345678', 'will writer reference [key]'),
+            ('probate reference 12345678', 'probate reference [key]'),
+            ('executor reference PB12345678', 'executor reference [key]'),
+            ('executrix reference 12345678', 'executrix reference [key]'),
+            ('testator reference PB12345678', 'testator reference [key]'),
+            ('testatrix reference 12345678', 'testatrix reference [key]'),
+            ('caveator reference PB12345678', 'caveator reference [key]'),
+            ('caveat reference 12345678', 'caveat reference [key]'),
+            ('intestacy reference PB12345678', 'intestacy reference [key]'),
+            ('intestate reference 12345678', 'intestate reference [key]'),
+            ('will reference PB12345678', 'will reference [key]'),
+            ('probate application reference: PB12345678', 'probate application reference: [key]'),
+            ('probate application reference=PB12345678', 'probate application reference=[key]'),
+            ('the probate application reference is PB12345678', 'the probate application reference is [key]'),
+            ('"probateApplicationReference": "PB12345678"', '"probateApplicationReference": "[key]"'),
+            ('probate_application_reference PB12345678', 'probate_application_reference [key]'),
+            ('probate-application-reference PB12345678', 'probate-application-reference [key]'),
+            ('Probate Application Reference PB12345678', 'Probate Application Reference [key]'),
+            ('probate\tapplication\treference PB12345678', 'probate application reference [key]'),
+            ('probate  application  reference   PB12345678', 'probate application reference [key]'),
+            ('probate\xa0application\xa0reference PB12345678', 'probate application reference [key]'),
+            ('probate application reference 1234 5678 9012', 'probate application reference [key]'),
+            ('probate application reference ab12 cd34 ef56', 'probate application reference [key]'),
+            ('probate application reference AB CD1234 EF56', 'probate application reference [key]'),
+            ('probate application reference AB 1234 5678', 'probate application reference [key]'),
+            ('probate application reference PB-1234-5678', 'probate application reference [key]'),
+            ('probate application reference (PB12345678)', 'probate application reference [key]'),
+            ('probate application reference [PB12345678]', 'probate application reference [key]'),
+            ('probate application reference ****-****-5678', 'probate application reference [key]'),
+            ('probate application reference **** **** 5678', 'probate application reference [key]'),
+            ('probate application reference xxxx-xxxx-5678', 'probate application reference [key]'),
+            ('probate application reference PB12345678?ref=abc123', 'probate application reference [key]'),
+            ('probate application reference PB12345678&ref=abc123', 'probate application reference [key]'),
+            ('probate application reference PB12345678?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'probate application reference [key]'),
+            ('probate application reference https://example.com/case?id=12345678', 'probate application reference [url]'),
+            ('probate application reference john.doe@example.com', 'probate application reference [address]'),
+            ('probate application reference www.example.com/case?id=12345678', 'probate application reference [key]'),
+            ('probate application reference www.example.com/case?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'probate application reference [key]'),
+            ("my probate application's reference is PB12345678", "my probate application's reference is [key]"),
+            ('probate count 12345678', 'probate count 12345678'),
+            ('estate value 12345678', 'estate value 12345678'),
+            ('grant amount 12345678', 'grant amount 12345678'),
+            ('estate agent reference 12345678', 'estate agent reference 12345678'),
+            ('my executor is 12345678', 'my executor is 12345678'),
+            ('probate is pending', 'probate is pending'),
+            ('probate application is pending', 'probate application is pending'),
+            ('probate application 2026', 'probate application 2026'),
+            ('probate application 2026-01-01', 'probate application 2026-01-01'),
+            ('probate application 2026/01/01', 'probate application 2026/01/01'),
+            ('probate application 01/01/2026', 'probate application 01/01/2026'),
+            ('probate application (2026/01/01)', 'probate application (2026/01/01)'),
+            ('case number 12345678', 'case number 12345678'),
+            ('inheritance tax reference 12345678', 'inheritance tax reference 12345678'),
+            ('funeral reference 12345678', 'funeral reference 12345678'),
+            ('death certificate reference 12345678', 'death certificate reference 12345678'),
+            ('lasting power of attorney reference 12345678', 'lasting power of attorney reference 12345678'),
+            ('tenancy reference 12345678', 'tenancy reference 12345678'),
+            ('the probate team came today', 'the probate team came today'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
