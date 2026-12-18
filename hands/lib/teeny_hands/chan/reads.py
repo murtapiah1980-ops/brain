@@ -113,6 +113,10 @@ def _is_licensing_identifier(value: str) -> bool:
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
             and not re.fullmatch(
+                r"\d{4}[ \t\u00a0]+\d{1,2}[ \t\u00a0]+\d{1,2}", head)
+            and not re.fullmatch(
+                r"\d{1,2}[ \t\u00a0]+\d{1,2}[ \t\u00a0]+\d{2,4}", head)
+            and not re.fullmatch(
                 r"\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?"
                 r"(Z|[+-]\d{2}:?\d{2})?", head)
             and not re.fullmatch(
@@ -128,20 +132,20 @@ def _is_licensing_identifier(value: str) -> bool:
 # blanks cannot backtrack through an
 # optional-separator group.
 _LICENSING_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
-              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
-              r"[- ][A-Za-z0-9]{3,}"
-              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
-              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}(?:(?:-|[ \t\u00a0]+)[*•]{2,}){0,2}"
+              r"(?:-|[ \t\u00a0]+)[A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:(?:-|[ \t\u00a0]+)[xX]{2,}){0,2}"
+              r"(?:-|[ \t\u00a0]+)[A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?:[ \t\u00a0]+\d{3,6}){1,4}"
+              r"|\d{1,6}(?:[ \t\u00a0]+\d{1,6}){1,4}"
               r"|(?!(?i:fees?)(?![A-Za-z]))"
               r"(?:[A-Za-z]|[A-Za-z0-9]{2,6})"
               r"(?:[ \t\u00a0]+(?=[A-Za-z0-9]*\d)"
-              r"[A-Za-z0-9]{2,6}){1,5}"
+              r"[A-Za-z0-9]{1,6}){1,5}"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+/-]{1,60})?"
+              r"(?:[?&][A-Za-z0-9=&%._~+/-]+)?"
               r"(?![A-Za-z0-9:/@_?&=%+-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
@@ -415,13 +419,28 @@ class _Text(html.parser.HTMLParser):
 def plain(value: Any) -> str:
     """A comment as plain text: no reply links, no addresses, nothing
     key-like; lines kept, blank runs folded. "" for a non-string."""
+    return _plain(value)
+
+
+def _plain(value: Any, *, take_licensing: bool = True) -> str:
+    # take_licensing=False is the screening reading only: the guard and
+    # the slur filter must see a post as they did before a licensing
+    # value was masked for display, or masking would hide their only
+    # match and a post they dropped would leave instead. That reading
+    # is never returned; what leaves is always plain()'s.
     if not isinstance(value, str):
         return ""
     parser = _Text()
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_licensing_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    lines = []
+    for line in text.split("\n"):
+        line = _EMBEDDED.sub("[host]", line)
+        if take_licensing:
+            line = _take_licensing_identifiers(line)
+        lines.append(_MAC.sub("[address]", _IPV6.sub(
+            "[host]", _EMAIL.sub("[address]", scrub(line, 10_000)))))
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
@@ -493,8 +512,16 @@ def _age_hours(at: Any) -> float | None:
 
 def premise(thread: Mapping[str, Any]) -> str:
     """A thread's subject and its first post, on one line, clipped."""
-    subject = plain(thread.get("sub"))
-    body = " / ".join(line for line in plain(thread.get("com")).split("\n") if line)
+    return _premise(thread)
+
+
+def _premise(thread: Mapping[str, Any], *,
+             take_licensing: bool = True) -> str:
+    subject = _plain(thread.get("sub"), take_licensing=take_licensing)
+    body = " / ".join(
+        line for line in _plain(thread.get("com"),
+                                take_licensing=take_licensing).split("\n")
+        if line)
     text = f"{subject}: {body}" if subject and body else subject or body
     return _clip(text, PREMISE_CHARS)
 
@@ -523,7 +550,10 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
     if len(text) < PREMISE_MIN:
         dropped.empty += 1
         return None
-    if hateful(text):
+    # Screen the premise before its licensing value is masked (see
+    # _plain): the slur filter's decision is the one it made at base,
+    # and only the masked premise above can leave.
+    if hateful(_premise(thread, take_licensing=False)):
         dropped.screened += 1
         return None
     replies = thread.get("replies")
@@ -578,7 +608,11 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
         if not text and not subject:
             dropped.empty += 1
             continue
-        if not clean(f"{subject}\n{text}"):
+        # Screen the post before its licensing value is masked (see
+        # _plain): the guard's drop-and-count decision is the one it
+        # made at base, and only the masked text above can leave.
+        if not clean(f"{_plain(post.get('sub'), take_licensing=False)}\n"
+                     f"{_clip(_plain(post.get('com'), take_licensing=False), _TEXT_CHARS)}"):
             dropped.screened += 1
             continue
         entry: Json = {"no": post_no, "op": resto == 0}

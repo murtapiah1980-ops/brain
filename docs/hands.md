@@ -1413,8 +1413,10 @@ house to house or charity collection licence, or a licensing,
 taxi, pavement, scrap metal, street trading or market trader id
 leaves as `[key]`, from one table in `chan/reads.py`; a licence
 fee, a premises count, a taxi fare and a number with no label
-are not identifiers and stay. Every
-post is screened by the guard's lexicon at its strictest
+are not identifiers and stay. Screening reads a post or premise
+before a licensing value is masked, so masking never hides a match
+from the guard or the slur filter; only the masked text leaves.
+Every post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
 (`dropped.screened`). A premise is dropped only for a slur

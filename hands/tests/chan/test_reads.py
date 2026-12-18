@@ -209,6 +209,11 @@ class PlainTextTest(Scratch):
             ('premises licence number: L 123456', 'premises licence number: [key]'),
             ('premises licence number: LN\u00a0123456', 'premises licence number: [key]'),
             ('premises licence number: LN  123456', 'premises licence number: [key]'),
+            ('premises licence L 123456 7', 'premises licence [key]'),
+            ('premises licence L 123456 7 people came', 'premises licence [key] people came'),
+            ('premises licence 123 456 7', 'premises licence [key]'),
+            ('premises licence 123456 7', 'premises licence [key]'),
+            ('premises licence 1 23456', 'premises licence [key]'),
             ('HMO licence #123456', 'HMO licence #[key]'),
             ('taxi #123456', 'taxi #[key]'),
             ('premises licence number #123456', 'premises licence number #[key]'),
@@ -218,11 +223,18 @@ class PlainTextTest(Scratch):
             ('premises licence PL-1234-5678', 'premises licence [key]'),
             ('premises licence ****-****-5678', 'premises licence [key]'),
             ('premises licence **** **** 5678', 'premises licence [key]'),
+            ('premises licence ****\u00a05678', 'premises licence [key]'),
+            ('premises licence ****\t5678', 'premises licence [key]'),
+            ('premises licence ****  5678', 'premises licence [key]'),
+            ('premises licence **** ****\t5678', 'premises licence [key]'),
+            ('premises licence ****\u00a0****  5678', 'premises licence [key]'),
             ('premises licence xxxx-xxxx-5678', 'premises licence [key]'),
             ('premises licence PL12345678?ref=abc123', 'premises licence [key]'),
             ('premises licence PL12345678&ref=abc123', 'premises licence [key]'),
             ('premises licence PL123456&ref=abcdefghijklmnopqrstuvwxyz', 'premises licence [key]'),
             ('premises licence PL123456?note=a/b', 'premises licence [key]'),
+            ('premises licence PL123456?ref=' + 'a/' * 29, 'premises licence [key]'),
+            ('premises licence PL123456&ref=' + 'a/' * 40, 'premises licence [key]'),
             ('premises licence ab1234+tag@example.test', 'premises licence [address]'),
             ('premises licence https://example.com/case?id=12345678', 'premises licence [url]'),
             ('premises licence john.doe@example.com', 'premises licence [address]'),
@@ -231,6 +243,10 @@ class PlainTextTest(Scratch):
             ('my hmo licence’s reference is HM12345678', 'my hmo licence’s reference is [key]'),
             ('licence fee 12345678', 'licence fee 12345678'),
             ('premises licence fee 123456', 'premises licence fee 123456'),
+            ('premises licence fee 123456 7', 'premises licence fee 123456 7'),
+            ('premises licence LN 123456 a', 'premises licence [key] a'),
+            ('premises licence 2026 1 1', 'premises licence 2026 1 1'),
+            ('premises licence 1 1 2026', 'premises licence 1 1 2026'),
             ('hmo licence fee 123456', 'hmo licence fee 123456'),
             ('premises count 12345678', 'premises count 12345678'),
             ('taxi fare 12345678', 'taxi fare 12345678'),
@@ -354,6 +370,22 @@ class CatalogTest(Scratch):
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertNotIn("nazi", json.dumps(got))
 
+    def test_a_slur_inside_a_masked_licensing_value_still_drops_the_premise(self):
+        # Masking a licensing value for display must not hide the slur
+        # filter's only match: I screen the premise before the value is
+        # masked, and only the masked premise can leave. A clean value
+        # in the same shape is a premise, masked.
+        self.catalog(
+            "x",
+            op(1, com="premises licence nazi 123456 and the moon base under the ice is real"),
+            op(2, com="premises licence LN 123456 and the moon base under the ice is real"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [2])
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertIn("premises licence [key]", got["threads"][0]["premise"])
+        self.assertNotIn("nazi", json.dumps(got))
+        self.assertEqual([s["no"] for s in reads.sparks("x", 2, seed="s")["sparks"]], [2])
+
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
         # 2026-11-22: premises were screened by the whole lexicon at its
         # strictest, and the studio's sparks came through thin. Only a slur
@@ -415,6 +447,24 @@ class ThreadTest(Scratch):
         got = reads.thread("x", 7, 20)
         self.assertEqual([p["no"] for p in got["posts"]], [7, 8, 11])
         self.assertEqual(got["dropped"], {"screened": 1, "empty": 1, "pinned": 0, "general": 0})
+
+    def test_a_guard_match_inside_a_masked_licensing_value_still_drops_the_post(self):
+        # Masking a licensing value for display must not hide the
+        # guard's only match: I screen the post before the value is
+        # masked, and only the masked text can leave. A clean value in
+        # the same shape is a post, masked.
+        self.thread("x", 7,
+                    op(7, com="my fridge hums in morse code"),
+                    {"no": 8, "resto": 7, "time": int(T0),
+                     "com": "premises licence retard 123456 and the fridge hums"},
+                    {"no": 9, "resto": 7, "time": int(T0),
+                     "com": "premises licence LN 123456 and the fridge hums"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [7, 9])
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertEqual(got["posts"][1]["text"],
+                         "premises licence [key] and the fridge hums")
+        self.assertNotIn("retard", json.dumps(got))
 
     def test_only_this_threads_numbered_posts_leave_the_hand(self):
         # The catalog already refuses a bool or out-of-range thread number;
