@@ -90,7 +90,7 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: tail glued to a value goes with
 #: it, so no tail is left.
 
-def _is_tenancy_identifier(value: str) -> bool:
+def _is_tenancy_identifier(value: str, label: str = "") -> bool:
     # A tenancy or housing
     # identifier carries a digit and
     # is at least five characters of
@@ -113,9 +113,21 @@ def _is_tenancy_identifier(value: str) -> bool:
     compact = [ch for ch in head if ch.isalnum()]
     masked = any(ch in "*\u2022" for ch in head)
     return ((5 <= len(compact) <= 32
-             or (masked and 3 <= len(compact) <= 32))
+             or (masked and 3 <= len(compact) <= 32)
+             or (re.fullmatch(r"[\d \t/-]+", head)
+                 and 5 <= len(compact) <= 64))
             and any(ch.isdigit() for ch in compact)
-            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(r"\d{4}[-/.]\d{2}[-/.]\d{2}", head)
+            # A decimal amount after a compound label with no
+            # identifier suffix ("tenancy deposit 12345.67") is
+            # money, not an identifier; an explicit suffix
+            # ("rent account number ...") still names one.
+            and not (re.fullmatch(r"\d+\.\d{1,2}", head)
+                     and not re.search(
+                         r"(?:(?i:number|reference|registration|code)"
+                         r"|\b(?i:no|id|ref)\b|#)"
+                         r"[\"']?\s*(?:[:=]\s*[\"']?|is\s+[\"']?"
+                         r"|\s*[\"']?)$", label))
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
@@ -129,15 +141,15 @@ def _is_tenancy_identifier(value: str) -> bool:
 # through an optional-separator
 # group.
 _TENANCY_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
-              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
-              r"[- ][A-Za-z0-9]{3,}"
-              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
-              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}(?:(?:-|[ \t]+)[*•]{2,}){0,2}"
+              r"(?:-|[ \t]+)[A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:(?:-|[ \t]+)[xX]{2,}){0,2}"
+              r"(?:-|[ \t]+)[A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
-              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|\d{2,}(?:[/-]\d+){1,}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?:[ \t]+\d+){1,}"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"(?:[ \t]+(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
               r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
@@ -296,7 +308,8 @@ def _take_tenancy_identifiers(line: str) -> str:
     for _name, pattern, check in _TENANCY_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
             return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
+                    if check(match.group(2), match.group(1))
+                    else match.group(0))
         line = pattern.sub(out, line)
     return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
