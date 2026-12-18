@@ -178,7 +178,17 @@ _RESEARCH_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
               r"(?:[?&][A-Za-z0-9=&%._~+/@:,#?-]++)?"
-              r"(?![A-Za-z0-9:/@_+?&=%-])(?!\.[A-Za-z0-9])")
+              r"(?![A-Za-z0-9:/@_+?&=%-])(?!\.[A-Za-z0-9])"
+              # A scheme URL glued straight
+              # after the label ("participant
+              # id abc123.://host/path") is
+              # not an identifier with a tail:
+              # taking the digit-bearing
+              # prefix would leave the rest
+              # schemeless for scrub, so I
+              # refuse the value and scrub
+              # takes the whole URL.
+              r"(?![A-Za-z0-9._~+/@:,#?&-]*://)")
 # One separator shape at a time, each
 # with a single run of spaces, so a
 # long blank after a label cannot
@@ -353,7 +363,7 @@ def _take_research_identifiers(line: str) -> str:
             # of the identifier: the
             # spaced shape joins it, so
             # I hand the trailing pure
-            # digit groups back only
+            # digit group back only
             # when a count word right
             # after the value ("enrolled",
             # "participants") says they
@@ -372,16 +382,22 @@ def _take_research_identifiers(line: str) -> str:
                         r"|subjects?|volunteers?|respondents?"
                         r"|attendees?|people|cases?)\b",
                         after, re.IGNORECASE):
-                while (len(groups) > 1
-                       and groups[-1].isdigit()
-                       and any(ch.isalpha()
-                               for ch in " ".join(groups[:-1]))
-                       and check(" ".join(groups[:-1]))):
-                    kept.insert(0, groups.pop())
+                # At most the one group the
+                # count word names comes
+                # back; any earlier numeric
+                # groups are the identifier's
+                # own, and a query tail glued
+                # to the count is dropped with
+                # the value, not handed back.
+                if (len(groups) > 1
+                        and groups[-1].isdigit()
+                        and any(ch.isalpha()
+                                for ch in " ".join(groups[:-1]))
+                        and check(" ".join(groups[:-1]))):
+                    kept.append(groups.pop())
             if kept:
                 return (match.group(1) + "[key] "
-                        + " ".join(kept)
-                        + (sep + tail if sep else ""))
+                        + " ".join(kept))
             return match.group(1) + "[key]"
         line = pattern.sub(out, line)
     return line
