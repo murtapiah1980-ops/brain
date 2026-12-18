@@ -103,6 +103,133 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_food_hygiene_and_food_safety_identifiers_are_taken_out_from_one_table(self):
+        # A food business registration, a
+        # food hygiene inspection or a food
+        # recall number is a short run of
+        # letters, digits, hyphens and
+        # spaces, so none of the family
+        # reaches scrub's key-like screen
+        # and the number a food hygiene or
+        # food safety team asks for first,
+        # and the handle one registration,
+        # inspection or recall is filed
+        # under, left whole. I take every
+        # spelling out from one table; the
+        # label is what tells a real one
+        # from a lookalike -- a food hygiene
+        # count, a food recall count, a
+        # hygiene rating score -- which
+        # stays standing. The examples are
+        # built, not anyone's real numbers.
+        for text, expected in (
+            ('food standards agency reference FH12345678', 'food standards agency reference [key]'),
+            ('food hygiene rating reference 12345678', 'food hygiene rating reference [key]'),
+            ('safer food better business reference FH12345678', 'safer food better business reference [key]'),
+            ('food safety management reference 12345678', 'food safety management reference [key]'),
+            ('haccp reference FH12345678', 'haccp reference [key]'),
+            ('natasha law reference 12345678', 'natasha law reference [key]'),
+            ('border control post reference FH12345678', 'border control post reference [key]'),
+            ('approved establishment reference 12345678', 'approved establishment reference [key]'),
+            ('slaughterhouse reference FH12345678', 'slaughterhouse reference [key]'),
+            ('abattoir reference 12345678', 'abattoir reference [key]'),
+            ('hygiene improvement notice reference FH12345678', 'hygiene improvement notice reference [key]'),
+            ('remedial action notice reference 12345678', 'remedial action notice reference [key]'),
+            ('emergency prohibition order reference FH12345678', 'emergency prohibition order reference [key]'),
+            ('hygiene emergency prohibition notice reference 12345678', 'hygiene emergency prohibition notice reference [key]'),
+            ('food hygiene emergency prohibition reference FH12345678', 'food hygiene emergency prohibition reference [key]'),
+            ('food business registration reference 12345678', 'food business registration reference [key]'),
+            ('food premises registration reference FH12345678', 'food premises registration reference [key]'),
+            ('mobile food business reference 12345678', 'mobile food business reference [key]'),
+            ('food business operator reference FH12345678', 'food business operator reference [key]'),
+            ('food establishment reference 12345678', 'food establishment reference [key]'),
+            ('food approval reference FH12345678', 'food approval reference [key]'),
+            ('food hygiene inspection reference 12345678', 'food hygiene inspection reference [key]'),
+            ('food safety inspection reference FH12345678', 'food safety inspection reference [key]'),
+            ('hygiene inspection reference 12345678', 'hygiene inspection reference [key]'),
+            ('meat inspection reference FH12345678', 'meat inspection reference [key]'),
+            ('food hygiene certificate reference 12345678', 'food hygiene certificate reference [key]'),
+            ('food recall reference FH12345678', 'food recall reference [key]'),
+            ('food alert reference 12345678', 'food alert reference [key]'),
+            ('food poisoning case reference FH12345678', 'food poisoning case reference [key]'),
+            ('food complaint reference 12345678', 'food complaint reference [key]'),
+            ('food contamination reference FH12345678', 'food contamination reference [key]'),
+            ('food fraud case reference 12345678', 'food fraud case reference [key]'),
+            ('food crime case reference FH12345678', 'food crime case reference [key]'),
+            ('allergen labelling reference 12345678', 'allergen labelling reference [key]'),
+            ('allergen labeling reference FH12345678', 'allergen labeling reference [key]'),
+            ('food labelling reference 12345678', 'food labelling reference [key]'),
+            ('food labeling reference FH12345678', 'food labeling reference [key]'),
+            ('food import reference 12345678', 'food import reference [key]'),
+            ('meat hygiene reference FH12345678', 'meat hygiene reference [key]'),
+            ('dairy hygiene reference 12345678', 'dairy hygiene reference [key]'),
+            ('restaurant hygiene reference FH12345678', 'restaurant hygiene reference [key]'),
+            ('takeaway hygiene reference 12345678', 'takeaway hygiene reference [key]'),
+            ('food sampling reference FH12345678', 'food sampling reference [key]'),
+            ('food hygiene reference 12345678', 'food hygiene reference [key]'),
+            ('food safety reference FH12345678', 'food safety reference [key]'),
+            ('food business reference 12345678', 'food business reference [key]'),
+            ('food premises reference FH12345678', 'food premises reference [key]'),
+            ('food standards reference 12345678', 'food standards reference [key]'),
+            ('hygiene rating reference FH12345678', 'hygiene rating reference [key]'),
+            ('food poisoning reference 12345678', 'food poisoning reference [key]'),
+            ('allergen reference FH12345678', 'allergen reference [key]'),
+            ('catering reference 12345678', 'catering reference [key]'),
+            ('street food reference FH12345678', 'street food reference [key]'),
+            ('food vendor reference 12345678', 'food vendor reference [key]'),
+            ('food recall reference: FH12345678', 'food recall reference: [key]'),
+            ('food recall reference=FH12345678', 'food recall reference=[key]'),
+            ('the food recall reference is FH12345678', 'the food recall reference is [key]'),
+            ('"foodRecallReference": "FH12345678"', '"foodRecallReference": "[key]"'),
+            ('food_recall_reference FH12345678', 'food_recall_reference [key]'),
+            ('food-recall-reference FH12345678', 'food-recall-reference [key]'),
+            ('Food Recall Reference FH12345678', 'Food Recall Reference [key]'),
+            ('food\trecall\treference FH12345678', 'food recall reference [key]'),
+            ('food  recall  reference   FH12345678', 'food recall reference [key]'),
+            ('food\xa0recall\xa0reference FH12345678', 'food recall reference [key]'),
+            ('food recall reference 1234 5678 9012', 'food recall reference [key]'),
+            ('food recall reference ab12 cd34 ef56', 'food recall reference [key]'),
+            ('food recall reference AB CD1234 EF56', 'food recall reference [key]'),
+            ('food recall reference AB 1234 5678', 'food recall reference [key]'),
+            ('food recall reference FH-1234-5678', 'food recall reference [key]'),
+            ('food recall reference (FH12345678)', 'food recall reference [key]'),
+            ('food recall reference [FH12345678]', 'food recall reference [key]'),
+            ('food recall reference ****-****-5678', 'food recall reference [key]'),
+            ('food recall reference **** **** 5678', 'food recall reference [key]'),
+            ('food recall reference xxxx-xxxx-5678', 'food recall reference [key]'),
+            ('food recall reference FH12345678?ref=abc123', 'food recall reference [key]'),
+            ('food recall reference FH12345678&ref=abc123', 'food recall reference [key]'),
+            ('food recall reference FH12345678?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'food recall reference [key]'),
+            ('food recall reference https://example.com/case?id=12345678', 'food recall reference [url]'),
+            ('food recall reference john.doe@example.com', 'food recall reference [address]'),
+            ('food recall reference www.example.com/case?id=12345678', 'food recall reference [key]'),
+            ('food recall reference www.example.com/case?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'food recall reference [key]'),
+            ("my food recall's reference is FH12345678", "my food recall's reference is [key]"),
+            ('food hygiene count 12345678', 'food hygiene count 12345678'),
+            ('food recall count 12345678', 'food recall count 12345678'),
+            ('food business count 12345678', 'food business count 12345678'),
+            ('hygiene rating 5', 'hygiene rating 5'),
+            ('food hygiene rating 5', 'food hygiene rating 5'),
+            ('food poisoning total 123456', 'food poisoning total 123456'),
+            ('catering count 123456', 'catering count 123456'),
+            ('my catering is 12345678', 'my catering is 12345678'),
+            ('food hygiene is pending', 'food hygiene is pending'),
+            ('food business registration is pending', 'food business registration is pending'),
+            ('food business registration 2026', 'food business registration 2026'),
+            ('food business registration 2026-01-01', 'food business registration 2026-01-01'),
+            ('food business registration 2026/01/01', 'food business registration 2026/01/01'),
+            ('food business registration 01/01/2026', 'food business registration 01/01/2026'),
+            ('food business registration (2026/01/01)', 'food business registration (2026/01/01)'),
+            ('case number 12345678', 'case number 12345678'),
+            ('plant health reference 12345678', 'plant health reference 12345678'),
+            ('animal health reference 12345678', 'animal health reference 12345678'),
+            ('veterinary reference 12345678', 'veterinary reference 12345678'),
+            ('the food hygiene team came today', 'the food hygiene team came today'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):

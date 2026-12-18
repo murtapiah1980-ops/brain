@@ -1391,7 +1391,26 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+food hygiene or food safety identifier among them: a labelled Food
+Standards Agency, food hygiene rating, safer food better business,
+food safety management, HACCP, Natasha law, border control post,
+approved establishment, slaughterhouse, abattoir, or hygiene
+improvement, remedial action or emergency prohibition notice
+reference, a food business, food premises or mobile food business
+registration, a food business operator, food establishment or food
+approval, a food hygiene, food safety, hygiene or meat inspection, a
+food hygiene certificate, a food recall, food alert, food poisoning,
+food complaint, food contamination, food fraud or food crime case,
+an allergen labelling, food labelling or food import entry, a meat
+hygiene, dairy hygiene, restaurant hygiene or takeaway hygiene
+entry, or a food hygiene, food safety, food business, food premises,
+food standards, hygiene rating, food poisoning, allergen, food
+recall, food alert, slaughterhouse, abattoir, catering, street food
+or food vendor id leaves as `[key]`, from one table in
+`chan/reads.py`; a food hygiene count, a food recall count, a
+hygiene rating score and a number with no label are not identifiers
+and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

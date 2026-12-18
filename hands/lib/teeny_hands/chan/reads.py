@@ -48,6 +48,308 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Food hygiene and food safety
+#: identifiers, one table for the whole
+#: family instead of one pattern per
+#: spelling. scrub.py is frozen, and
+#: none of these shapes reaches its
+#: key-like screen: a food business
+#: registration, a food hygiene
+#: inspection or a food recall number
+#: is a short run of letters, digits,
+#: hyphens and spaces, so the number a
+#: food hygiene or food safety team
+#: asks for first, and the handle one
+#: registration, inspection or recall
+#: is filed under, left my hand whole.
+#: Each row is a name, its pattern and
+#: the check its value must pass; a
+#: labelled row keeps its label ("food
+#: business registration [key]") and
+#: takes only the value, because the
+#: label is the context a bare shape
+#: lacks: on its own a registration
+#: number is just a run of digits, so
+#: there is no bare row (a plant
+#: health, animal health or veterinary
+#: entry is another family's). A food
+#: hygiene count, a food recall count
+#: and a hygiene rating score are not
+#: identifiers and stay. A masked value
+#: ("****-****-5678") and a bracketed
+#: one ("(FH12345678)") are taken too,
+#: so the visible tail does not leave
+#: standing, and a query tail glued to
+#: a value, however long, goes with it,
+#: so no tail is left.
+
+def _is_food_identifier(value: str) -> bool:
+    # A food hygiene or food safety
+    # identifier carries a digit and is at
+    # least five characters of it (a
+    # masked tail counts its mask); a word
+    # after the label ("food hygiene is
+    # pending"), a bare year, a date in
+    # either order and a clock are not
+    # one, and a URL or an address after a
+    # label is left for scrub to take
+    # whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL
+        # whole but leaves a bare
+        # www. host, so I take that
+        # one here, query tail and
+        # all.
+        return True
+    core = head.strip("()[]")
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}[-./]\d{1,2}[-./]\d{1,2}", core)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", core)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", core))
+
+
+# A masked value names each of its
+# separator shapes outright -- one run
+# of mask, one separator, one run of
+# mask -- so a long run of stars or
+# blanks cannot backtrack through an
+# optional-separator group.
+_FOOD_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
+              r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
+              r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
+              r"|(?: \d{2,6}){2,5})"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time, each
+# with a single run of spaces, so a
+# long blank after a label cannot
+# backtrack through nested repeats:
+# the word "is", a colon or equals
+# (with the quotes of a pasted JSON
+# pair), or plain spaces.
+_FOOD_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label is part of
+# the label, not of the value.
+_FOOD_POSS = r"(?:['\u2019]s)?"
+# The number, id or reference word
+# after the name is what tells a food
+# business from a food business count,
+# so every row asks for one, or for
+# the compound that names the
+# identifier itself.
+_FOOD_SUFFIX = (
+    r"(?:(?:[ \t\u00a0_-]+)?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|registration)(?![a-z])){0,2}")
+_FOOD_SUFFIX1 = _FOOD_SUFFIX.replace("{0,2}", "{1,3}")
+_FOOD_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced with any run of
+        # horizontal whitespace, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so an
+        # email after a label still leaves
+        # whole as "[address]" with its local
+        # part intact, and a spaced value's
+        # groups carry a digit, so the words
+        # after it stay. A named scheme or
+        # route first: the Food Standards
+        # Agency, a food hygiene rating, safer
+        # food better business, a food safety
+        # management system, HACCP, Natasha
+        # law, a border control post, an
+        # approved establishment, a
+        # slaughterhouse, an abattoir, and a
+        # hygiene improvement, remedial
+        # action, emergency prohibition or
+        # food hygiene emergency prohibition
+        # notice or order.
+        ("named scheme or route",
+         r"\b((?:(?i:food)"
+         r"(?:[ \t\u00a0_-]+)?(?i:standards)"
+         r"(?:[ \t\u00a0_-]+)?(?i:agency)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:hygiene)"
+         r"(?:[ \t\u00a0_-]+)?(?i:rating)"
+         r"|(?i:safer)(?:[ \t\u00a0_-]+)?(?i:food)"
+         r"(?:[ \t\u00a0_-]+)?(?i:better)"
+         r"(?:[ \t\u00a0_-]+)?(?i:business)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:safety)"
+         r"(?:[ \t\u00a0_-]+)?(?i:management)"
+         r"|(?i:haccp)"
+         r"|(?i:natasha)(?:[ \t\u00a0_-]+)?(?i:law)"
+         r"|(?i:border)(?:[ \t\u00a0_-]+)?(?i:control)"
+         r"(?:[ \t\u00a0_-]+)?(?i:post)"
+         r"|(?i:approved)"
+         r"(?:[ \t\u00a0_-]+)?(?i:establishment)"
+         r"|(?i:slaughterhouse)"
+         r"|(?i:abattoir)"
+         r"|(?i:hygiene)"
+         r"(?:[ \t\u00a0_-]+)?(?i:improvement)"
+         r"(?:[ \t\u00a0_-]+)?(?i:notice)"
+         r"|(?i:remedial)(?:[ \t\u00a0_-]+)?(?i:action)"
+         r"(?:[ \t\u00a0_-]+)?(?i:notice)"
+         r"|(?i:emergency)"
+         r"(?:[ \t\u00a0_-]+)?(?i:prohibition)"
+         r"(?:[ \t\u00a0_-]+)?(?i:order)"
+         r"|(?i:hygiene)"
+         r"(?:[ \t\u00a0_-]+)?(?i:emergency)"
+         r"(?:[ \t\u00a0_-]+)?(?i:prohibition)"
+         r"(?:[ \t\u00a0_-]+)?(?i:notice)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:hygiene)"
+         r"(?:[ \t\u00a0_-]+)?(?i:emergency)"
+         r"(?:[ \t\u00a0_-]+)?(?i:prohibition)"
+         r")"
+         + _FOOD_POSS + _FOOD_SUFFIX
+         + _FOOD_SEP + r")"
+         + _FOOD_VALUE,
+         _is_food_identifier),
+        # The compounds that name the
+        # identifier itself: a food business,
+        # food premises or mobile food
+        # business registration; a food
+        # business operator, food
+        # establishment or food approval; a
+        # food hygiene, food safety, hygiene
+        # or meat inspection; a food hygiene
+        # certificate; a food recall, food
+        # alert, food poisoning, food
+        # complaint, food contamination, food
+        # fraud or food crime case; an
+        # allergen labelling, food labelling
+        # or food import entry; a meat
+        # hygiene, dairy hygiene, restaurant
+        # hygiene or takeaway hygiene entry;
+        # and a food sampling entry. A plant
+        # health, animal health or veterinary
+        # entry is another family's, so none
+        # is here.
+        ("food entry",
+         r"\b((?:(?i:food)"
+         r"(?:[ \t\u00a0_-]+)?(?i:business)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registration)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:premises)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registration)"
+         r"|(?i:mobile)(?:[ \t\u00a0_-]+)?(?i:food)"
+         r"(?:[ \t\u00a0_-]+)?(?i:business)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:business)"
+         r"(?:[ \t\u00a0_-]+)?(?i:operator)"
+         r"|(?i:food)"
+         r"(?:[ \t\u00a0_-]+)?(?i:establishment)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:approval)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:hygiene)"
+         r"(?:[ \t\u00a0_-]+)?(?i:inspection)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:safety)"
+         r"(?:[ \t\u00a0_-]+)?(?i:inspection)"
+         r"|(?i:hygiene)"
+         r"(?:[ \t\u00a0_-]+)?(?i:inspection)"
+         r"|(?i:meat)(?:[ \t\u00a0_-]+)?(?i:inspection)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:hygiene)"
+         r"(?:[ \t\u00a0_-]+)?(?i:certificate)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:recall)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:alert)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:poisoning)"
+         r"(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:complaint)"
+         r"|(?i:food)"
+         r"(?:[ \t\u00a0_-]+)?(?i:contamination)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:fraud)"
+         r"(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:crime)"
+         r"(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"|(?i:allergen)"
+         r"(?:[ \t\u00a0_-]+)?(?i:labelling)"
+         r"|(?i:allergen)"
+         r"(?:[ \t\u00a0_-]+)?(?i:labeling)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:labelling)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:labeling)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:import)"
+         r"|(?i:meat)(?:[ \t\u00a0_-]+)?(?i:hygiene)"
+         r"|(?i:dairy)(?:[ \t\u00a0_-]+)?(?i:hygiene)"
+         r"|(?i:restaurant)"
+         r"(?:[ \t\u00a0_-]+)?(?i:hygiene)"
+         r"|(?i:takeaway)"
+         r"(?:[ \t\u00a0_-]+)?(?i:hygiene)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:sampling)"
+         r")"
+         + _FOOD_POSS + _FOOD_SUFFIX
+         + _FOOD_SEP + r")"
+         + _FOOD_VALUE,
+         _is_food_identifier),
+        # The bare nouns need their id or
+        # reference word: "my catering is
+        # 12345678" is a value, not a catering
+        # entry, and a food hygiene count is
+        # not a food hygiene reference, so
+        # this row asks for one: a food
+        # hygiene, food safety, food business,
+        # food premises, food standards,
+        # hygiene rating, food poisoning,
+        # allergen, food recall, food alert,
+        # slaughterhouse, abattoir, catering,
+        # street food or food vendor id,
+        # number or reference.
+        ("food identifier",
+         r"\b((?:(?i:food)"
+         r"(?:[ \t\u00a0_-]+)?(?i:hygiene)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:safety)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:business)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:premises)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:standards)"
+         r"|(?i:hygiene)(?:[ \t\u00a0_-]+)?(?i:rating)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:poisoning)"
+         r"|(?i:allergen)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:recall)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:alert)"
+         r"|(?i:slaughterhouse)"
+         r"|(?i:abattoir)"
+         r"|(?i:catering)"
+         r"|(?i:street)(?:[ \t\u00a0_-]+)?(?i:food)"
+         r"|(?i:food)(?:[ \t\u00a0_-]+)?(?i:vendor)"
+         r")"
+         + _FOOD_POSS + _FOOD_SUFFIX1
+         + _FOOD_SEP + r")"
+         + _FOOD_VALUE,
+         _is_food_identifier),
+    )
+)
+
+
+def _take_food_identifiers(line: str) -> str:
+    """LINE with every food hygiene and food safety identifier in
+    _FOOD_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _FOOD_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +415,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_food_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
