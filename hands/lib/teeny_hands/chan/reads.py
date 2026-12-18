@@ -126,6 +126,23 @@ def _is_social_care_identifier(value: str) -> bool:
         return True
     compact = [ch for ch in head if ch.isalnum()]
     masked = any(ch in "*\u2022" for ch in head)
+    # A spaced or wrapped value is
+    # the complete run of
+    # digit-bearing groups the
+    # pattern consumed, so its
+    # compact length may pass the
+    # single-token cap below:
+    # stopping at the cap would
+    # leave its tail group standing.
+    # Every group carries a digit,
+    # so the ordinary words after
+    # the run are not part of it.
+    tokens = re.split(r"[ \n]+", head.strip())
+    if (len(tokens) > 1 and len(compact) >= 5
+            and all(token.isalnum()
+                    and any(ch.isdigit() for ch in token)
+                    for token in tokens)):
+        return True
     return ((5 <= len(compact) <= 32
              or (masked and 3 <= len(compact) <= 32))
             and any(ch.isdigit() for ch in compact)
@@ -157,9 +174,14 @@ def _is_social_care_identifier(value: str) -> bool:
 # is taken whole instead of stopping
 # at its numeric prefix, while an
 # ordinary word after it (no digit)
-# stays. One newline may join the
-# digit-bearing groups of a wrapped
-# value ("SG1234\n5678"), never a
+# stays. The first token may be a
+# long one ("SG12345678 5678"), and
+# the run of digit-bearing groups
+# after it is taken complete, up to
+# sixty-four groups, so no tail group
+# stands. A newline may join the
+# groups of a wrapped value
+# ("SG12345678\n5678"), never a
 # blank line, so its visible tail
 # does not stand either.
 _SOCIAL_CARE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
@@ -173,17 +195,9 @@ _SOCIAL_CARE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"[A-Za-z0-9]{3,32}"
               r"(?:[- ](?=[A-Za-z0-9]*\d)"
               r"[A-Za-z0-9]{3,32}){0,5}"
-              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
-              r"(?:(?: (?=[A-Za-z0-9]*\d)"
-              r"[A-Za-z0-9]{2,6}){0,3}"
-              r"(?: ?\n ?(?=[A-Za-z0-9]*\d)"
-              r"[A-Za-z0-9]{2,6}"
-              r"(?: (?=[A-Za-z0-9]*\d)"
-              r"[A-Za-z0-9]{2,6}){0,2})?"
-              r"| ?\n ?(?=[A-Za-z0-9]*\d)"
-              r"[A-Za-z0-9]{2,6}"
-              r"(?: (?=[A-Za-z0-9]*\d)"
-              r"[A-Za-z0-9]{2,6}){0,3})"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,32})"
+              r"(?:(?: | ?\n ?)(?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{2,6}){0,63}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
@@ -545,6 +559,14 @@ _SOCIAL_CARE_IDENTIFIERS = tuple(
 )
 
 
+#: An email address: scrub takes URLs, IP addresses and key-like strings,
+#: but an email is an address too and must not leave the hand.
+_EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
+#: A scheme URL, in scrub's own shape: scrub takes one whole, so the
+#: social-care matcher must not take a prefix of one either.
+_SCHEME_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
+
+
 def _take_social_care_identifiers(text: str) -> str:
     """TEXT with every social care
     and safeguarding identifier in
@@ -566,28 +588,44 @@ def _take_social_care_identifiers(text: str) -> str:
     text = re.sub(r"[^\S\n]+", " ", text)
     for _name, pattern, check in _SOCIAL_CARE_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
-            # An address after a label
-            # leaves whole for scrub and
-            # _EMAIL to take as
-            # "[address]": if what follows
-            # the value completes an email
-            # ("CP12345+@example.org",
-            # "CP12345+tag@example.org"),
-            # taking only the prefix would
-            # strand the rest where no
-            # later pattern reaches it, so
-            # I leave the whole address
-            # standing for them.
-            if re.match(r"\+[\w.%+-]*@",
-                        match.string[match.end():]):
-                return match.group(0)
+            # An address or a scheme URL
+            # overlapping the value leaves
+            # whole for scrub and _EMAIL
+            # to take as "[address]" or
+            # "[url]": taking only a
+            # prefix of one
+            # ("CP12345.+@example.org",
+            # "abc123+://example.com/...")
+            # would strand the rest where
+            # no later pattern reaches it.
+            # The exemption is limited to
+            # that span, though: when the
+            # address or URL starts inside
+            # a grouped value ("CP1234
+            # 5678+tag@example.org"), the
+            # labelled groups before it
+            # are still the identifier and
+            # still go, and only the span
+            # itself is left standing.
+            value_start, value_end = match.span(2)
+            for preserve in (_EMAIL, _SCHEME_URL):
+                for span in preserve.finditer(match.string):
+                    if (span.start() >= value_end
+                            or span.end() <= value_start):
+                        continue
+                    if span.start() <= value_start:
+                        return match.group(0)
+                    prefix = match.string[value_start:span.start()]
+                    if not any(ch.isalnum() or ch in "*\u2022"
+                               for ch in prefix):
+                        return match.group(0)
+                    joiner = prefix[-1] if prefix[-1] in " \n" else " "
+                    return (match.group(1) + "[key]" + joiner
+                            + match.string[span.start():value_end])
             return (match.group(1) + "[key]"
                     if check(match.group(2)) else match.group(0))
         text = pattern.sub(out, text)
     return text
-#: An email address: scrub takes URLs, IP addresses and key-like strings,
-#: but an email is an address too and must not leave the hand.
-_EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.

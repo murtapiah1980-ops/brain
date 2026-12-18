@@ -336,6 +336,31 @@ class PlainTextTest(Scratch):
             ('safeguarding reference AB123&ref=abcdefghijklmnopqrstuvwxyz', 'safeguarding reference [key]'),
             ('care plan reference CP12345+@example.org', 'care plan reference [address]'),
             ('care plan reference CP12345+tag@example.org', 'care plan reference [address]'),
+            # The address and URL
+            # exemption is limited to
+            # that span: a dot-plus local
+            # part and a plus before the
+            # scheme delimiter still leave
+            # whole, while the labelled
+            # groups before an address or
+            # URL that starts inside a
+            # grouped value still go. A
+            # grouped value is taken
+            # complete, tail group and
+            # all, with the ordinary words
+            # after it staying, and a long
+            # first token joins its tail
+            # group wrapped or not.
+            ('care plan reference CP12345.+tag@example.org', 'care plan reference [address]'),
+            ('care plan reference CP12345.+@example.org', 'care plan reference [address]'),
+            ('safeguarding reference abc123+://example.com/case?id=12345678', 'safeguarding reference [url]'),
+            ('care plan reference CP1234 5678+tag@example.org', 'care plan reference [key] [address]'),
+            ('care plan reference 1234 abc123+://example.com/case?id=12345678', 'care plan reference [key] [url]'),
+            ('safeguarding reference 1234 5678 9012 3456 7890', 'safeguarding reference [key]'),
+            ('safeguarding reference 1234 5678 9012 3456 7890 pending review', 'safeguarding reference [key] pending review'),
+            ('safeguarding reference 1234 5678 9012 3456 7890 1234 5678 9012 3456', 'safeguarding reference [key]'),
+            ('safeguarding ref #SG12345678<br>5678', 'safeguarding ref #[key]'),
+            ('safeguarding ref #SG12345678 5678', 'safeguarding ref #[key]'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 
