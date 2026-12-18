@@ -145,10 +145,19 @@ _EXAM_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
 # nested repeats: the word "is", a
 # colon or equals (with the quotes
 # of a pasted JSON pair), or plain
-# spaces.
-_EXAM_SEP = (r'(?:\s+(?i:is)\s+["\']?'
-              r'|["\']?\s*[:=]\s*["\']?'
-              r'|\s+["\']?)')
+# spaces. A "#" glued to the
+# value ("candidate number
+# #12345678"), "is:" and a dash
+# ("candidate number –
+# 12345678") are separators too,
+# and a value glued to its
+# suffix word needs none.
+_EXAM_SEP = (r'(?:\s+(?i:is)\s*[:=]\s*#?\s*["\']?'
+              r'|\s+(?i:is)\s+#?\s*["\']?'
+              r'|["\']?\s*[:=]\s*#?\s*["\']?'
+              r'|\s*#\s*["\']?'
+              r'|\s*[-–—]\s*["\']?'
+              r'|\s+["\']?|)')
 # A possessive on the label ("my
 # candidate's number is ...") is
 # part of the label, not of the
