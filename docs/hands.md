@@ -1391,7 +1391,27 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+police, prison or probation identifier among them: a labelled
+NOMIS, police national computer or PNC, police national
+database, ViSOR, MAPPA, integrated offender management, youth
+offending team, youth justice, probation or prison service,
+HMPPS, electronic monitoring, tagging, licence recall or
+approved premises reference, a crime reference, report or
+record, a police incident, log, report, record, case or
+complaint, an incident log, an arrest record, a custody
+record, suite or booking, a prison number, record, visit,
+transfer or release, a prisoner or inmate record, a probation
+case, record, report or appointment, offender management, a
+bail condition, record or hearing, a missing person report, an
+antisocial behaviour case or order, a victim support, witness
+care or restorative justice case, a cell booking, a detention
+record, a stop and search or use of force record, a misconduct
+case, or a crime, police, prison, bail, arrest, cell or
+detention id leaves as `[key]`, from one table in
+`chan/reads.py`; a crime count, a prison population, a bail
+amount and a number with no label are not identifiers and
+stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

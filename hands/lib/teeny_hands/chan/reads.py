@@ -48,6 +48,268 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Police, prison and probation
+#: identifiers, one table for the whole
+#: family instead of one pattern per
+#: spelling. scrub.py is frozen, and
+#: none of these shapes reaches its
+#: key-like screen: a crime reference,
+#: a police incident log, a custody
+#: record or a probation case number is
+#: a short run of letters, digits,
+#: hyphens and spaces, so the number a
+#: police officer, a prison officer or
+#: a probation team asks for first, and
+#: the handle one person's arrest,
+#: custody, sentence and supervision
+#: are filed under, left my hand whole.
+#: Each row is a name, its pattern and
+#: the check its value must pass; a
+#: labelled row keeps its label ("crime
+#: reference [key]") and takes only the
+#: value, because the label is the
+#: context a bare shape lacks: on its
+#: own an incident number is just a run
+#: of digits, so there is no bare row
+#: (a custody, probation, offender,
+#: parole, prisoner or inmate number is
+#: the court family's, and a charge
+#: sheet is too). A crime count, a
+#: prison population and a bail amount
+#: are not identifiers and stay. A
+#: masked value ("****-****-5678") is
+#: taken too, so the visible tail does
+#: not leave standing, and a query tail
+#: glued to a value goes with it, so no
+#: tail is left.
+
+def _is_police_identifier(value: str) -> bool:
+    # A police, prison or probation
+    # identifier carries a digit and is at
+    # least five characters of it (a
+    # masked tail counts its mask); a word
+    # after the label ("police is
+    # pending"), a bare year, a date and a
+    # clock are not one, and a URL or an
+    # address after a label is left for
+    # scrub to take whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL
+        # whole but leaves a bare
+        # www. host, so I take that
+        # one here, query tail and
+        # all.
+        return True
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
+
+
+# A masked value names each of its
+# separator shapes outright -- one run
+# of mask, one separator, one run of
+# mask -- so a long run of stars or
+# blanks cannot backtrack through an
+# optional-separator group.
+_POLICE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time, each
+# with a single run of spaces, so a
+# long blank after a label cannot
+# backtrack through nested repeats:
+# the word "is", a colon or equals
+# (with the quotes of a pasted JSON
+# pair), or plain spaces.
+_POLICE_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label is part of
+# the label, not of the value.
+_POLICE_POSS = r"(?:['\u2019]s)?"
+# The number, id or reference word
+# after the name is what tells a crime
+# reference from a crime count, so
+# every row asks for one, or for the
+# compound that names the identifier
+# itself.
+_POLICE_SUFFIX = (
+    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|registration)(?![a-z])){0,2}")
+_POLICE_SUFFIX1 = _POLICE_SUFFIX.replace("{0,2}", "{1,3}")
+_POLICE_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so an
+        # email after a label still leaves
+        # whole as "[address]" with its local
+        # part intact, and a spaced or
+        # hyphenated value's groups each carry
+        # a digit, so the words after it stay.
+        # A named system or route first:
+        # NOMIS, the police national computer
+        # or PNC, the police national
+        # database, ViSOR, MAPPA, integrated
+        # offender management, a youth
+        # offending team or service, youth
+        # justice, the probation or prison
+        # service, HMPPS, electronic
+        # monitoring, tagging, a licence
+        # recall or recall to prison, and
+        # approved premises.
+        ("named system or route",
+         r"\b((?:(?i:nomis)"
+         r"|(?i:police)[\s_-]?(?i:national)"
+         r"[\s_-]?(?i:computer|database)"
+         r"|(?i:pnc)"
+         r"|(?i:visor)"
+         r"|(?i:mappa)"
+         r"|(?i:integrated)[\s_-]?(?i:offender)"
+         r"[\s_-]?(?i:management)"
+         r"|(?i:youth)[\s_-]?(?i:offending)"
+         r"(?:[\s_-]?(?i:team|service))?"
+         r"|(?i:youth)[\s_-]?(?i:justice)"
+         r"(?:[\s_-]?(?i:service|team))?"
+         r"|(?i:probation)[\s_-]?(?i:service)"
+         r"|(?i:prison)[\s_-]?(?i:service)"
+         r"|(?i:hmpps)"
+         r"|(?i:electronic)[\s_-]?(?i:monitoring)"
+         r"(?:[\s_-]?(?i:order))?"
+         r"|(?i:tagging)(?:[\s_-]?(?i:order))?"
+         r"|(?i:licence|license)[\s_-]?(?i:recall)"
+         r"|(?i:recall)[\s_-]?(?i:to)[\s_-]?(?i:prison)"
+         r"|(?i:approved)[\s_-]?(?i:premises)"
+         r")"
+         + _POLICE_POSS + _POLICE_SUFFIX
+         + _POLICE_SEP + r")"
+         + _POLICE_VALUE,
+         _is_police_identifier),
+        # The compounds that name the
+        # identifier itself: a crime
+        # reference, report or record; a
+        # police incident, log, report,
+        # record, case or complaint; an
+        # incident log or record; an arrest
+        # record; a custody record, suite or
+        # booking; a prison number, record,
+        # visit, transfer or release; a
+        # prisoner or inmate record, visit or
+        # transfer; a probation case, record,
+        # report or appointment; offender
+        # management or an offender record; a
+        # bail condition, record or hearing; a
+        # missing person report, case or
+        # record; an antisocial or anti-social
+        # behaviour case, order or record; a
+        # youth offending case or record; a
+        # victim support or witness care case
+        # or record; a restorative justice
+        # case or record; a cell booking or
+        # record; a detention record or case;
+        # a stop and search record; a use of
+        # force record; and a misconduct case
+        # or record.
+        ("police, prison or probation entry",
+         r"\b((?:(?i:crime)[\s_-]?"
+         r"(?i:reference|report|record)"
+         r"|(?i:police)[\s_-]?"
+         r"(?i:incident|log|report|record|case|complaint)"
+         r"|(?i:incident)[\s_-]?(?i:log|record)"
+         r"|(?i:arrest)[\s_-]?(?i:record)"
+         r"|(?i:custody)[\s_-]?(?i:record|suite|booking)"
+         r"|(?i:prison)[\s_-]?"
+         r"(?i:number|record|visit|transfer|release)"
+         r"|(?i:prisoner)[\s_-]?(?i:record|visit|transfer)"
+         r"|(?i:inmate)[\s_-]?(?i:record|visit|transfer)"
+         r"|(?i:probation)[\s_-]?"
+         r"(?i:case|record|report|appointment)"
+         r"|(?i:offender)[\s_-]?(?i:management|record)"
+         r"|(?i:bail)[\s_-]?(?i:condition|record|hearing)"
+         r"|(?i:missing)[\s_-]?(?i:person)"
+         r"(?:[\s_-]?(?i:report|case|record))?"
+         r"|(?i:antisocial)[\s_-]?(?i:behaviour|behavior)"
+         r"(?:[\s_-]?(?i:case|order|record))?"
+         r"|(?i:anti)[\s_-]?(?i:social)"
+         r"[\s_-]?(?i:behaviour|behavior)"
+         r"(?:[\s_-]?(?i:case|order|record))?"
+         r"|(?i:youth)[\s_-]?(?i:offending)"
+         r"[\s_-]?(?i:case|record)"
+         r"|(?i:victim)[\s_-]?(?i:support)"
+         r"(?:[\s_-]?(?i:case|record))?"
+         r"|(?i:witness)[\s_-]?(?i:care)"
+         r"(?:[\s_-]?(?i:case|record))?"
+         r"|(?i:restorative)[\s_-]?(?i:justice)"
+         r"(?:[\s_-]?(?i:case|record))?"
+         r"|(?i:cell)[\s_-]?(?i:booking|record)"
+         r"|(?i:detention)[\s_-]?(?i:record|case)"
+         r"|(?i:stop)[\s_-]?(?i:and)[\s_-]?(?i:search)"
+         r"(?:[\s_-]?(?i:record))?"
+         r"|(?i:use)[\s_-]?(?i:of)[\s_-]?(?i:force)"
+         r"(?:[\s_-]?(?i:record))?"
+         r"|(?i:misconduct)[\s_-]?(?i:case|record)"
+         r")"
+         + _POLICE_POSS + _POLICE_SUFFIX
+         + _POLICE_SEP + r")"
+         + _POLICE_VALUE,
+         _is_police_identifier),
+        # The bare nouns need their id or
+        # reference word: "my bail is
+        # 12345678" is a value, not bail, and
+        # a crime count is not a crime
+        # reference, so this row asks for one:
+        # a crime, police, prison, bail,
+        # arrest, cell or detention id, number
+        # or reference. A custody, probation,
+        # offender, parole, prisoner or inmate
+        # number stays: that is the court
+        # family's spelling, as a charge sheet
+        # number stays too.
+        ("police, prison or probation identifier",
+         r"\b((?:(?i:crime|police|prison|bail|arrest"
+         r"|cell|detention))"
+         + _POLICE_POSS + _POLICE_SUFFIX1
+         + _POLICE_SEP + r")"
+         + _POLICE_VALUE,
+         _is_police_identifier),
+    )
+)
+
+
+def _take_police_identifiers(line: str) -> str:
+    """LINE with every police, prison and probation identifier in
+    _POLICE_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _POLICE_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +375,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_police_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
