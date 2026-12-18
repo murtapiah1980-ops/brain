@@ -25,7 +25,7 @@ from typing import Any, Mapping
 from .. import hand
 from ..readcache import ReadCache
 from ..rest import RestApi
-from ..scrub import scrub
+from ..scrub import _KEYISH, scrub
 from . import client
 
 MINUTE = 60.0
@@ -98,7 +98,11 @@ def _is_probate_identifier(value: str) -> bool:
     # clock are not one, and a URL or an
     # address after a label is left for
     # scrub to take whole.
-    head = value.split("?", 1)[0]
+    # Either query delimiter ends the
+    # identifier itself: an ampersand
+    # tail counts no more toward its
+    # length than a question-mark one.
+    head = re.split(r"[?&]", value, maxsplit=1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -126,25 +130,52 @@ def _is_probate_identifier(value: str) -> bool:
 # mask -- so a long run of stars or
 # blanks cannot backtrack through an
 # optional-separator group.
+# A spaced value's groups may be
+# separated by any run of horizontal
+# whitespace -- repeated spaces, tabs
+# or non-breaking spaces -- not one
+# literal space, so a grouped value
+# typed with two spaces does not
+# leave both groups standing. Each
+# group keeps its own constraint (a
+# digit in it, its length), so the
+# prose after the value stays. The
+# query tail glued to a value is not
+# in this pattern: its length must
+# not invalidate the head, so
+# _take_probate_identifiers consumes
+# it in one forward scan once the
+# head is accepted, however long it
+# is. The end guard therefore lets a
+# "?" or "&" follow the head, and
+# still refuses any other glued
+# character.
 _PROBATE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
-              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
-              r"[- ][A-Za-z0-9]{3,}"
-              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
-              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}(?:(?:-|[ \t\u00a0]+)[*•]{2,}){0,2}"
+              r"(?:-|[ \t\u00a0]+)[A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:(?:-|[ \t\u00a0]+)[xX]{2,}){0,2}"
+              r"(?:-|[ \t\u00a0]+)[A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|\d{3,6}(?:[ \t\u00a0]+\d{3,6}){1,4}"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"(?:[ \t\u00a0]+(?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{2,6}){1,5}"
               r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
-              r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
+              r"|[A-Za-z]{2,6}(?:[ \t\u00a0]+(?=[A-Za-z0-9]*\d)"
               r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
-              r"|(?: \d{2,6}){2,5})"
+              r"(?:[ \t\u00a0]+(?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{2,6}){0,4}"
+              r"|(?:[ \t\u00a0]+\d{2,6}){2,5})"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
-              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+              r"(?![A-Za-z0-9:/@_=%-])(?!\.[A-Za-z0-9])")
+# The query tail glued to an accepted
+# head, consumed whole in one forward
+# scan: no length cap for the end
+# guard to reject, and no backtracking
+# through it.
+_PROBATE_TAIL = re.compile(r"[?&][A-Za-z0-9=&%._~+?-]+")
 # One separator shape at a time, each
 # with a single run of spaces, so a
 # long blank after a label cannot
@@ -169,7 +200,8 @@ _PROBATE_SUFFIX = (
     r"|ref\.?|code|registration)(?![a-z])){0,2}")
 _PROBATE_SUFFIX1 = _PROBATE_SUFFIX.replace("{0,2}", "{1,3}")
 _PROBATE_IDENTIFIERS = tuple(
-    (name, re.compile(pattern), check)
+    (name, re.compile(pattern + _PROBATE_VALUE),
+     re.compile(pattern), check)
     for name, pattern, check in (
         # The separator may be a colon, an
         # equals, the word "is", or the quotes
@@ -238,8 +270,7 @@ _PROBATE_IDENTIFIERS = tuple(
          r"|(?i:codicil)"
          r")"
          + _PROBATE_POSS + _PROBATE_SUFFIX
-         + _PROBATE_SEP + r")"
-         + _PROBATE_VALUE,
+         + _PROBATE_SEP + r")",
          _is_probate_identifier),
         # The compounds that name the
         # identifier itself: a probate
@@ -302,8 +333,7 @@ _PROBATE_IDENTIFIERS = tuple(
          r"|(?i:executor)(?:[ \t\u00a0_-]+)?(?i:file)"
          r")"
          + _PROBATE_POSS + _PROBATE_SUFFIX
-         + _PROBATE_SEP + r")"
-         + _PROBATE_VALUE,
+         + _PROBATE_SEP + r")",
          _is_probate_identifier),
         # The bare nouns need their id or
         # reference word: "my executor is
@@ -338,22 +368,139 @@ _PROBATE_IDENTIFIERS = tuple(
          r"|(?i:will)"
          r")"
          + _PROBATE_POSS + _PROBATE_SUFFIX1
-         + _PROBATE_SEP + r")"
-         + _PROBATE_VALUE,
+         + _PROBATE_SEP + r")",
          _is_probate_identifier),
     )
 )
 
 
-def _take_probate_identifiers(line: str) -> str:
-    """LINE with every probate, wills and estate administration identifier in
-    _PROBATE_IDENTIFIERS taken out, before scrub runs."""
-    for _name, pattern, check in _PROBATE_IDENTIFIERS:
-        def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
-        line = pattern.sub(out, line)
-    return line
+def _probate_label(label: str) -> str:
+    # A protected label as scrub would
+    # have left it: horizontal runs
+    # folded to one space, a line break
+    # between label and value kept as
+    # one break.
+    label = re.sub(r"[^\S\n]+", " ",
+                   label.replace("\r\n", "\n").replace("\r", "\n"))
+    return re.sub(r" *\n[ \n]*", "\n", label)
+
+
+def _take_probate_identifiers(
+        text: str) -> tuple[str, list[str], str]:
+    """TEXT with every probate, wills and estate administration identifier
+    in _PROBATE_IDENTIFIERS taken out, before scrub runs, and the labels
+    held back from scrub's key screen with the mark that holds them.
+
+    I run this on the whole text, before plain splits it into lines, so a
+    label on one line still takes its value on the next; the separator
+    already spans a line break, and a plain sentence on the next line
+    fails the value check and stays. A value that is part of a whole
+    email address is left for the email pass, so the address leaves
+    whole as "[address]" instead of my matcher cutting its local part
+    and stranding the domain; a standalone value still leaves as
+    "[key]". A value scrub's key screen already recognises keeps
+    scrub's "[redacted]"; one it does not, such as "PB12345678", leaves
+    as "[key]". A recognised label long enough for that screen to take
+    it for a key -- an underscored, hyphenated or camelCase spelling --
+    is held back behind a mark scrub cannot take, and plain puts it
+    back afterwards; only that label span is held, so values and
+    unrelated text still face the screen.
+    """
+    base = "\ue000"
+    while base in text:
+        base += "\ue000"
+    labels: list[str] = []
+    for _name, pattern, _label, check in _PROBATE_IDENTIFIERS:
+        emails = [found.span() for found in _EMAIL.finditer(text)]
+        out: list[str] = []
+        cursor = 0
+        for match in pattern.finditer(text):
+            if match.start() < cursor:
+                continue
+            value = match.group(2)
+            start, end = match.span(2)
+            email = any(start < span_end and span_start < end
+                        for span_start, span_end in emails)
+            head = re.split(r"[?&]", value, maxsplit=1)[0]
+            keyish = _KEYISH.search(head) is not None
+            accepted = check(value)
+            label = match.group(1)
+            protect = _KEYISH.search(label) is not None
+            # An address or a URL after the
+            # label is scrub's to take
+            # whole, and a value that fails
+            # the check stays -- but a
+            # recognised label is put back
+            # either way, so I hold it and
+            # leave the value standing for
+            # the per-line passes.
+            defer = (email or "://" in head or "@" in head
+                     or (not accepted and not keyish and protect))
+            if not accepted and not keyish and not defer:
+                continue
+            out.append(text[cursor:match.start()])
+            if protect:
+                out.append(f"{base}{len(labels)}{base}")
+                labels.append(_probate_label(label))
+            else:
+                out.append(label)
+            if defer:
+                out.append(value)
+                cursor = match.end()
+                continue
+            out.append("[redacted]" if keyish else "[key]")
+            cursor = match.end()
+            tail = _PROBATE_TAIL.match(text, cursor)
+            if tail:
+                cursor = tail.end()
+                # An address glued into the
+                # tail goes with it, so its
+                # domain is not stranded.
+                for span_start, span_end in emails:
+                    if span_start < cursor and match.end() < span_end:
+                        cursor = max(cursor, span_end)
+        out.append(text[cursor:])
+        text = "".join(out)
+    # A recognised label whose next
+    # words are no value at all -- a
+    # plain sentence on the next line,
+    # say -- never matched above, so
+    # its long spelling would still
+    # fall to the key screen. Hold
+    # those label spans too; the words
+    # after them stay and still face
+    # every per-line pass.
+    for _name, _pattern, label_pattern, _check in _PROBATE_IDENTIFIERS:
+        out = []
+        cursor = 0
+        for match in label_pattern.finditer(text):
+            label = match.group(1)
+            if not _KEYISH.search(label):
+                continue
+            out.append(text[cursor:match.start()])
+            out.append(f"{base}{len(labels)}{base}")
+            labels.append(_probate_label(label))
+            cursor = match.end()
+        out.append(text[cursor:])
+        text = "".join(out)
+    return text, labels, base
+
+
+def _restore_probate_labels(text: str, labels: list[str],
+                            base: str) -> str:
+    """TEXT with the labels _take_probate_identifiers held back put back;
+    a mark the per-line passes cut short is dropped, never shown."""
+    if not labels:
+        return text
+    text = re.sub(re.escape(base) + r"(\d+)" + re.escape(base),
+                  lambda found: (labels[int(found.group(1))]
+                                 if int(found.group(1)) < len(labels)
+                                 else ""),
+                  text)
+    return re.sub(re.escape(base) + r"\d*(?:" + re.escape(base) + r")?",
+                  "", text)
+
+
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -419,12 +566,21 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_probate_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    # The probate pass runs on the whole
+    # text, before the split, so a label
+    # takes a value on the next line;
+    # the embedded, scrub, email, IPv6
+    # and MAC steps stay per line, as
+    # they were, and the labels held
+    # back from scrub go back last.
+    text, labels, base = _take_probate_identifiers(text)
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
             out.append(line)
-    return "\n".join(out).strip()
+    return _restore_probate_labels(
+        "\n".join(out).strip(), labels, base).strip()
 
 
 def _clip(text: str, chars: int) -> str:
