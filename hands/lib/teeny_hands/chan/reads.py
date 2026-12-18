@@ -278,7 +278,8 @@ _TENANCY_IDENTIFIERS = tuple(
         ("tenancy or housing identifier",
          r"\b((?i:tenancy|landlord|lease"
          r"|leaseholder|freeholder"
-         r"|guarantor|housing|letting)"
+         r"|guarantor|housing|letting"
+         r"|deposit|rent)"
          + _TENANCY_POSS + _TENANCY_SUFFIX1
          + _TENANCY_SEP + r")"
          + _TENANCY_VALUE,
