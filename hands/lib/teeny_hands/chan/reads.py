@@ -154,8 +154,11 @@ def _is_named_research_identifier(value: str) -> bool:
 # address ("12345678+@example.com")
 # is never cut in two and scrub
 # takes it whole. A query tail
-# glued to a value, slash and
-# all, goes with it.
+# glued to a value, slash, an
+# address or a URL and all, goes
+# with it; no group has a length
+# cap, or a long group after the
+# first would be left standing.
 _RESEARCH_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
               r"[- ][A-Za-z0-9]{3,}"
@@ -163,12 +166,12 @@ _RESEARCH_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"[- ][A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,16})"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,})"
               r"(?:[ +\-](?=[A-Za-z0-9]*\d)"
-              r"[A-Za-z0-9]{2,16}){1,63}"
+              r"[A-Za-z0-9]{2,}){1,63}"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+/-]++)?"
+              r"(?:[?&][A-Za-z0-9=&%._~+/@:-]++)?"
               r"(?![A-Za-z0-9:/@_+?&=%-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
