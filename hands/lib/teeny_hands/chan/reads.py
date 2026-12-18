@@ -94,7 +94,11 @@ def _is_school_identifier(value: str) -> bool:
     # clock are not one, and a URL or an
     # address after a label is left for
     # scrub to take whole.
-    head = value.split("?", 1)[0]
+    # A query tail glued to the value
+    # goes with it, however long, and
+    # whichever separator opened it, so
+    # I judge only the head before it.
+    head = re.split(r"[?&]", value, maxsplit=1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -106,6 +110,19 @@ def _is_school_identifier(value: str) -> bool:
         return True
     compact = [ch for ch in head if ch.isalnum()]
     masked = any(ch in "*\u2022" for ch in head)
+    # An uppercase letters-only first
+    # group is a prefix ("LN 123456",
+    # "SA-1234-5678"),
+    # not a word that happens to stand
+    # before a year ("year 2026") or a
+    # short run ("AB-12-CD"): it needs a
+    # real run of digits after it. A mask
+    # of x's is not a prefix.
+    groups = re.split(r"[ \-_/:.]+", head)
+    if (len(groups) > 1 and groups[0].isalpha()
+            and set(groups[0].lower()) != {"x"}
+            and sum(ch.isdigit() for ch in compact) < 5):
+        return False
     return ((5 <= len(compact) <= 32
              or (masked and 3 <= len(compact) <= 32))
             and any(ch.isdigit() for ch in compact)
@@ -121,20 +138,51 @@ def _is_school_identifier(value: str) -> bool:
 # mask -- so a long run of stars or
 # blanks cannot backtrack through an
 # optional-separator group.
-_SCHOOL_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
-              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+# A grouped value's continuation groups
+# each carry a digit, so the prose
+# after it ("SA12345-and-then") stays;
+# only the first group may be an
+# uppercase letters-only prefix
+# ("LN 123456",
+# "SA-1234-5678"), and the check above
+# asks that prefix for a real run of
+# digits after it. There is no catch-all
+# run of punctuation: a "+" or "%" glued
+# to the value is an address or a URL
+# continuing ("john123+tag@example.com",
+# "abc123+456://example.com/..."), so
+# the guard refuses those continuations
+# and scrub takes the whole thing.
+# A hyphen before prose is not a
+# continuation ("SA12345-and-then"
+# leaves "-and-then" standing), but a
+# hyphen into an address or a URL is.
+# A query tail glued to the value goes
+# with it however long it runs, so a
+# long tail cannot disable the masking.
+_SCHOOL_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]*"
+              r"|[*\u2022]{2,}(?:[- ][*\u2022]{2,}){0,2}"
               r"[- ][A-Za-z0-9]{3,}"
               r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
               r"[- ][A-Za-z0-9]{3,}"
-              r"|[*•]{2,}[A-Za-z0-9]{3,}"
-              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
-              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
-              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
-              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
-              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+              r"|[*\u2022]{2,}[A-Za-z0-9]{3,}"
+              r"|(?:[A-Z]{1,6}"
+              r"|(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,}){1,5}"
+              r"|(?:[A-Z]{1,6}"
+              r"|(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,})"
+              r"(?:[-_/:](?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{2,}){1,5}"
+              r"|(?:[A-Z]{1,6}"
+              r"|(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,})"
+              r"(?:\.(?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9]{2,})"
+              r"(?:[?&][A-Za-z0-9=&%._~+#-]+)?"
+              r"(?![A-Za-z0-9:/@_?&=%+~#])"
+              r"(?!\-[\w.%+\-]*@)"
+              r"(?!\-[A-Za-z0-9+.\-]*://)"
+              r"(?!\.[A-Za-z0-9@._%+\-])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
 # long blank after a label cannot
@@ -170,8 +218,11 @@ _SCHOOL_IDENTIFIERS = tuple(
         # email after a label still leaves
         # whole as "[address]" with its local
         # part intact, and a spaced or
-        # hyphenated value's groups each carry
-        # a digit, so the words after it stay.
+        # hyphenated value's continuation
+        # groups each carry a digit, so the
+        # words after it stay, while a
+        # letters-only first group is the
+        # identifier's prefix.
         # A named scheme or route first: an
         # EHCP or education health and care
         # plan, a unique pupil number or UPN,
@@ -239,7 +290,9 @@ _SCHOOL_IDENTIFIERS = tuple(
         # move.
         ("admissions, childcare or SEND entry",
          r"\b((?:(?i:school)[\s_-]?"
-         r"(?i:admissions?|application|appeal|place)"
+         r"(?:(?i:admissions?)"
+         r"(?:[\s_-]?(?i:application|appeal))?"
+         r"|(?i:application|appeal|place))"
          r"|(?i:admissions)[\s_-]?"
          r"(?i:application|appeal)"
          r"|(?i:admissions)[\s_-]?(?i:waiting)"

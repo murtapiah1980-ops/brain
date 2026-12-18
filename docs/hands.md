@@ -1398,10 +1398,11 @@ number or UPN, pupil premium, free school meals, school census,
 national pupil database, tax-free or funded childcare, early
 years entitlement, school transport, education welfare or
 elective home education reference, a school admission,
-application, appeal or place, an admissions application, appeal
-or waiting list, an in-year, primary, secondary, reception or
-nursery admission, a nursery, preschool, childcare or early
-years place, application or booking, a breakfast, after school,
+admissions application, application, appeal or place, an
+admissions appeal or waiting list, an in-year, primary,
+secondary, reception or nursery admission, a nursery, preschool,
+childcare or early years place, application or booking, a
+breakfast, after school,
 holiday or wraparound club booking, a school meal account, a
 SEND case, record, plan, review or assessment, a special
 educational needs case or assessment, an alternative provision
