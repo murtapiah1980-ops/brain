@@ -125,6 +125,8 @@ class PlainTextTest(Scratch):
         for text, expected in (
             ('my pet licence number is PL123456', 'my pet licence number is [key]'),
             ('dog licence number DL123456', 'dog licence number [key]'),
+            ("my dog's licence number DL123456", "my dog's licence number [key]"),
+            ("pet's registration number PR123456", "pet's registration number [key]"),
             ('dog license number DL123456', 'dog license number [key]'),
             ('cat licence number CL123456', 'cat licence number [key]'),
             ('pet registration number PR123456', 'pet registration number [key]'),
