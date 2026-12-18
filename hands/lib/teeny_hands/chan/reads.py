@@ -128,8 +128,9 @@ def _is_school_identifier(value: str) -> bool:
         return any(ch.isdigit() for ch in head)
     compact = [ch for ch in head if ch.isalnum()]
     masked = any(ch in "*\u2022" for ch in head)
-    # An uppercase letters-only first
-    # group is a prefix ("LN 123456",
+    # A letters-only first group, in
+    # any case, is a prefix
+    # ("LN 123456", "ln 123456",
     # "SA-1234-5678"),
     # not a word that happens to stand
     # before a year ("year 2026") or a
@@ -159,9 +160,9 @@ def _is_school_identifier(value: str) -> bool:
 # A grouped value's continuation groups
 # each carry a digit, so the prose
 # after it ("SA12345-and-then") stays;
-# only the first group may be an
-# uppercase letters-only prefix
-# ("LN 123456",
+# only the first group may be a
+# letters-only prefix, in any case
+# ("LN 123456", "ln 123456",
 # "SA-1234-5678"), and the check above
 # asks that prefix for a real run of
 # digits after it. There is no catch-all
@@ -193,14 +194,14 @@ _SCHOOL_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]*"
               r"|(?=[A-Za-z0-9-]{33,}(?![A-Za-z0-9-]))"
               r"[A-Za-z0-9]{2,}(?:-[A-Za-z0-9]+)+"
               r"|[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}"
-              r"|(?:[A-Z]{1,6}"
+              r"|(?:[A-Za-z]{1,6}"
               r"|(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,})"
               r"(?:[ -](?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,}){1,5}"
-              r"|(?:[A-Z]{1,6}"
+              r"|(?:[A-Za-z]{1,6}"
               r"|(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,})"
               r"(?:[-_/:](?=[A-Za-z0-9]*\d)"
               r"[A-Za-z0-9]{2,}){1,5}"
-              r"|(?:[A-Z]{1,6}"
+              r"|(?:[A-Za-z]{1,6}"
               r"|(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,})"
               r"(?:\.(?=[A-Za-z0-9]*\d)"
               r"[A-Za-z0-9]{2,}){1,5}"
