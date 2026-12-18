@@ -105,14 +105,19 @@ def _is_civil_identifier(value: str) -> bool:
     value = re.sub(r"[^\S\n]+", " ", value)
     compact = [ch for ch in value if ch.isalnum()]
     masked = bool(re.match(
-        r"(?:[*\u2022]{2,}|[xX]{2,})[- ]?\d", value))
+        r"(?:[*\u2022]{2,}|[xX]{2,})"
+        r"(?:[^\S\n]*-[^\S\n]*|[^\S\n]+)?\d", value))
     spaced = " " in value
     # A bare-domain value carries its host and
     # query with it, so it may run longer than
     # a bare number before it stops being one
-    # identifier.
+    # identifier; the allowance is the dotted
+    # host's, whether or not a path follows it
+    # (a long subdomain, a port and query, or a
+    # fragment alone runs just as long).
     return ((6 <= len(compact) <= (48 if spaced
                                    else 96 if "/" in value
+                                   or "." in value
                                    else 32)
              or (masked and 3 <= len(compact) <= 32))
             and any(ch.isdigit() for ch in compact)
@@ -144,29 +149,49 @@ def _is_civil_identifier(value: str) -> bool:
 # RECEIVED standing, "AB12 CD34 EF" does not
 # leave EF behind). A masked value may carry
 # further digit groups after its visible tail.
-# A scheme URL after the label is refused
-# whole, so scrub still takes it out with
-# its query instead of the matcher detaching
-# the query. A bare-domain value is taken
-# whole here instead: scrub does not remove
-# that form, so refusing it would leave a
-# labelled identifier standing in its path
-# and query. Group separators are horizontal
-# whitespace runs, so a grouped number typed
-# with a double space or a tab is still one
-# identifier without folding the whole line.
-_CIVIL_GROUP = (r"(?:[A-Za-z0-9]*\d[A-Za-z0-9]*"
+# A scheme URL is set aside whole before the
+# table runs (see _take_civil_identifiers), so
+# scrub still takes it out with its query
+# instead of the matcher detaching the query
+# -- including where an optional label suffix
+# overlaps the scheme's first letters ("id" in
+# "id2://...") and the remainder starts with a
+# digit the refusal lookahead cannot see. A
+# bare-domain value is taken whole here
+# instead: scrub does not remove that form, so
+# refusing it would leave a labelled
+# identifier standing in its path and query,
+# semicolon parameters and bracketed query
+# keys included, so the capture's character
+# set is the URL punctuation set, not a
+# prefix of it. Group separators are
+# horizontal whitespace runs, so a grouped
+# number typed with a double space or a tab
+# is still one identifier without folding the
+# whole line. The digit-bearing group is
+# atomic up to its digit, so a long digit
+# token with no group after it cannot be
+# repartitioned quadratically while the
+# spaced alternative looks for its whitespace.
+_CIVIL_GROUP = (r"(?:(?>[A-Za-z0-9]*\d)[A-Za-z0-9]*"
                 r"(?:[-_][A-Za-z0-9]+)*"
-                r"|[A-Za-z]{1,4}[-_][A-Za-z0-9]*\d"
+                r"|[A-Za-z]{1,4}[-_](?>[A-Za-z0-9]*\d)"
                 r"[A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*)")
+#: The scheme span scrub removes whole, mirrored
+#: here so it can be set aside untouched.
+_CIVIL_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+",
+                        re.IGNORECASE)
 _CIVIL_VALUE = (r"((?![A-Za-z][A-Za-z0-9+.-]*://)"
                 r"(?:[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"
                 r"(?::\d+)?"
-                r"(?:/[A-Za-z0-9._~%+/-]*[A-Za-z0-9])?"
-                r"(?:\?[A-Za-z0-9._~%&=+/-]*[A-Za-z0-9])?"
-                r"(?:#[A-Za-z0-9._~%&=+/-]*[A-Za-z0-9])?"
+                r"(?:/[A-Za-z0-9._~%!$&'()*+,;=:@|{}/-]*"
+                r"[A-Za-z0-9])?"
+                r"(?:\?[A-Za-z0-9._~%!$&'()*+,;=:@|{}\[\]/-]*"
+                r"[A-Za-z0-9])?"
+                r"(?:#[A-Za-z0-9._~%!$&'()*+,;=:@|{}\[\]/-]*"
+                r"[A-Za-z0-9])?"
                 r"|(?:[*\u2022]{2,}|[xX]{2,})"
-                r"(?:-[^\S\n]*|[^\S\n]+)?\d{3,}"
+                r"(?:[^\S\n]*-[^\S\n]*|[^\S\n]+)?\d{3,}"
                 r"(?:[^\S\n]+\d+)*"
                 r"|(?:" + _CIVIL_GROUP + r"|[A-Za-z]{1,2})"
                 r"(?:[^\S\n]+(?:" + _CIVIL_GROUP
@@ -178,7 +203,8 @@ _CIVIL_SEP = (r'(?:\s*["\']\s*[:=]\s*["\']?'
               r'|\s+(?i:is)(?:\s+|\s*[:=]\s*)["\']?'
               r'|\s*[:=]\s*["\']?'
               r'|\s+["\']?'
-              r'|)')
+              r'|)'
+              r'[\(\[]?')
 # The document word after the event is what
 # tells a birth certificate number from a
 # birth date or a birth weight, so every row
@@ -246,11 +272,25 @@ def _take_civil_identifiers(line: str) -> str:
     # to change. The patterns ask for horizontal
     # whitespace runs where a separator or a
     # group gap may be one.
+    # A scheme URL is scrub's to take whole, so
+    # it is set aside before the table runs and
+    # put back after: the label parser must not
+    # consume the scheme's first letters as a
+    # suffix word and leave the query standing.
+    urls: list[str] = []
+
+    def stash(match: re.Match) -> str:
+        urls.append(match.group(0))
+        return f"\ue000{len(urls) - 1}\ue001"
+
+    line = _CIVIL_URL.sub(stash, line)
     for _name, pattern, check in _CIVIL_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
             return (match.group(1) + "[key]"
                     if check(match.group(2)) else match.group(0))
         line = pattern.sub(out, line)
+    for index, url in enumerate(urls):
+        line = line.replace(f"\ue000{index}\ue001", url)
     return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.

@@ -186,6 +186,18 @@ class PlainTextTest(Scratch):
             ('birth certificate number www.example.com/records/12345678?ref=abcdef123456', 'birth certificate number [key]'),
             ('birth certificate number records.example.co.uk:8080/12345678#entry123456', 'birth certificate number [key]'),
             ('birth certificate number example.com/12345678?ref=abcdef123456 ok', 'birth certificate number [key] ok'),
+            ('birth certificate id2://example.com/12345678?ref=ab12cd34', 'birth certificate [url]'),
+            ('birth certificate number example.com/12345678?ref=ab12;cd345678', 'birth certificate number [key]'),
+            ('birth certificate number example.com/123;ref=abcdef123456', 'birth certificate number [key]'),
+            ('birth certificate number example.com/12345678?ref[]=87654321', 'birth certificate number [key]'),
+            ('birth certificate number ab1.example-long-subdomain-name.example.com', 'birth certificate number [key]'),
+            ('birth certificate number records.example.co.uk:8080?ref=abcdef123456', 'birth certificate number [key]'),
+            ('birth certificate number records.example.co.uk#entry123456', 'birth certificate number [key]'),
+            ('birth certificate number ****- 5678', 'birth certificate number [key]'),
+            ('birth certificate number xx-\t5678', 'birth certificate number [key]'),
+            ('birth certificate number \u2022\u2022\u2022\u2022- 5678', 'birth certificate number [key]'),
+            ('birth certificate number xxxx - 5678', 'birth certificate number [key]'),
+            ('birth certificate number (example.com/12345678?ref=abcdef123456)', 'birth certificate number ([key])'),
             ('birth certificate number example.com', 'birth certificate number example.com'),
             ('birth certificate number is: 12345678', 'birth certificate number is: [key]'),
             ('birth certificate number jane.doe@example.com', 'birth certificate number [address]'),
@@ -225,6 +237,14 @@ class PlainTextTest(Scratch):
             reads._take_civil_identifiers(
                 'note  here: birth certificate number 12345678  ok'),
             'note  here: birth certificate number [key]  ok')
+        # A long digit token with no group after
+        # it is not an identifier and stands whole;
+        # taking it must not repartition it
+        # quadratically while the spaced shape
+        # looks for its whitespace.
+        long_token = 'birth certificate number ' + '1' * 4000
+        self.assertEqual(
+            reads._take_civil_identifiers(long_token), long_token)
 
 
 class BoardFenceTest(Scratch):
