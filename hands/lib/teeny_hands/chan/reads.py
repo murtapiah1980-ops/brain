@@ -96,7 +96,10 @@ def _is_customs_identifier(value: str) -> bool:
     # clock are not one, and a URL or an
     # address after a label is left for
     # scrub to take whole.
-    head = value.split("?", 1)[0]
+    # I check the value itself, not a
+    # query tail glued to it, whichever
+    # mark glued it on.
+    head = value.split("?", 1)[0].split("&", 1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -111,7 +114,7 @@ def _is_customs_identifier(value: str) -> bool:
     return ((5 <= len(compact) <= 32
              or (masked and 3 <= len(compact) <= 32))
             and any(ch.isdigit() for ch in compact)
-            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(r"\d{4}[-/]\d{2}[-/]\d{2}", head)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
@@ -130,13 +133,13 @@ _CUSTOMS_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"[- ][A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
-              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|(?:[A-Za-z]{2} +)?"
+              r"(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,18}"
+              r"(?: +(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,18}){0,5}"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
-              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+              r"(?:[?&][A-Za-z0-9=&%._~+-]+)?"
+              r"(?![A-Za-z0-9:/@_?&=%+-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
 # long blank after a label cannot
@@ -157,7 +160,7 @@ _CUSTOMS_POSS = r"(?:['\u2019]s)?"
 # one, or for the compound that names
 # the identifier itself.
 _CUSTOMS_SUFFIX = (
-    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"(?:(?:\s+|[_-])?(?i:number|no\.?|#|id|reference"
     r"|ref\.?|code|registration)(?![a-z])){0,2}")
 _CUSTOMS_SUFFIX1 = _CUSTOMS_SUFFIX.replace("{0,2}", "{1,3}")
 _CUSTOMS_IDENTIFIERS = tuple(
@@ -171,9 +174,11 @@ _CUSTOMS_IDENTIFIERS = tuple(
         # lookahead refuses an "@", so an
         # email after a label still leaves
         # whole as "[address]" with its local
-        # part intact, and a spaced or
-        # hyphenated value's groups each carry
-        # a digit, so the words after it stay.
+        # part intact, and a spaced value's
+        # groups each carry a digit but for a
+        # two-letter country prefix ("GB
+        # 123456789000"), so the words after
+        # it stay.
         # A named scheme or registration
         # first: an EORI, an ATA or TIR carnet
         # or a carnet, an authorised economic
