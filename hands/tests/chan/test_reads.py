@@ -111,6 +111,35 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("see 4785432,145432101234abc ok"),
             "see [address] ok")
+        # A non-ASCII run glued to either end goes whole too: a
+        # Cyrillic or accented prefix is a word character, so the
+        # lookbehind blocks a match starting at the digits and an
+        # ASCII-only prefix run cannot start one at the letters.
+        self.assertEqual(
+            reads.plain(
+                "see координаты14543210.12,4785432.87 ok"),
+            "see [address] ok")
+        self.assertEqual(
+            reads.plain(
+                "see координаты4785432.87,14543210.12 ok"),
+            "see [address] ok")
+        self.assertEqual(
+            reads.plain("see josé14543210.12,4785432.87 ok"),
+            "see [address] ok")
+        self.assertEqual(
+            reads.plain(
+                "see 14543210.12,4785432.87координаты ok"),
+            "see [address] ok")
+        # The dotted-lookalike guard and ordinary pairs still stay,
+        # Cyrillic glued on or not.
+        self.assertEqual(
+            reads.plain(
+                "see координаты.14543210.12,4785432.87 ok"),
+            "see координаты.14543210.12,4785432.87 ok")
+        self.assertEqual(
+            reads.plain(
+                "see координаты1234567,7654321 ok"),
+            "see координаты1234567,7654321 ok")
         # Ordinary number pairs outside the ranges stay.
         self.assertEqual(
             reads.plain("ids 1234567, 7654321 ok"),

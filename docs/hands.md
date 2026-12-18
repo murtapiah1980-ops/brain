@@ -1398,7 +1398,7 @@ in either order, fractions optional on both sides, split by a
 comma, fullwidth comma, semicolon, fullwidth semicolon or
 whitespace (a line break included, whitespace on either side of
 the punctuation), an attached `@domain` or glued run (mixed
-letters and digits included, at either end) with it;
+letters and digits, Unicode letters included, at either end) with it;
 ordinary numbers outside those ranges and dotted lookalikes stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
