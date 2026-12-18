@@ -232,8 +232,27 @@ class PlainTextTest(Scratch):
             ('company registration reference 12345678', 'company registration reference 12345678'),
             ('tax reference 12345678', 'tax reference 12345678'),
             ('12345678', '12345678'),
+            ("creditors' voluntary liquidation BK12345678", "creditors' voluntary liquidation [key]"),
+            ('members\u2019 voluntary liquidation BK12345678', 'members\u2019 voluntary liquidation [key]'),
+            ('bankruptcy case reference AB123\tCD34', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference AB123  CD34', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference AB123\xa0CD34', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference ****\t****\t5678', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference AB12 CD34 EF56', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference BK123 10 days ago', 'bankruptcy case reference [key] 10 days ago'),
+            ('bankruptcy reference BK123+@example.com', 'bankruptcy reference [address]'),
+            ('bankruptcy reference BK1234 5678+tag@example.org', 'bankruptcy reference [key] [address]'),
+            ('bankruptcy reference BK123', 'bankruptcy reference [key]'),
+            ('bankruptcy reference abc123+://example.com/case?id=12345678', 'bankruptcy reference [url]'),
+            ('bankruptcy reference BK12345678://example.com/path', 'bankruptcy reference [url]'),
+            ('bankruptcy reference sk-12345678', 'bankruptcy reference [redacted]'),
+            ('bankruptcy reference sk-12345678?ref=abc123', 'bankruptcy reference [redacted]'),
+            ('bankruptcy reference BK12345678&ref=' + 'a' * 25, 'bankruptcy reference [key]'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
+        self.assertEqual(
+            reads.plain('bankruptcy reference BK12345678?' + 'a=' * 250 + 'a'),
+            'bankruptcy reference [key]')
 
 
 class BoardFenceTest(Scratch):
