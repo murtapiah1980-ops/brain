@@ -48,6 +48,297 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Premises and council licensing
+#: identifiers, one table for the whole
+#: family instead of one pattern per
+#: spelling. scrub.py is frozen, and
+#: none of these shapes reaches its
+#: key-like screen: a premises licence,
+#: an HMO licence or a taxi licence
+#: number is a short run of letters,
+#: digits, hyphens and spaces, so the
+#: number a council licensing team asks
+#: for first, and the handle one
+#: premises, pitch, vehicle or site is
+#: licensed under, left my hand whole.
+#: Each row is a name, its pattern and
+#: the check its value must pass; a
+#: labelled row keeps its label
+#: ("premises licence [key]") and takes
+#: only the value, because the label is
+#: the context a bare shape lacks: on
+#: its own a licence number is just a
+#: run of digits, so there is no bare
+#: row (a gaming licence is the lottery
+#: family's, a door supervisor or
+#: childminder licence the professional
+#: family's, and a driving licence the
+#: travel family's). A licence fee, a
+#: premises count and a taxi fare are
+#: not identifiers and stay. A masked
+#: value ("****-****-5678") is taken
+#: too, so the visible tail does not
+#: leave standing, and a query tail
+#: glued to a value goes with it, so no
+#: tail is left.
+
+def _is_licensing_identifier(value: str) -> bool:
+    # A premises or council licensing
+    # identifier carries a digit and is at
+    # least five characters of it (a
+    # masked tail counts its mask); a word
+    # after the label ("licensing is
+    # pending"), a bare year, a date and a
+    # clock are not one, and a URL or an
+    # address after a label is left for
+    # scrub to take whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL
+        # whole but leaves a bare
+        # www. host, so I take that
+        # one here, query tail and
+        # all.
+        return True
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
+
+
+# A masked value names each of its
+# separator shapes outright -- one run
+# of mask, one separator, one run of
+# mask -- so a long run of stars or
+# blanks cannot backtrack through an
+# optional-separator group.
+_LICENSING_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time, each
+# with a single run of spaces, so a
+# long blank after a label cannot
+# backtrack through nested repeats:
+# the word "is", a colon or equals
+# (with the quotes of a pasted JSON
+# pair), or plain spaces.
+_LICENSING_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label is part of
+# the label, not of the value.
+_LICENSING_POSS = r"(?:['\u2019]s)?"
+# The number, id or reference word
+# after the name is what tells a
+# premises licence from a licence fee,
+# so every row asks for one, or for
+# the compound that names the
+# identifier itself.
+_LICENSING_SUFFIX = (
+    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|registration)(?![a-z])){0,2}")
+_LICENSING_SUFFIX1 = _LICENSING_SUFFIX.replace("{0,2}", "{1,3}")
+_LICENSING_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so an
+        # email after a label still leaves
+        # whole as "[address]" with its local
+        # part intact, and a spaced or
+        # hyphenated value's groups each carry
+        # a digit, so the words after it stay.
+        # A named scheme or route first: the
+        # Licensing Act, a temporary event
+        # notice, the late night levy, a house
+        # in multiple occupation or HMO, a sex
+        # establishment, a scrap metal dealer,
+        # a private hire operator, a
+        # designated premises supervisor, and
+        # a personal licence holder.
+        ("named scheme or route",
+         r"\b((?:(?i:licensing)[\s_-]?(?i:act)"
+         r"|(?i:temporary)[\s_-]?(?i:event)"
+         r"[\s_-]?(?i:notice)"
+         r"|(?i:late)[\s_-]?(?i:night)"
+         r"[\s_-]?(?i:levy)"
+         r"|(?i:house)[\s_-]?(?i:in)"
+         r"[\s_-]?(?i:multiple)"
+         r"[\s_-]?(?i:occupation)"
+         r"|(?i:hmo)"
+         r"|(?i:sex)[\s_-]?(?i:establishment)"
+         r"|(?i:scrap)[\s_-]?(?i:metal)"
+         r"[\s_-]?(?i:dealer)"
+         r"|(?i:private)[\s_-]?(?i:hire)"
+         r"[\s_-]?(?i:operator)"
+         r"|(?i:designated)[\s_-]?(?i:premises)"
+         r"[\s_-]?(?i:supervisor)"
+         r"|(?i:personal)[\s_-]?(?i:licence|license)"
+         r"[\s_-]?(?i:holder)"
+         r")"
+         + _LICENSING_POSS + _LICENSING_SUFFIX
+         + _LICENSING_SEP + r")"
+         + _LICENSING_VALUE,
+         _is_licensing_identifier),
+        # The compounds that name the
+        # identifier itself: a premises,
+        # alcohol, personal, pavement,
+        # entertainment or late night
+        # refreshment licence; a club premises
+        # or premises certificate; a street
+        # trading licence or permit, or a
+        # market trader licence; a scrap
+        # metal, motor salvage, vehicle
+        # dismantler, auction premises or
+        # second hand dealer licence; a taxi
+        # or private hire licence, or a
+        # private hire driver or vehicle
+        # licence; an HMO licence; a sex
+        # establishment or sex shop licence;
+        # an animal boarding, dog breeding,
+        # pet shop, riding establishment, zoo
+        # or dangerous wild animals licence; a
+        # skin piercing, tattoo or massage
+        # licence or registration; a caravan
+        # site, mobile home site, park home
+        # site or residential park licence; a
+        # fireworks or explosives licence; and
+        # a street, house to house or charity
+        # collection licence or permit, or a
+        # tables and chairs licence.
+        ("licensing entry",
+         r"\b((?:(?i:premises|alcohol|personal|pavement"
+         r"|entertainment)[\s_-]?(?i:licence|license)"
+         r"|(?i:late)[\s_-]?(?i:night)"
+         r"[\s_-]?(?i:refreshment)"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:club)[\s_-]?(?i:premises)"
+         r"[\s_-]?(?i:certificate)"
+         r"|(?i:premises)[\s_-]?(?i:certificate)"
+         r"|(?i:street)[\s_-]?(?i:trading)"
+         r"[\s_-]?(?i:licence|license|permit)"
+         r"|(?i:market)[\s_-]?(?i:trader)"
+         r"(?:[\s_-]?(?i:licence|license|permit))?"
+         r"|(?i:scrap)[\s_-]?(?i:metal)"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:motor)[\s_-]?(?i:salvage)"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:vehicle)[\s_-]?(?i:dismantler)"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:auction)[\s_-]?(?i:premises)"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:second)[\s_-]?(?i:hand)"
+         r"[\s_-]?(?i:dealer)"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:taxi)[\s_-]?(?i:licence|license)"
+         r"|(?i:private)[\s_-]?(?i:hire)"
+         r"(?:[\s_-]?(?i:driver|vehicle|operator))?"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:hmo)[\s_-]?(?i:licence|license)"
+         r"|(?i:sex)[\s_-]?(?i:establishment|shop)"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:animal)[\s_-]?(?i:boarding)"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:dog)[\s_-]?(?i:breeding)"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:pet)[\s_-]?(?i:shop)"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:riding)[\s_-]?(?i:establishment)"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:zoo)[\s_-]?(?i:licence|license)"
+         r"|(?i:dangerous)[\s_-]?(?i:wild)"
+         r"[\s_-]?(?i:animals)"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:skin)[\s_-]?(?i:piercing)"
+         r"[\s_-]?(?i:licence|license|registration)"
+         r"|(?i:tattoo|massage)"
+         r"[\s_-]?(?i:licence|license|registration)"
+         r"|(?i:caravan)[\s_-]?(?i:site)"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:mobile)[\s_-]?(?i:home)"
+         r"(?:[\s_-]?(?i:site))?"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:park)[\s_-]?(?i:home)"
+         r"(?:[\s_-]?(?i:site))?"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:residential)[\s_-]?(?i:park)"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:fireworks|explosives)"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:street)[\s_-]?(?i:collection)"
+         r"[\s_-]?(?i:licence|license|permit)"
+         r"|(?i:house)[\s_-]?(?i:to)"
+         r"[\s_-]?(?i:house)"
+         r"[\s_-]?(?i:collection)"
+         r"[\s_-]?(?i:licence|license|permit)"
+         r"|(?i:charity)[\s_-]?(?i:collection)"
+         r"[\s_-]?(?i:licence|license|permit)"
+         r"|(?i:tables)[\s_-]?(?i:and)"
+         r"[\s_-]?(?i:chairs)"
+         r"[\s_-]?(?i:licence|license)"
+         r")"
+         + _LICENSING_POSS + _LICENSING_SUFFIX
+         + _LICENSING_SEP + r")"
+         + _LICENSING_VALUE,
+         _is_licensing_identifier),
+        # The bare nouns need their id or
+        # reference word: "my taxi is
+        # 12345678" is a value, not a taxi,
+        # and a licence fee is not a licence,
+        # so this row asks for one: a
+        # licensing, taxi, pavement, scrap
+        # metal, street trading or market
+        # trader id, number or reference. A
+        # bare licence number, a gaming
+        # licence number and a door supervisor
+        # licence number stay: those are the
+        # lottery and professional families'
+        # spellings.
+        ("licensing identifier",
+         r"\b((?:(?i:licensing|taxi|pavement)"
+         r"|(?i:scrap)[\s_-]?(?i:metal)"
+         r"|(?i:street)[\s_-]?(?i:trading)"
+         r"|(?i:market)[\s_-]?(?i:trader))"
+         + _LICENSING_POSS + _LICENSING_SUFFIX1
+         + _LICENSING_SEP + r")"
+         + _LICENSING_VALUE,
+         _is_licensing_identifier),
+    )
+)
+
+
+def _take_licensing_identifiers(line: str) -> str:
+    """LINE with every premises and council licensing identifier in
+    _LICENSING_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _LICENSING_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +404,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_licensing_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

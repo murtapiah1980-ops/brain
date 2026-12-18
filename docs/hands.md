@@ -1391,7 +1391,27 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+premises or council licensing identifier among them: a labelled
+Licensing Act, temporary event notice, late night levy, house
+in multiple occupation or HMO, sex establishment, scrap metal
+dealer, private hire operator, designated premises supervisor
+or personal licence holder reference, a premises, alcohol,
+personal, pavement, entertainment or late night refreshment
+licence, a club premises or premises certificate, a street
+trading or market trader licence, a scrap metal, motor salvage,
+vehicle dismantler, auction premises or second hand dealer
+licence, a taxi or private hire licence, an HMO licence, a sex
+establishment or sex shop licence, an animal boarding, dog
+breeding, pet shop, riding establishment, zoo or dangerous
+wild animals licence, a skin piercing, tattoo or massage
+licence, a caravan site, mobile home, park home or residential
+park licence, a fireworks or explosives licence, a street,
+house to house or charity collection licence, or a licensing,
+taxi, pavement, scrap metal, street trading or market trader id
+leaves as `[key]`, from one table in `chan/reads.py`; a licence
+fee, a premises count, a taxi fare and a number with no label
+are not identifiers and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
