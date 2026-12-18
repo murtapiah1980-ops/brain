@@ -1391,7 +1391,21 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+funeral, burial or cremation identifier among them: a labelled
+funeral director or home, crematorium, cemetery, burial ground,
+churchyard, columbarium, mausoleum, green, natural or woodland
+burial, coroner, inquest, mortuary, bereavement service or support,
+or funeral plan or prepaid funeral reference, a funeral arrangement
+or booking, a cremation or burial booking, a grave or burial plot,
+an exhumation or disinterment licence, a headstone or memorial
+permit, a grave or burial deed, an exclusive right of burial, an
+ashes interment or scattering, a coroner or inquest case, a post
+mortem, or a funeral, burial, cremation, cemetery, grave, memorial,
+headstone, coroner, inquest, mortuary, bereavement, ashes, interment
+or exhumation id leaves as `[key]`, from one table in
+`chan/reads.py`; a funeral count, a cremation rate, a cemetery count
+and a number with no label are not identifiers and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
