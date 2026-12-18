@@ -1391,7 +1391,24 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+mental health or crisis identifier among them: a labelled Mental
+Health Act, mental health tribunal, approved mental health
+professional, community treatment order, hospital order, place of
+safety, nearest relative, crisis team or line, home treatment team,
+community mental health team, early intervention in psychosis,
+assertive outreach, perinatal mental health, child and adolescent
+mental health, CAMHS, talking therapies, crisis or mental health
+assessment, section 136, section 2 or section 3 reference, a mental
+health, crisis, CAMHS, psychiatry, psychology, talking therapies,
+eating disorder or perinatal mental health referral, a mental
+health, crisis or mental health tribunal case, a mental health
+detention, a conditional discharge, section 117 aftercare, a crisis
+plan, or a mental health, CAMHS, crisis, psychiatry, psychiatric,
+psychology, psychosis, eating disorder, self harm or suicide
+prevention id leaves as `[key]`, from one table in `chan/reads.py`;
+a mental health count, a crisis team count, the year of an Act and
+a number with no label are not identifiers and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
