@@ -85,7 +85,8 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: glued to a value, however long, goes
 #: with it, so no tail is left.
 
-def _is_council_identifier(value: str) -> bool:
+def _is_council_identifier(value: str, label: str = "",
+                           following: str = "") -> bool:
     # A council tax or business rates
     # identifier carries a digit and is at
     # least five characters of it (a
@@ -96,7 +97,7 @@ def _is_council_identifier(value: str) -> bool:
     # one, and a URL or an address after a
     # label is left for scrub to take
     # whole.
-    head = value.split("?", 1)[0]
+    head = re.split(r"[?&]", value, maxsplit=1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -107,6 +108,24 @@ def _is_council_identifier(value: str) -> bool:
         # all.
         return True
     core = head.strip("()[]")
+    # A clearly marked amount after a
+    # payment, account or bill label is
+    # money, not an identifier: I leave
+    # "125.00 GBP" and "12500 GBP"
+    # standing. An explicit reference,
+    # id or number word in the label
+    # says the value is the identifier
+    # itself, so I still take it.
+    if not re.search(r"(?i)(?:reference|registration|number|code"
+                     r"|ref\.?|id|no\.?|#)(?![a-z])", label):
+        if re.fullmatch(r"\d{1,3}(?:,\d{3})*\.\d{2}|\d+\.\d{2}"
+                        r"|(?i:GBP)\d+(?:\.\d{2})?",
+                        core):
+            return False
+        if (re.fullmatch(r"\d{1,3}(?:,\d{3})+|\d+", core)
+                and re.match(r"[ \t\u00a0]*(?:GBP|pounds?)\b",
+                             following, re.IGNORECASE)):
+            return False
     compact = [ch for ch in head if ch.isalnum()]
     masked = any(ch in "*\u2022" for ch in head)
     return ((5 <= len(compact) <= 32
@@ -125,23 +144,26 @@ def _is_council_identifier(value: str) -> bool:
 # blanks cannot backtrack through an
 # optional-separator group.
 _COUNCIL_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
-              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
-              r"[- ][A-Za-z0-9]{3,}"
-              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
-              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}(?:[- \t\u00a0][*•]{2,}){0,2}"
+              r"[- \t\u00a0][A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:[- \t\u00a0][xX]{2,}){0,2}"
+              r"[- \t\u00a0][A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|\d{3,6}(?:[ \t\u00a0]\d{3,6}){1,4}"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"(?:[ \t\u00a0](?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
               r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
-              r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
+              r"|[A-Za-z]{2,6}(?:[ \t\u00a0](?=[A-Za-z0-9]*\d)"
               r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
-              r"|(?: \d{2,6}){2,5})"
+              r"(?:[ \t\u00a0](?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
+              r"|(?:[ \t\u00a0]\d{2,6}){2,5})"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,}"
+              r"(?:\[(?:redacted|url|address|host)\]"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,})?)?"
+              r"|\[(?:redacted|url|address|host)\])?"
               r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
@@ -152,6 +174,7 @@ _COUNCIL_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
 # pair), or plain spaces.
 _COUNCIL_SEP = (r'(?:\s+(?i:is)\s+["\']?'
               r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s*/\s*["\']?'
               r'|\s+["\']?)')
 # A possessive on the label is part of
 # the label, not of the value.
@@ -163,7 +186,7 @@ _COUNCIL_POSS = r"(?:['\u2019]s)?"
 # one, or for the compound that names
 # the identifier itself.
 _COUNCIL_SUFFIX = (
-    r"(?:(?:[ \t\u00a0_-]+)?(?i:number|no\.?|#|id|reference"
+    r"(?:(?:[ \t\u00a0\n/_-]+)?(?i:number|no\.?|#|id|reference"
     r"|ref\.?|code|registration)(?![a-z])){0,2}")
 _COUNCIL_SUFFIX1 = _COUNCIL_SUFFIX.replace("{0,2}", "{1,3}")
 _COUNCIL_IDENTIFIERS = tuple(
@@ -198,39 +221,39 @@ _COUNCIL_IDENTIFIERS = tuple(
         # is here.
         ("named scheme or route",
          r"\b((?:(?i:council)"
-         r"(?:[ \t\u00a0_-]+)?(?i:tax)"
-         r"(?:[ \t\u00a0_-]+)?(?i:reduction)"
-         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
-         r"(?:[ \t\u00a0_-]+)?(?i:support)"
-         r"|(?i:local)(?:[ \t\u00a0_-]+)?(?i:council)"
-         r"(?:[ \t\u00a0_-]+)?(?i:tax)"
-         r"(?:[ \t\u00a0_-]+)?(?i:support)"
-         r"|(?i:single)(?:[ \t\u00a0_-]+)?(?i:person)"
-         r"(?:[ \t\u00a0_-]+)?(?i:discount)"
-         r"|(?i:small)(?:[ \t\u00a0_-]+)?(?i:business)"
-         r"(?:[ \t\u00a0_-]+)?(?i:rate)"
-         r"(?:[ \t\u00a0_-]+)?(?i:relief)"
-         r"|(?i:business)(?:[ \t\u00a0_-]+)?(?i:rates)"
-         r"(?:[ \t\u00a0_-]+)?(?i:relief)"
-         r"|(?i:business)(?:[ \t\u00a0_-]+)?(?i:rate)"
-         r"(?:[ \t\u00a0_-]+)?(?i:relief)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:reduction)"
+         r"|(?i:council)(?:[ \t\u00a0\n/_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:support)"
+         r"|(?i:local)(?:[ \t\u00a0\n/_-]+)?(?i:council)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:support)"
+         r"|(?i:single)(?:[ \t\u00a0\n/_-]+)?(?i:person)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:discount)"
+         r"|(?i:small)(?:[ \t\u00a0\n/_-]+)?(?i:business)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:rate)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:relief)"
+         r"|(?i:business)(?:[ \t\u00a0\n/_-]+)?(?i:rates)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:relief)"
+         r"|(?i:business)(?:[ \t\u00a0\n/_-]+)?(?i:rate)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:relief)"
          r"|(?i:transitional)"
-         r"(?:[ \t\u00a0_-]+)?(?i:relief)"
-         r"|(?i:empty)(?:[ \t\u00a0_-]+)?(?i:property)"
-         r"(?:[ \t\u00a0_-]+)?(?i:relief)"
-         r"|(?i:check)(?:[ \t\u00a0_-]+)?(?i:challenge)"
-         r"(?:[ \t\u00a0_-]+)?(?i:appeal)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:relief)"
+         r"|(?i:empty)(?:[ \t\u00a0\n/_-]+)?(?i:property)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:relief)"
+         r"|(?i:check)(?:[ \t\u00a0\n/_-]+)?(?i:challenge)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:appeal)"
          r"|(?i:valuation)"
-         r"(?:[ \t\u00a0_-]+)?(?i:office)"
-         r"(?:[ \t\u00a0_-]+)?(?i:agency)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:office)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:agency)"
          r"|(?i:valuation)"
-         r"(?:[ \t\u00a0_-]+)?(?i:office)"
-         r"|(?i:non)(?:[ \t\u00a0_-]+)?(?i:domestic)"
-         r"(?:[ \t\u00a0_-]+)?(?i:rates)"
-         r"|(?i:rating)(?:[ \t\u00a0_-]+)?(?i:list)"
-         r"|(?i:valuation)(?:[ \t\u00a0_-]+)?(?i:list)"
-         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
-         r"|(?i:business)(?:[ \t\u00a0_-]+)?(?i:rates)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:office)"
+         r"|(?i:non)(?:[ \t\u00a0\n/_-]+)?(?i:domestic)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:rates)"
+         r"|(?i:rating)(?:[ \t\u00a0\n/_-]+)?(?i:list)"
+         r"|(?i:valuation)(?:[ \t\u00a0\n/_-]+)?(?i:list)"
+         r"|(?i:council)(?:[ \t\u00a0\n/_-]+)?(?i:tax)"
+         r"|(?i:business)(?:[ \t\u00a0\n/_-]+)?(?i:rates)"
          r")"
          + _COUNCIL_POSS + _COUNCIL_SUFFIX
          + _COUNCIL_SEP + r")"
@@ -253,58 +276,58 @@ _COUNCIL_IDENTIFIERS = tuple(
         # housing family's, so it is not here.
         ("council tax and business rates entry",
          r"\b((?:(?i:council)"
-         r"(?:[ \t\u00a0_-]+)?(?i:tax)"
-         r"(?:[ \t\u00a0_-]+)?(?i:account)"
-         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
-         r"(?:[ \t\u00a0_-]+)?(?i:bill)"
-         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
-         r"(?:[ \t\u00a0_-]+)?(?i:arrears)"
-         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
-         r"(?:[ \t\u00a0_-]+)?(?i:liability)"
-         r"(?:[ \t\u00a0_-]+)?(?i:order)"
-         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
-         r"(?:[ \t\u00a0_-]+)?(?i:summons)"
-         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
-         r"(?:[ \t\u00a0_-]+)?(?i:exemption)"
-         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
-         r"(?:[ \t\u00a0_-]+)?(?i:discount)"
-         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
-         r"(?:[ \t\u00a0_-]+)?(?i:premium)"
-         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
-         r"(?:[ \t\u00a0_-]+)?(?i:payment)"
-         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
-         r"(?:[ \t\u00a0_-]+)?(?i:instalment)"
-         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
-         r"(?:[ \t\u00a0_-]+)?(?i:installment)"
-         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
-         r"(?:[ \t\u00a0_-]+)?(?i:direct)"
-         r"(?:[ \t\u00a0_-]+)?(?i:debit)"
-         r"|(?i:second)(?:[ \t\u00a0_-]+)?(?i:home)"
-         r"(?:[ \t\u00a0_-]+)?(?i:premium)"
-         r"|(?i:empty)(?:[ \t\u00a0_-]+)?(?i:property)"
-         r"(?:[ \t\u00a0_-]+)?(?i:premium)"
-         r"|(?i:business)(?:[ \t\u00a0_-]+)?(?i:rates)"
-         r"(?:[ \t\u00a0_-]+)?(?i:account)"
-         r"|(?i:business)(?:[ \t\u00a0_-]+)?(?i:rates)"
-         r"(?:[ \t\u00a0_-]+)?(?i:bill)"
-         r"|(?i:business)(?:[ \t\u00a0_-]+)?(?i:rates)"
-         r"(?:[ \t\u00a0_-]+)?(?i:arrears)"
-         r"|(?i:non)(?:[ \t\u00a0_-]+)?(?i:domestic)"
-         r"(?:[ \t\u00a0_-]+)?(?i:rate)"
-         r"|(?i:rateable)(?:[ \t\u00a0_-]+)?(?i:value)"
-         r"(?:[ \t\u00a0_-]+)?(?i:appeal)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:account)"
+         r"|(?i:council)(?:[ \t\u00a0\n/_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:bill)"
+         r"|(?i:council)(?:[ \t\u00a0\n/_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:arrears)"
+         r"|(?i:council)(?:[ \t\u00a0\n/_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:liability)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:order)"
+         r"|(?i:council)(?:[ \t\u00a0\n/_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:summons)"
+         r"|(?i:council)(?:[ \t\u00a0\n/_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:exemption)"
+         r"|(?i:council)(?:[ \t\u00a0\n/_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:discount)"
+         r"|(?i:council)(?:[ \t\u00a0\n/_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:premium)"
+         r"|(?i:council)(?:[ \t\u00a0\n/_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:payment)"
+         r"|(?i:council)(?:[ \t\u00a0\n/_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:instalment)"
+         r"|(?i:council)(?:[ \t\u00a0\n/_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:installment)"
+         r"|(?i:council)(?:[ \t\u00a0\n/_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:direct)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:debit)"
+         r"|(?i:second)(?:[ \t\u00a0\n/_-]+)?(?i:home)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:premium)"
+         r"|(?i:empty)(?:[ \t\u00a0\n/_-]+)?(?i:property)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:premium)"
+         r"|(?i:business)(?:[ \t\u00a0\n/_-]+)?(?i:rates)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:account)"
+         r"|(?i:business)(?:[ \t\u00a0\n/_-]+)?(?i:rates)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:bill)"
+         r"|(?i:business)(?:[ \t\u00a0\n/_-]+)?(?i:rates)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:arrears)"
+         r"|(?i:non)(?:[ \t\u00a0\n/_-]+)?(?i:domestic)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:rate)"
+         r"|(?i:rateable)(?:[ \t\u00a0\n/_-]+)?(?i:value)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:appeal)"
          r"|(?i:valuation)"
-         r"(?:[ \t\u00a0_-]+)?(?i:appeal)"
-         r"|(?i:rating)(?:[ \t\u00a0_-]+)?(?i:appeal)"
-         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
-         r"(?:[ \t\u00a0_-]+)?(?i:appeal)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:appeal)"
+         r"|(?i:rating)(?:[ \t\u00a0\n/_-]+)?(?i:appeal)"
+         r"|(?i:council)(?:[ \t\u00a0\n/_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:appeal)"
          r"|(?i:hereditament)"
-         r"(?:[ \t\u00a0_-]+)?(?i:assessment)"
-         r"|(?i:local)(?:[ \t\u00a0_-]+)?(?i:taxation)"
-         r"(?:[ \t\u00a0_-]+)?(?i:account)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:assessment)"
+         r"|(?i:local)(?:[ \t\u00a0\n/_-]+)?(?i:taxation)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:account)"
          r"|(?i:billing)"
-         r"(?:[ \t\u00a0_-]+)?(?i:authority)"
-         r"(?:[ \t\u00a0_-]+)?(?i:account)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:authority)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:account)"
          r")"
          + _COUNCIL_POSS + _COUNCIL_SUFFIX
          + _COUNCIL_SEP + r")"
@@ -325,15 +348,15 @@ _COUNCIL_IDENTIFIERS = tuple(
          r"\b((?:(?i:hereditament)"
          r"|(?i:voa)"
          r"|(?i:billing)"
-         r"(?:[ \t\u00a0_-]+)?(?i:authority)"
-         r"|(?i:local)(?:[ \t\u00a0_-]+)?(?i:taxation)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:authority)"
+         r"|(?i:local)(?:[ \t\u00a0\n/_-]+)?(?i:taxation)"
          r"|(?i:ratepayer)"
          r"|(?i:council)"
-         r"(?:[ \t\u00a0_-]+)?(?i:taxpayer)"
-         r"|(?i:non)(?:[ \t\u00a0_-]+)?(?i:domestic)"
-         r"(?:[ \t\u00a0_-]+)?(?i:ratepayer)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:taxpayer)"
+         r"|(?i:non)(?:[ \t\u00a0\n/_-]+)?(?i:domestic)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:ratepayer)"
          r"|(?i:business)"
-         r"(?:[ \t\u00a0_-]+)?(?i:ratepayer)"
+         r"(?:[ \t\u00a0\n/_-]+)?(?i:ratepayer)"
          r")"
          + _COUNCIL_POSS + _COUNCIL_SUFFIX1
          + _COUNCIL_SEP + r")"
@@ -343,15 +366,22 @@ _COUNCIL_IDENTIFIERS = tuple(
 )
 
 
-def _take_council_identifiers(line: str) -> str:
-    """LINE with every council tax and business rates identifier in
-    _COUNCIL_IDENTIFIERS taken out, before scrub runs."""
+def _take_council_identifiers(text: str) -> str:
+    """TEXT with every council tax and business rates identifier in
+    _COUNCIL_IDENTIFIERS taken out. I run this last, after scrub and
+    the address passes and after I have chosen how much text leaves,
+    so an address or a whole key-like token keeps its own mask, a
+    label and its value on separate lines still match, and my
+    shortening a value cannot pull later text into the window I
+    already chose or hide a term from the screen that chose it."""
     for _name, pattern, check in _COUNCIL_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
+            following = match.string[match.end():match.end() + 16]
             return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
-        line = pattern.sub(out, line)
-    return line
+                    if check(match.group(2), match.group(1), following)
+                    else match.group(0))
+        text = pattern.sub(out, text)
+    return text
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -408,21 +438,32 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(data)
 
 
-def plain(value: Any) -> str:
-    """A comment as plain text: no reply links, no addresses, nothing
-    key-like; lines kept, blank runs folded. "" for a non-string."""
+def _plain_before_council(value: Any) -> str:
+    """A comment as plain text with every pass but my council table
+    applied: no reply links, no addresses, nothing key-like, and
+    scrub's length cap already chosen. I screen and clip this text,
+    then take the council identifiers out of what I chose, so the
+    masking can neither hide a screened term nor shorten the text
+    before I choose which part of it leaves."""
     if not isinstance(value, str):
         return ""
     parser = _Text()
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_council_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
             out.append(line)
     return "\n".join(out).strip()
+
+
+def plain(value: Any) -> str:
+    """A comment as plain text: no reply links, no addresses, nothing
+    key-like and no council tax or business rates identifier; lines
+    kept, blank runs folded. "" for a non-string."""
+    return _take_council_identifiers(_plain_before_council(value))
 
 
 def _clip(text: str, chars: int) -> str:
@@ -487,12 +528,23 @@ def _age_hours(at: Any) -> float | None:
     return age if math.isfinite(age) else None
 
 
+def _premise(thread: Mapping[str, Any]) -> tuple[str, str]:
+    """A thread's premise before and after my council masking. I
+    clip the before text to PREMISE_CHARS first and mask only what
+    I clipped, so masking an early value cannot pull a later one
+    into the premise, and I screen the before text I clipped."""
+    subject = _plain_before_council(thread.get("sub"))
+    body = " / ".join(
+        line for line in _plain_before_council(thread.get("com")).split("\n")
+        if line)
+    text = f"{subject}: {body}" if subject and body else subject or body
+    clipped = _clip(text, PREMISE_CHARS)
+    return clipped, _take_council_identifiers(clipped)
+
+
 def premise(thread: Mapping[str, Any]) -> str:
     """A thread's subject and its first post, on one line, clipped."""
-    subject = plain(thread.get("sub"))
-    body = " / ".join(line for line in plain(thread.get("com")).split("\n") if line)
-    text = f"{subject}: {body}" if subject and body else subject or body
-    return _clip(text, PREMISE_CHARS)
+    return _premise(thread)[1]
 
 
 class Dropped:
@@ -512,14 +564,14 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
     if thread.get("sticky") or thread.get("closed"):
         dropped.pinned += 1
         return None
-    if _GENERAL.search(plain(thread.get("sub"))):
+    if _GENERAL.search(_plain_before_council(thread.get("sub"))):
         dropped.general += 1
         return None
-    text = premise(thread)
+    before, text = _premise(thread)
     if len(text) < PREMISE_MIN:
         dropped.empty += 1
         return None
-    if hateful(text):
+    if hateful(before):
         dropped.screened += 1
         return None
     replies = thread.get("replies")
@@ -569,14 +621,26 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
                     else resto != number or post_no == number)):
             continue
         seen.add(post_no)
-        text = _clip(plain(post.get("com")), _TEXT_CHARS)
-        subject = plain(post.get("sub"))
-        if not text and not subject:
+        # I clip and screen the text before my council masking and
+        # return only the masked text for a post that passes, so
+        # masking cannot hide a screened term from clean or pull
+        # later text into the clip I chose.
+        before = _clip(_plain_before_council(post.get("com")), _TEXT_CHARS)
+        subject_before = _plain_before_council(post.get("sub"))
+        if not before and not subject_before:
             dropped.empty += 1
             continue
-        if not clean(f"{subject}\n{text}"):
+        if not clean(f"{subject_before}\n{before}"):
             dropped.screened += 1
             continue
+        # I mask the subject and the post together, so a label in
+        # the subject still takes its value at the start of the
+        # post, then I split the masked subject back off.
+        subject = _take_council_identifiers(subject_before)
+        combined = _take_council_identifiers(f"{subject_before}\n{before}")
+        text = (combined[len(subject) + 1:]
+                if combined.startswith(subject + "\n")
+                else _take_council_identifiers(before))
         entry: Json = {"no": post_no, "op": resto == 0}
         if subject:
             entry["subject"] = subject

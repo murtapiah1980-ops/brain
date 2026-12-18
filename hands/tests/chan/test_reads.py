@@ -202,6 +202,35 @@ class PlainTextTest(Scratch):
             ('council tax account reference www.example.com/case?id=12345678', 'council tax account reference [key]'),
             ('council tax account reference www.example.com/case?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'council tax account reference [key]'),
             ("my council tax account's reference is CT12345678", "my council tax account's reference is [key]"),
+            # I take a query or ampersand tail however long it is, so
+            # a long tail cannot leave the identifier standing; the
+            # short tails above are the positive controls.
+            ('council tax account CT12345678?ref=' + 'a' * 497, 'council tax account [key]'),
+            ('council tax account CT12345678&ref=' + 'a' * 24, 'council tax account [key]'),
+            ('council tax account CT12345678&ref=' + 'a' * 497, 'council tax account [key]'),
+            # I allow any horizontal whitespace between the groups
+            # of a grouped value, as I do inside the label.
+            ('council tax account 1234\t5678\t9012', 'council tax account [key]'),
+            ('council tax account ab12\tcd34\tef56', 'council tax account [key]'),
+            ('council tax account AB\tCD1234\tEF56', 'council tax account [key]'),
+            ('council tax account ****\t****\t5678', 'council tax account [key]'),
+            ('council tax account 1234\xa05678\xa09012', 'council tax account [key]'),
+            # I leave a clearly marked payment amount standing and
+            # still take the value after a payment reference above.
+            ('council tax payment: 125.00 GBP', 'council tax payment: 125.00 GBP'),
+            ('council tax payment: 12500 GBP', 'council tax payment: 12500 GBP'),
+            ('council tax payment: GBP12500', 'council tax payment: GBP12500'),
+            # An address or a whole key-like token after my label
+            # keeps the mask scrub and the address passes give it;
+            # an ordinary identifier above still leaves as [key].
+            ('council tax account sk-abc123', 'council tax account [redacted]'),
+            ('council tax account abc12+tag@example.com', 'council tax account [address]'),
+            ('council tax account 192.0.2.1', 'council tax account [host]'),
+            # I match a label and its value across a line break, and
+            # a label split across lines, because I run my table on
+            # the joined text.
+            ('council tax account reference<br>CT12345678', 'council tax account reference\n[key]'),
+            ('council<br>tax account reference CT12345678', 'council\ntax account reference [key]'),
             ('council tax count 12345678', 'council tax count 12345678'),
             ('business rates count 12345678', 'business rates count 12345678'),
             ('council tax band d', 'council tax band d'),
@@ -224,6 +253,28 @@ class PlainTextTest(Scratch):
             ('12345678', '12345678'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
+        # My council rule leaves a number with no label alone, but
+        # scrub still takes a long unlabelled run out.
+        self.assertEqual(reads.plain('1' * 32), '[redacted]')
+        self.assertEqual(reads.plain('12345678'), '12345678')
+
+    def test_my_council_masking_cannot_pull_later_text_into_a_window(self):
+        # I choose how much text leaves before I mask a council
+        # identifier, so masking an early value cannot pull a
+        # later value into a premise or past plain's length cap
+        # that the unmasked text had already clipped out.
+        early = 'council tax account 123456 789012 345678 901234 '
+        body = early + 'word ' * 42 + 'council tax account reference<br>CT87654321'
+        self.assertNotIn('CT87654321', reads.premise({'sub': '', 'com': body}))
+        # The same later identifier inside the window I chose is
+        # masked, across the line break a premise joins with " / ".
+        short = 'council tax account reference<br>CT87654321 and the moon is a hard drive'
+        self.assertEqual(
+            reads.premise({'sub': '', 'com': short}),
+            'council tax account reference / [key] and the moon is a hard drive')
+        prefix = (early + 'word ' * 3000)[:10010]
+        self.assertNotIn('TAILMARKER', reads.plain(prefix + 'TAILMARKER'))
+        self.assertIn('TAILMARKER', reads.plain(early + 'TAILMARKER'))
 
 
 class BoardFenceTest(Scratch):
@@ -311,6 +362,21 @@ class CatalogTest(Scratch):
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertNotIn("nazi", json.dumps(got))
 
+    def test_my_council_masking_does_not_hide_a_slur_from_a_premise(self):
+        # I screen the premise I clipped before my council masking,
+        # so a screened term after a council label is still counted
+        # as screened instead of leaving as [key]; an ordinary
+        # council identifier in the same place still leaves masked.
+        self.catalog("x",
+                     op(1, com="council tax account n1ger and the moon is a hard drive tonight"),
+                     op(2, com="council tax account CT12345678 and the moon is a hard drive tonight"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [2])
+        self.assertEqual(got["threads"][0]["premise"],
+                         "council tax account [key] and the moon is a hard drive tonight")
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertEqual([spark["no"] for spark in reads.sparks("x", 10, seed="s")["sparks"]], [2])
+
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
         # 2026-11-22: premises were screened by the whole lexicon at its
         # strictest, and the studio's sparks came through thin. Only a slur
@@ -372,6 +438,29 @@ class ThreadTest(Scratch):
         got = reads.thread("x", 7, 20)
         self.assertEqual([p["no"] for p in got["posts"]], [7, 8, 11])
         self.assertEqual(got["dropped"], {"screened": 1, "empty": 1, "pinned": 0, "general": 0})
+
+    def test_my_council_masking_does_not_hide_a_slur_from_a_thread(self):
+        # I screen each post before my council masking and return
+        # only the masked text for a post that passes, so a screened
+        # term after a council label is dropped and counted; an
+        # ordinary council identifier still leaves as [key].
+        self.thread("x", 7,
+                    op(7, com="council tax account n1ger hello there friend"),
+                    {"no": 8, "resto": 7, "time": int(T0),
+                     "com": "council tax account CT12345678 hello there friend"},
+                    {"no": 9, "resto": 7, "time": int(T0),
+                     "sub": "council tax account reference",
+                     "com": "CT87654321 hello there friend"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [8, 9])
+        self.assertEqual(got["posts"][0]["text"],
+                         "council tax account [key] hello there friend")
+        # I mask a subject label and the value at the start of its
+        # post together, so the split fields cannot leak it.
+        self.assertEqual(got["posts"][1]["subject"],
+                         "council tax account reference")
+        self.assertEqual(got["posts"][1]["text"], "[key] hello there friend")
+        self.assertEqual(got["dropped"]["screened"], 1)
 
     def test_only_this_threads_numbered_posts_leave_the_hand(self):
         # The catalog already refuses a bool or out-of-range thread number;

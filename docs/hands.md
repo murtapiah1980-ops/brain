@@ -1406,10 +1406,15 @@ rateable value, valuation, rating or council tax appeal, a
 hereditament assessment, a local taxation or billing authority
 account, or a hereditament, VOA, billing authority, local taxation,
 ratepayer, council taxpayer, non domestic ratepayer or business
-ratepayer id leaves as `[key]`, from one table in `chan/reads.py`;
-a council tax count, a business rates count, a council tax band, a
-rateable value amount and a number with no label are not
-identifiers and stay. Every
+ratepayer id leaves as `[key]`, from one table in `chan/reads.py`.
+I run that table last, after scrub and the address passes, so an
+address or a whole key-like token after a label keeps its own mask,
+and I choose how much text leaves and screen it before I mask, so
+masking cannot hide a screened term or pull later text into a
+premise. The council identifier rule leaves a council tax count, a
+business rates count, a council tax band, a rateable value amount,
+a clearly marked payment amount and a number with no label alone;
+scrub's other rules can still take a long unlabelled number out. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
