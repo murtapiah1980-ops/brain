@@ -220,6 +220,44 @@ class PlainTextTest(Scratch):
             ('hospital appointment reference 12345678', 'hospital appointment reference 12345678'),
             ('the crisis team came today', 'the crisis team came today'),
             ('12345678', '12345678'),
+            # A grouped value on any horizontal whitespace, a
+            # bracketed multi-group value, a "#" touching its
+            # number, and a label and value either side of a
+            # line break are the same identifier.
+            ('camhs referral reference 1234\t5678', 'camhs referral reference [key]'),
+            ('camhs referral reference 1234\u00a05678', 'camhs referral reference [key]'),
+            ('camhs referral reference 1234  5678', 'camhs referral reference [key]'),
+            ('camhs referral [AB 12 34 56]', 'camhs referral [key]'),
+            ('camhs referral (12 34 56)', 'camhs referral [key]'),
+            ('camhs referral [MH 1234 5678]', 'camhs referral [key]'),
+            ('crisis #12345678', 'crisis #[key]'),
+            ('crisis team #12345678', 'crisis team #[key]'),
+            ('camhs referral #MH12345678', 'camhs referral #[key]'),
+            ('crisis reference#12345678', 'crisis reference#[key]'),
+            ('camhs referral reference:<br>MH12345678', 'camhs referral reference:\n[key]'),
+            ('MH12345678', 'MH12345678'),
+            # A query tail past any cap goes with its reference,
+            # never back out whole.
+            ('camhs referral reference MH12345?note=' + 'a' * 496,
+             'camhs referral reference [key]'),
+            # An email leaves whole as an address, and a whole
+            # key-like token as scrub names it; a short referral
+            # is still a key.
+            ('camhs referral reference mh12345+tag@example.com',
+             'camhs referral reference [address]'),
+            ('camhs referral reference ghp_abc123',
+             'camhs referral reference [redacted]'),
+            ('camhs referral reference MH12345',
+             'camhs referral reference [key]'),
+            # A bare number after a named scheme needs its
+            # marker; a count and the years of an Act stay, and
+            # a self-identifying value is taken as it is.
+            ('crisis team 10000 calls this year',
+             'crisis team 10000 calls this year'),
+            ('Mental Health Act 1983/2007', 'Mental Health Act 1983/2007'),
+            ('crisis team reference 10000', 'crisis team reference [key]'),
+            ('crisis team MH12345678', 'crisis team [key]'),
+            ('camhs referral 12345678', 'camhs referral [key]'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 
@@ -309,6 +347,20 @@ class CatalogTest(Scratch):
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertNotIn("nazi", json.dumps(got))
 
+    def test_taking_an_identifier_out_never_unscreens_a_premise(self):
+        # I screen the premise as it read before the identifier
+        # table took anything out, so a held term in the query
+        # tail the table removes still drops the premise.
+        self.catalog(
+            "x",
+            op(1, com="camhs referral reference MH12345?note=retard "
+                      "and the moon is a hard drive tonight"),
+            op(2, com="the government is hiding a second moon "
+                      "behind the first one"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [2])
+        self.assertEqual(got["dropped"]["screened"], 1)
+
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
         # 2026-11-22: premises were screened by the whole lexicon at its
         # strictest, and the studio's sparks came through thin. Only a slur
@@ -370,6 +422,20 @@ class ThreadTest(Scratch):
         got = reads.thread("x", 7, 20)
         self.assertEqual([p["no"] for p in got["posts"]], [7, 8, 11])
         self.assertEqual(got["dropped"], {"screened": 1, "empty": 1, "pinned": 0, "general": 0})
+
+    def test_taking_an_identifier_out_never_unscreens_a_post(self):
+        # The same screen as the premise: the post as it read
+        # before the table, so its query tail cannot hide a
+        # held term from the guard.
+        self.thread(
+            "x", 7,
+            op(7, com="camhs referral reference MH12345?note=retard "
+                      "and the moon is a hard drive tonight"),
+            {"no": 8, "resto": 7, "time": int(T0),
+             "com": "it says buy eggs"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [8])
+        self.assertEqual(got["dropped"]["screened"], 1)
 
     def test_only_this_threads_numbered_posts_leave_the_hand(self):
         # The catalog already refuses a bool or out-of-range thread number;

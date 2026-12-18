@@ -1408,7 +1408,9 @@ plan, or a mental health, CAMHS, crisis, psychiatry, psychiatric,
 psychology, psychosis, eating disorder, self harm or suicide
 prevention id leaves as `[key]`, from one table in `chan/reads.py`;
 a mental health count, a crisis team count, the year of an Act and
-a number with no label are not identifiers and stay. Every
+a number with no label are not identifiers and stay. Screening
+reads the text as it stood before that table took anything out,
+so taking an identifier out can never unscreen a post. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

@@ -76,15 +76,25 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: assessment are the social care
 #: family's). A mental health count, a
 #: crisis team count and the year of an
-#: Act are not identifiers and stay. A
+#: Act are not identifiers and stay: a
+#: bare number after a named scheme
+#: needs its marker (a reference word,
+#: a "#", a colon) before I take it. A
 #: masked value ("****-****-5678") and
-#: a bracketed one ("(MH12345678)") are
-#: taken too, so the visible tail does
-#: not leave standing, and a query tail
-#: glued to a value, however long, goes
-#: with it, so no tail is left.
+#: a bracketed one ("(MH12345678)",
+#: "[AB 12 34 56]") are taken too, so
+#: the visible tail does not leave
+#: standing, and a query tail glued to
+#: a value, however long, goes with
+#: it, so no tail is left. I match a
+#: label and its value across one line
+#: break before I split the lines, and
+#: I screen the text as it read before
+#: this table took anything out, so
+#: taking an identifier out can never
+#: change whether a post is dropped.
 
-def _is_mental_identifier(value: str) -> bool:
+def _is_mental_identifier(_label: str, value: str) -> bool:
     # A mental health or crisis identifier
     # carries a digit and is at least five
     # characters of it (a masked tail
@@ -94,7 +104,7 @@ def _is_mental_identifier(value: str) -> bool:
     # clock are not one, and a URL or an
     # address after a label is left for
     # scrub to take whole.
-    head = value.split("?", 1)[0]
+    head = re.split(r"[?&]", value, maxsplit=1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -116,41 +126,115 @@ def _is_mental_identifier(value: str) -> bool:
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", core))
 
 
+# The marker that tells an identifier
+# from a count after a named scheme:
+# its reference word, a "#", a colon
+# or equals, or the word "is", at the
+# end of the label I keep.
+_MENTAL_MARKER = re.compile(
+    r"(?i)(?:number|no\.?|id|reference|ref\.?|code|registration"
+    r"|#|[:=]|\bis\b)[\s\"':=]*$")
+
+
+def _is_named_scheme_identifier(label: str, value: str) -> bool:
+    # A named scheme alone does not make
+    # a bare number an identifier: "crisis
+    # team 10000 calls" and "Mental Health
+    # Act 1983/2007" stay, and I take the
+    # number only with its marker ("crisis
+    # team reference 10000", "crisis team
+    # #10000"). A value that names itself
+    # (letters with its digits, a mask, a
+    # bracketed group) is taken as it is.
+    if not _is_mental_identifier(label, value):
+        return False
+    head = re.split(r"[?&]", value, maxsplit=1)[0]
+    if (any(ch.isalpha() for ch in head)
+            or any(ch in "*\u2022" for ch in head)
+            or head[:1] in "(["):
+        return True
+    return _MENTAL_MARKER.search(label) is not None
+
+
+# A whole key-like token is scrub's to
+# name: it leaves as "[redacted]", not
+# "[key]", even after one of my labels,
+# so I keep scrub's own shapes here
+# (scrub.py is frozen) and let them win
+# over the table. A short referral
+# ("MH12345") is not one and stays
+# "[key]".
+_KEY_LIKE = re.compile(
+    r"(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}"
+    r"|[A-Za-z0-9_-]{32,}")
+
+
 # A masked value names each of its
 # separator shapes outright -- one run
 # of mask, one separator, one run of
 # mask -- so a long run of stars or
 # blanks cannot backtrack through an
-# optional-separator group.
+# optional-separator group. A grouped
+# value's groups may sit on any run of
+# horizontal whitespace (a tab, repeated
+# spaces, a non-breaking space), never
+# a line break, and a bracketed value
+# may hold its groups the same way. A
+# query tail glued to a value goes with
+# it however long it runs: I put no cap
+# on it, because a capped tail refused
+# the whole match and returned the
+# reference and its tail unchanged.
 _MENTAL_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
-              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
-              r"[- ][A-Za-z0-9]{3,}"
-              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
-              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}(?:(?:[-]|[ \t\u00a0]+)[*•]{2,}){0,2}"
+              r"(?:[-]|[ \t\u00a0]+)[A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:(?:[-]|[ \t\u00a0]+)[xX]{2,}){0,2}"
+              r"(?:[-]|[ \t\u00a0]+)[A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|\d{3,6}(?:[ \t\u00a0]+\d{3,6}){1,4}"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"(?:[ \t\u00a0]+(?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{2,6}){1,5}"
+              r"|[\(\[][A-Za-z0-9]{2,6}"
+              r"(?:[ \t\u00a0]+(?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{2,6}){1,5}"
+              r"(?:[-/][A-Za-z0-9]{2,6}){0,2}[\)\]]"
+              r"|[\(\[][*•xX]{2,}"
+              r"(?:(?:[-]|[ \t\u00a0]+)[*•xX]{2,}){0,2}"
+              r"(?:[-]|[ \t\u00a0]+)[A-Za-z0-9]{3,}[\)\]]"
               r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
-              r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
+              r"|[A-Za-z]{2,6}(?:[ \t\u00a0]+(?=[A-Za-z0-9]*\d)"
               r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
-              r"|(?: \d{2,6}){2,5})"
+              r"(?:[ \t\u00a0]+(?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{2,6}){0,4}"
+              r"|(?:[ \t\u00a0]+\d{2,6}){2,5})"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
+              r"(?:[?&][A-Za-z0-9=&%._~+\-/:;,@#]+)?"
               r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
-# with a single run of spaces, so a
+# with a single run of horizontal
+# whitespace or one line break, so a
 # long blank after a label cannot
 # backtrack through nested repeats:
 # the word "is", a colon or equals
 # (with the quotes of a pasted JSON
-# pair), or plain spaces.
-_MENTAL_SEP = (r'(?:\s+(?i:is)\s+["\']?'
-              r'|["\']?\s*[:=]\s*["\']?'
-              r'|\s+["\']?)')
+# pair), a "#" that may touch the
+# number itself ("crisis #12345678",
+# "crisis reference#12345678"), or
+# plain whitespace. The line break is
+# part of the label I keep, so the
+# replacement keeps it too.
+_MENTAL_GAP = r"(?:[ \t\u00a0]+|[ \t\u00a0]*\r?\n[ \t\u00a0]*)"
+_MENTAL_SEP = (r"(?:" + _MENTAL_GAP + r"(?i:is)" + _MENTAL_GAP
+              + r'["\']?'
+              r'|["\']?(?:' + _MENTAL_GAP + r")?[:=](?:"
+              + _MENTAL_GAP + r')?["\']?'
+              r"|(?:" + _MENTAL_GAP + r")?#(?:"
+              + _MENTAL_GAP + r')?["\']?'
+              r"|" + _MENTAL_GAP + r'["\']?'
+              r"|(?<=#))")
 # A possessive on the label is part of
 # the label, not of the value.
 _MENTAL_POSS = r"(?:['\u2019]s)?"
@@ -161,7 +245,9 @@ _MENTAL_POSS = r"(?:['\u2019]s)?"
 # compound that names the identifier
 # itself.
 _MENTAL_SUFFIX = (
-    r"(?:(?:[ \t\u00a0_-]+)?(?i:number|no\.?|#|id|reference"
+    r"(?:(?:[ \t\u00a0_-]+"
+    r"|[ \t\u00a0_-]*\r?\n[ \t\u00a0_-]*)?"
+    r"(?i:number|no\.?|#|id|reference"
     r"|ref\.?|code|registration)(?![a-z])){0,2}")
 _MENTAL_SUFFIX1 = _MENTAL_SUFFIX.replace("{0,2}", "{1,3}")
 _MENTAL_IDENTIFIERS = tuple(
@@ -172,12 +258,13 @@ _MENTAL_IDENTIFIERS = tuple(
         # of a pasted JSON pair, and the label
         # may be spaced with any run of
         # horizontal whitespace, hyphenated,
-        # underscored or camelCase. The
-        # lookahead refuses an "@", so an
-        # email after a label still leaves
-        # whole as "[address]" with its local
-        # part intact, and a spaced value's
-        # groups carry a digit, so the words
+        # underscored or camelCase. I take
+        # an email out whole before this
+        # table runs, so one after a label
+        # still leaves as "[address]" with
+        # its local part intact, and a
+        # spaced value's groups carry a
+        # digit, so the words
         # after it stay. A named scheme or
         # route first: the Mental Health Act,
         # a mental health tribunal, an
@@ -245,7 +332,7 @@ _MENTAL_IDENTIFIERS = tuple(
          + _MENTAL_POSS + _MENTAL_SUFFIX
          + _MENTAL_SEP + r")"
          + _MENTAL_VALUE,
-         _is_mental_identifier),
+         _is_named_scheme_identifier),
         # The compounds that name the
         # identifier itself: a mental health,
         # crisis, CAMHS, psychiatry,
@@ -337,15 +424,24 @@ _MENTAL_IDENTIFIERS = tuple(
 )
 
 
-def _take_mental_identifiers(line: str) -> str:
-    """LINE with every mental health and crisis identifier in
-    _MENTAL_IDENTIFIERS taken out, before scrub runs."""
+def _take_mental_identifiers(text: str) -> str:
+    """TEXT with every mental health and crisis identifier in
+    _MENTAL_IDENTIFIERS taken out, before scrub runs. I run it on
+    the whole text, not line by line, so a label and its value
+    either side of one line break are matched together and the
+    break stays in the label I keep. A whole key-like token
+    leaves as "[redacted]", as scrub would have named it."""
     for _name, pattern, check in _MENTAL_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
-        line = pattern.sub(out, line)
-    return line
+            if not check(match.group(1), match.group(2)):
+                return match.group(0)
+            head = re.split(r"[?&]", match.group(2),
+                            maxsplit=1)[0].strip("()[]")
+            return match.group(1) + (
+                "[redacted]" if _KEY_LIKE.fullmatch(head)
+                else "[key]")
+        text = pattern.sub(out, text)
+    return text
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -402,16 +498,26 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(data)
 
 
-def plain(value: Any) -> str:
+def plain(value: Any, _mental_identifiers: bool = True) -> str:
     """A comment as plain text: no reply links, no addresses, nothing
-    key-like; lines kept, blank runs folded. "" for a non-string."""
+    key-like; lines kept, blank runs folded. "" for a non-string.
+    With _MENTAL_IDENTIFIERS off I give the text as it read before
+    the mental health and crisis table took anything out: that is
+    the projection I screen, so taking an identifier (and any held
+    term in its query tail) out can never change the decision."""
     if not isinstance(value, str):
         return ""
     parser = _Text()
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_mental_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    # An email goes whole before the table runs, so a local part
+    # that looks like a referral ("mh12345+tag@example.com") is
+    # never taken as one and the address leaves as "[address]".
+    text = _EMAIL.sub("[address]", _EMBEDDED.sub("[host]", text))
+    if _mental_identifiers:
+        text = _take_mental_identifiers(text)
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(line, 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
@@ -481,10 +587,17 @@ def _age_hours(at: Any) -> float | None:
     return age if math.isfinite(age) else None
 
 
-def premise(thread: Mapping[str, Any]) -> str:
-    """A thread's subject and its first post, on one line, clipped."""
-    subject = plain(thread.get("sub"))
-    body = " / ".join(line for line in plain(thread.get("com")).split("\n") if line)
+def premise(thread: Mapping[str, Any],
+            _mental_identifiers: bool = True) -> str:
+    """A thread's subject and its first post, on one line, clipped.
+    With _MENTAL_IDENTIFIERS off, the premise as it read before the
+    table took anything out, clipped the same way: the projection
+    I screen."""
+    subject = plain(thread.get("sub"), _mental_identifiers)
+    body = " / ".join(
+        line for line in plain(
+            thread.get("com"), _mental_identifiers).split("\n")
+        if line)
     text = f"{subject}: {body}" if subject and body else subject or body
     return _clip(text, PREMISE_CHARS)
 
@@ -510,11 +623,16 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
         dropped.general += 1
         return None
     text = premise(thread)
+    # I screen the premise as it read before the identifier table
+    # took anything out, so a held term in a query tail the table
+    # removes still drops the premise, exactly as it did before,
+    # even when taking the tail out leaves it under the minimum.
+    screened = premise(thread, _mental_identifiers=False)
+    if len(screened) >= PREMISE_MIN and hateful(screened):
+        dropped.screened += 1
+        return None
     if len(text) < PREMISE_MIN:
         dropped.empty += 1
-        return None
-    if hateful(text):
-        dropped.screened += 1
         return None
     replies = thread.get("replies")
     out: Json = {"id": f"chan:{board}:{thread['no']}", "board": board, "no": thread["no"], "premise": text,
@@ -568,7 +686,13 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
         if not text and not subject:
             dropped.empty += 1
             continue
-        if not clean(f"{subject}\n{text}"):
+        # I screen the post as it read before the identifier table
+        # took anything out, clipped the same way, so a held term
+        # in a query tail the table removes still drops the post.
+        screened = (
+            f"{plain(post.get('sub'), _mental_identifiers=False)}\n"
+            f"{_clip(plain(post.get('com'), _mental_identifiers=False), _TEXT_CHARS)}")
+        if not clean(screened):
             dropped.screened += 1
             continue
         entry: Json = {"no": post_no, "op": resto == 0}
