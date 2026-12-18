@@ -56,6 +56,14 @@ class PlainTextTest(Scratch):
             reads.plain("meet at 47P 662123 1520123 ok"),
             "meet at [address] ok")
         self.assertEqual(
+            reads.plain("meet at 48P 662123 1520123 ok"),
+            "meet at [address] ok")
+        # Only the P band is a Thai zone designator: another letter is
+        # ordinary text and stays, the coordinate itself still goes.
+        self.assertEqual(
+            reads.plain("meet at 47Q 662123 1520123 ok"),
+            "meet at 47Q [address] ok")
+        self.assertEqual(
             reads.plain("meet at 662123.45 1520123.45 ok"),
             "meet at [address] ok")
         self.assertEqual(
