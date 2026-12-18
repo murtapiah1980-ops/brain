@@ -159,6 +159,12 @@ def _is_named_research_identifier(value: str) -> bool:
 # with it; no group has a length
 # cap, or a long group after the
 # first would be left standing.
+# A one-character digit group
+# ("AB12 3 CD34") is a group too,
+# and the query tail runs through
+# a second "?", a comma and a
+# fragment, so a URL inside it
+# leaves whole, not in pieces.
 _RESEARCH_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
               r"[- ][A-Za-z0-9]{3,}"
@@ -166,12 +172,12 @@ _RESEARCH_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"[- ][A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,})"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{1,})"
               r"(?:[ +\-](?=[A-Za-z0-9]*\d)"
-              r"[A-Za-z0-9]{2,}){1,63}"
+              r"[A-Za-z0-9]{1,}){1,63}"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+/@:-]++)?"
+              r"(?:[?&][A-Za-z0-9=&%._~+/@:,#?-]++)?"
               r"(?![A-Za-z0-9:/@_+?&=%-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
@@ -335,8 +341,37 @@ def _take_research_identifiers(line: str) -> str:
     out, before scrub runs."""
     for _name, pattern, check in _RESEARCH_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
+            value = match.group(2)
+            if not check(value):
+                return match.group(0)
+            # A bare count after a
+            # letter-bearing value
+            # ("clinical trial id
+            # NCT12345678 10000
+            # enrolled") is a separate
+            # fact, not another group
+            # of the identifier: the
+            # spaced shape joins it, so
+            # hand the trailing pure
+            # digit groups back while
+            # what is left still names
+            # the identifier itself.
+            head, sep, tail = value.partition("?")
+            if not sep:
+                head, sep, tail = value.partition("&")
+            groups = head.split(" ")
+            kept = []
+            while (len(groups) > 1
+                   and groups[-1].isdigit()
+                   and any(ch.isalpha()
+                           for ch in " ".join(groups[:-1]))
+                   and check(" ".join(groups[:-1]))):
+                kept.insert(0, groups.pop())
+            if kept:
+                return (match.group(1) + "[key] "
+                        + " ".join(kept)
+                        + (sep + tail if sep else ""))
+            return match.group(1) + "[key]"
         line = pattern.sub(out, line)
     return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
