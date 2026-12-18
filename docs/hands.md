@@ -1391,7 +1391,26 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+school admissions, childcare or SEND identifier among them: a
+labelled EHCP or education health and care plan, unique pupil
+number or UPN, pupil premium, free school meals, school census,
+national pupil database, tax-free or funded childcare, early
+years entitlement, school transport, education welfare or
+elective home education reference, a school admission,
+application, appeal or place, an admissions application, appeal
+or waiting list, an in-year, primary, secondary, reception or
+nursery admission, a nursery, preschool, childcare or early
+years place, application or booking, a breakfast, after school,
+holiday or wraparound club booking, a school meal account, a
+SEND case, record, plan, review or assessment, a special
+educational needs case or assessment, an alternative provision
+placement, a home education registration, an attendance case, a
+school exclusion case or a managed move, or an admissions,
+childcare, nursery, preschool, attendance or exclusion id
+leaves as `[key]`, from one table in `chan/reads.py`; a school
+count, a childcare cost, a nursery fee and a number with no
+label are not identifiers and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

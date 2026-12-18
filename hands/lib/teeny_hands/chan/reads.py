@@ -48,6 +48,286 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: School admissions, childcare and
+#: SEND identifiers, one table for the
+#: whole family instead of one pattern
+#: per spelling. scrub.py is frozen,
+#: and none of these shapes reaches its
+#: key-like screen: a school admission,
+#: an EHCP or a childcare account
+#: number is a short run of letters,
+#: digits, hyphens and spaces, so the
+#: number a council admissions team, a
+#: nursery or a SEND service asks for
+#: first, and the handle one child's
+#: school place, care place and support
+#: plan are filed under, left my hand
+#: whole. Each row is a name, its
+#: pattern and the check its value must
+#: pass; a labelled row keeps its label
+#: ("school admission [key]") and takes
+#: only the value, because the label is
+#: the context a bare shape lacks: on
+#: its own an application number is
+#: just a run of digits, so there is no
+#: bare row (a pupil or student id is
+#: the student family's, and a
+#: childminder licence is the
+#: professional family's). A school
+#: count, a childcare cost and a
+#: nursery fee are not identifiers and
+#: stay. A masked value
+#: ("****-****-5678") is taken too, so
+#: the visible tail does not leave
+#: standing, and a query tail glued to
+#: a value goes with it, so no tail is
+#: left.
+
+def _is_school_identifier(value: str) -> bool:
+    # A school admissions, childcare or
+    # SEND identifier carries a digit and
+    # is at least five characters of it (a
+    # masked tail counts its mask); a word
+    # after the label ("admissions is
+    # pending"), a bare year, a date and a
+    # clock are not one, and a URL or an
+    # address after a label is left for
+    # scrub to take whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL
+        # whole but leaves a bare
+        # www. host, so I take that
+        # one here, query tail and
+        # all.
+        return True
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
+
+
+# A masked value names each of its
+# separator shapes outright -- one run
+# of mask, one separator, one run of
+# mask -- so a long run of stars or
+# blanks cannot backtrack through an
+# optional-separator group.
+_SCHOOL_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time, each
+# with a single run of spaces, so a
+# long blank after a label cannot
+# backtrack through nested repeats:
+# the word "is", a colon or equals
+# (with the quotes of a pasted JSON
+# pair), or plain spaces.
+_SCHOOL_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label is part of
+# the label, not of the value.
+_SCHOOL_POSS = r"(?:['\u2019]s)?"
+# The number, id or reference word
+# after the name is what tells a
+# school admission from a school
+# count, so every row asks for one, or
+# for the compound that names the
+# identifier itself.
+_SCHOOL_SUFFIX = (
+    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|registration)(?![a-z])){0,2}")
+_SCHOOL_SUFFIX1 = _SCHOOL_SUFFIX.replace("{0,2}", "{1,3}")
+_SCHOOL_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so an
+        # email after a label still leaves
+        # whole as "[address]" with its local
+        # part intact, and a spaced or
+        # hyphenated value's groups each carry
+        # a digit, so the words after it stay.
+        # A named scheme or route first: an
+        # EHCP or education health and care
+        # plan, a unique pupil number or UPN,
+        # pupil premium, free school meals,
+        # the school census, the national
+        # pupil database, tax-free or funded
+        # childcare, an early years
+        # entitlement, school transport,
+        # education welfare, and elective home
+        # education.
+        ("named scheme or route",
+         r"\b((?:(?i:ehcp)"
+         r"|(?i:education)[\s_-]?(?i:health)"
+         r"[\s_-]?(?i:and)[\s_-]?(?i:care)"
+         r"(?:[\s_-]?(?i:plan))?"
+         r"|(?i:unique)[\s_-]?(?i:pupil)"
+         r"[\s_-]?(?i:number)"
+         r"|(?i:upn)"
+         r"|(?i:pupil)[\s_-]?(?i:premium)"
+         r"|(?i:free)[\s_-]?(?i:school)"
+         r"[\s_-]?(?i:meals?)"
+         r"|(?i:school)[\s_-]?(?i:census)"
+         r"|(?i:national)[\s_-]?(?i:pupil)"
+         r"[\s_-]?(?i:database)"
+         r"|(?i:tax)[\s_-]?(?i:free)"
+         r"[\s_-]?(?i:childcare)"
+         r"(?:[\s_-]?(?i:account))?"
+         r"|(?i:funded)[\s_-]?(?i:childcare)"
+         r"(?:[\s_-]?(?i:account|place))?"
+         r"|(?i:early)[\s_-]?(?i:years)"
+         r"[\s_-]?(?i:entitlement)"
+         r"|(?i:school)[\s_-]?(?i:transport)"
+         r"|(?i:education)[\s_-]?(?i:welfare)"
+         r"|(?i:elective)[\s_-]?(?i:home)"
+         r"[\s_-]?(?i:education)"
+         r")"
+         + _SCHOOL_POSS + _SCHOOL_SUFFIX
+         + _SCHOOL_SEP + r")"
+         + _SCHOOL_VALUE,
+         _is_school_identifier),
+        # The compounds that name the
+        # identifier itself: a school
+        # admission, application, appeal or
+        # place; an admissions application,
+        # appeal or waiting list; an in-year,
+        # primary, secondary, reception or
+        # nursery admission; a nursery,
+        # preschool, childcare or early years
+        # place, application or booking; a
+        # breakfast, after school, holiday or
+        # wraparound club booking; a school
+        # meal account; a pupil premium or
+        # free school meals application or
+        # claim; a SEND case, record, plan,
+        # review or assessment; a special
+        # educational needs case, record or
+        # assessment; an EHCP review or
+        # assessment; a school transport
+        # application or pass; an alternative
+        # provision placement or referral; a
+        # home education registration or
+        # notification; an attendance case or
+        # record; and a school exclusion case,
+        # record or hearing, or a managed
+        # move.
+        ("admissions, childcare or SEND entry",
+         r"\b((?:(?i:school)[\s_-]?"
+         r"(?i:admissions?|application|appeal|place)"
+         r"|(?i:admissions)[\s_-]?"
+         r"(?i:application|appeal)"
+         r"|(?i:admissions)[\s_-]?(?i:waiting)"
+         r"[\s_-]?(?i:list)"
+         r"|(?i:in)[\s_-]?(?i:year)"
+         r"[\s_-]?(?i:admissions?)"
+         r"(?:[\s_-]?(?i:application))?"
+         r"|(?i:primary|secondary|reception|nursery)"
+         r"[\s_-]?(?i:admissions?)"
+         r"(?:[\s_-]?(?i:application))?"
+         r"|(?i:nursery|preschool|childcare)"
+         r"[\s_-]?(?i:place|application|booking|account)"
+         r"|(?i:pre)[\s_-]?(?i:school)"
+         r"[\s_-]?(?i:place|application|booking)"
+         r"|(?i:early)[\s_-]?(?i:years)"
+         r"[\s_-]?(?i:place|application|booking|funding)"
+         r"|(?i:breakfast)[\s_-]?(?i:club)"
+         r"(?:[\s_-]?(?i:booking|account))?"
+         r"|(?i:after)[\s_-]?(?i:school)"
+         r"[\s_-]?(?i:club)"
+         r"(?:[\s_-]?(?i:booking|account))?"
+         r"|(?i:holiday)[\s_-]?(?i:club)"
+         r"(?:[\s_-]?(?i:booking|account))?"
+         r"|(?i:wraparound|wrap)[\s_-]?"
+         r"(?i:around)?[\s_-]?(?i:care|club)"
+         r"(?:[\s_-]?(?i:booking|account))?"
+         r"|(?i:school)[\s_-]?(?i:meal)"
+         r"[\s_-]?(?i:account|application|claim)"
+         r"|(?i:pupil)[\s_-]?(?i:premium)"
+         r"[\s_-]?(?i:application|claim)"
+         r"|(?i:free)[\s_-]?(?i:school)"
+         r"[\s_-]?(?i:meals?)"
+         r"[\s_-]?(?i:application|claim)"
+         r"|(?i:send)[\s_-]?"
+         r"(?i:case|record|plan|review|assessment)"
+         r"|(?i:special)[\s_-]?(?i:educational)"
+         r"[\s_-]?(?i:needs)"
+         r"(?:[\s_-]?(?i:case|record|assessment))?"
+         r"|(?i:ehcp)[\s_-]?(?i:review|assessment)"
+         r"|(?i:school)[\s_-]?(?i:transport)"
+         r"[\s_-]?(?i:application|pass|route)"
+         r"|(?i:alternative)[\s_-]?(?i:provision)"
+         r"(?:[\s_-]?(?i:placement|referral))?"
+         r"|(?i:home)[\s_-]?(?i:education)"
+         r"(?:[\s_-]?(?i:registration|notification))?"
+         r"|(?i:attendance)[\s_-]?(?i:case|record)"
+         r"|(?i:school)[\s_-]?(?i:exclusion)"
+         r"(?:[\s_-]?(?i:case|record|hearing))?"
+         r"|(?i:managed)[\s_-]?(?i:move)"
+         r")"
+         + _SCHOOL_POSS + _SCHOOL_SUFFIX
+         + _SCHOOL_SEP + r")"
+         + _SCHOOL_VALUE,
+         _is_school_identifier),
+        # The bare nouns need their id or
+        # reference word: "my childcare is
+        # 12345678" is a value, not childcare,
+        # and a nursery fee is not a nursery
+        # place, so this row asks for one: an
+        # admissions, childcare, nursery,
+        # preschool, attendance or exclusion
+        # id, number or reference. A pupil id,
+        # a student id and a childminder
+        # licence number stay: those are the
+        # student and professional families'
+        # spellings, and a bare SEND number
+        # stays too, because send is a verb
+        # first.
+        ("admissions, childcare or SEND identifier",
+         r"\b((?:(?i:admissions|childcare|nursery"
+         r"|preschool|attendance|exclusion))"
+         + _SCHOOL_POSS + _SCHOOL_SUFFIX1
+         + _SCHOOL_SEP + r")"
+         + _SCHOOL_VALUE,
+         _is_school_identifier),
+    )
+)
+
+
+def _take_school_identifiers(line: str) -> str:
+    """LINE with every school admissions, childcare and SEND identifier in
+    _SCHOOL_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _SCHOOL_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +393,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_school_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
