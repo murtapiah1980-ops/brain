@@ -93,7 +93,7 @@ def _is_licensing_identifier(value: str) -> bool:
     # clock are not one, and a URL or an
     # address after a label is left for
     # scrub to take whole.
-    head = value.split("?", 1)[0]
+    head = re.split(r"[?&]", value, maxsplit=1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -108,10 +108,17 @@ def _is_licensing_identifier(value: str) -> bool:
     return ((5 <= len(compact) <= 32
              or (masked and 3 <= len(compact) <= 32))
             and any(ch.isdigit() for ch in compact)
-            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(
+                r"\d{4}[./-]\d{1,2}[./-]\d{1,2}", head)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
-            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
+            and not re.fullmatch(
+                r"\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?"
+                r"(Z|[+-]\d{2}:?\d{2})?", head)
+            and not re.fullmatch(
+                r"\d{4}-\d{2}-\d{2}[T ]\d{1,2}:\d{2}"
+                r"(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?",
+                head))
 
 
 # A masked value names each of its
@@ -127,24 +134,29 @@ _LICENSING_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"[- ][A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
-              r"|[A-Za-z0-9]{2,6}"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|\d{3,6}(?:[ \t\u00a0]+\d{3,6}){1,4}"
+              r"|(?!(?i:fees?)(?![A-Za-z]))"
+              r"(?:[A-Za-z]|[A-Za-z0-9]{2,6})"
+              r"(?:[ \t\u00a0]+(?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{2,6}){1,5}"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
-              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+              r"(?:[?&][A-Za-z0-9=&%._~+/-]{1,60})?"
+              r"(?![A-Za-z0-9:/@_?&=%+-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
 # long blank after a label cannot
 # backtrack through nested repeats:
 # the word "is", a colon or equals
 # (with the quotes of a pasted JSON
-# pair), or plain spaces, each with an
+# pair), a "#" touching the number, or
+# plain spaces, each with an
 # optional opening parenthesis before
 # a parenthesised value.
 _LICENSING_SEP = (r'(?:\s+(?i:is)\s+["\']?\(?'
               r'|["\']?\s*[:=]\s*["\']?\(?'
+              r'|\s*#\s*["\']?\(?'
+              r'|(?<=#)\s*["\']?\(?'
               r'|\s+["\']?\(?)')
 # A possessive on the label is part of
 # the label, not of the value.

@@ -1391,8 +1391,10 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`), a
-premises or council licensing identifier among them: a labelled
+address and key-like string taken out (`teeny_hands/scrub.py`). Before
+that generic scrubbing, `chan/reads.py` keeps the label and replaces
+only the matching value with `[key]` for a premises or council
+licensing identifier: a labelled
 Licensing Act, temporary event notice, late night levy, house
 in multiple occupation or HMO, sex establishment, scrap metal
 dealer, private hire operator, designated premises supervisor
