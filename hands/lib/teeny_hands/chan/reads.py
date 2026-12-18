@@ -98,16 +98,23 @@ _WARRANTY_VALUE = (r"(\d{3,6}(?: \d{3,6}){1,4}"
                    r"|[A-Za-z0-9][A-Za-z0-9:/._-]{6,30}[A-Za-z0-9])"
                    r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9])")
 _WARRANTY_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
+# Three identifier words may stand between the
+# family word and the value ("extended warranty
+# claim reference number ..."), so the cap is
+# three, not two.
 _WARRANTY_SUFFIX = (r"(?:[\s_-]?(?i:account|agreement|number|no\.?|#"
                     r"|id|reference|ref\.?|registration|claim"
-                    r"|job|order|ticket|request|contract|plan)){0,2}")
-# A bare guarantee, service or return number reads as
-# an amount, a charge or a policy, so those rows ask
-# for their identifier word.
+                    r"|job|order|ticket|request|contract|plan)){0,3}")
+# A bare guarantee, service, maintenance or return
+# number reads as an amount, a charge or a policy,
+# so those rows ask for their identifier word: a
+# "return reference" and a "maintenance reference"
+# are this family's, a return policy and a
+# maintenance window are not.
 _WARRANTY_SUFFIX_REQ = (
     r"(?:[\s_-]?(?i:account|agreement|number|no\.?|#"
     r"|id|reference|ref\.?|registration|claim"
-    r"|job|order|ticket|request|contract|plan)){1,2}")
+    r"|job|order|ticket|request|contract|plan)){1,3}")
 _WARRANTY_IDENTIFIERS = tuple(
     (name, re.compile(pattern), check)
     for name, pattern, check in (
@@ -137,12 +144,20 @@ _WARRANTY_IDENTIFIERS = tuple(
          r"\b((?i:service)" + _WARRANTY_SUFFIX_REQ
          + _WARRANTY_SEP + r")" + _WARRANTY_VALUE,
          _is_warranty_identifier),
+        ("maintenance reference",
+         r"\b((?i:maintenance)" + _WARRANTY_SUFFIX_REQ
+         + _WARRANTY_SEP + r")" + _WARRANTY_VALUE,
+         _is_warranty_identifier),
         ("return authorisation or replacement",
          r"\b((?i:rma|return[\s_-]?(?:merchandise[\s_-]?)?"
          r"(?:authorisation|authorization)"
          r"|replacement|exchange)"
          + _WARRANTY_SUFFIX + _WARRANTY_SEP + r")"
          + _WARRANTY_VALUE,
+         _is_warranty_identifier),
+        ("return reference",
+         r"\b((?i:return)" + _WARRANTY_SUFFIX_REQ
+         + _WARRANTY_SEP + r")" + _WARRANTY_VALUE,
          _is_warranty_identifier),
     )
 )
