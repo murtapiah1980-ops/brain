@@ -100,7 +100,7 @@ def _is_investment_identifier(value: str) -> bool:
     # and a URL or an address after a
     # label is left for scrub to take
     # whole.
-    head = value.split("?", 1)[0]
+    head = re.split(r"[?&]", value, maxsplit=1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -114,17 +114,20 @@ def _is_investment_identifier(value: str) -> bool:
     return ((5 <= len(compact) <= 32
              or (masked and 3 <= len(compact) <= 32))
             and any(ch.isdigit() for ch in compact)
-            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(
+                r"\d{4}[./-]\d{1,2}[./-]\d{1,2}", head)
+            and not re.fullmatch(
+                r"\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?"
+                r"|\d+\.\d{1,2}", head)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
 
 
 _INVESTMENT_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
-              r"|(?:(?:[*\u2022]{2,}|[xX]{2,})[- ]?){1,3}"
-              r"[A-Za-z0-9]{3,}"
+              r"|(?:(?:[*\u2022]{2,32}+|[xX]{2,32}+)[- ]?){1,3}"
+              r"[A-Za-z0-9]{3,32}+"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
               r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
@@ -324,7 +327,16 @@ def plain(value: Any) -> str:
     parser = _Text()
     parser.feed(value)
     parser.close()
-    text = _REPLY_LINK.sub("", "".join(parser.parts))
+    # scrub folds every run of
+    # whitespace to one space, so
+    # I fold it first: a grouped
+    # value split by a tab or a
+    # nonbreaking space is still
+    # one identifier, and it must
+    # not reach the output with
+    # ordinary spaces unchecked.
+    text = re.sub(r"[^\S\n]+", " ",
+                  _REPLY_LINK.sub("", "".join(parser.parts)))
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_investment_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
