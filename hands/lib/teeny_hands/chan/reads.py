@@ -48,6 +48,332 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Bankruptcy, insolvency and debt
+#: relief identifiers, one table for
+#: the whole family instead of one
+#: pattern per spelling. scrub.py is
+#: frozen, and none of these shapes
+#: reaches its key-like screen: a
+#: bankruptcy application, an
+#: individual voluntary arrangement or
+#: an insolvency register entry number
+#: is a short run of letters, digits,
+#: hyphens and spaces, so the number an
+#: official receiver, an insolvency
+#: practitioner or a trustee in
+#: bankruptcy asks for first, and the
+#: handle one person's bankruptcy or
+#: one company's liquidation is filed
+#: under, left my hand whole. Each row
+#: is a name, its pattern and the check
+#: its value must pass; a labelled row
+#: keeps its label ("bankruptcy
+#: application [key]") and takes only
+#: the value, because the label is the
+#: context a bare shape lacks: on its
+#: own an application number is just a
+#: run of digits, so there is no bare
+#: row (a loan or mortgage reference is
+#: the loan family's, and a court case
+#: reference is the court family's). A
+#: bankruptcy count, an insolvency
+#: rate, a liquidation sale and a
+#: creditor count are not identifiers
+#: and stay. A masked value
+#: ("****-****-5678") and a bracketed
+#: one ("(BK12345678)") are taken too,
+#: so the visible tail does not leave
+#: standing, and a query tail glued to
+#: a value, however long, goes with it,
+#: so no tail is left.
+
+def _is_bankruptcy_identifier(value: str) -> bool:
+    # A bankruptcy or insolvency
+    # identifier carries a digit and is at
+    # least five characters of it (a
+    # masked tail counts its mask); a word
+    # after the label ("bankruptcy is
+    # pending"), a bare year, a date in
+    # either order and a clock are not
+    # one, and a URL or an address after a
+    # label is left for scrub to take
+    # whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL
+        # whole but leaves a bare
+        # www. host, so I take that
+        # one here, query tail and
+        # all.
+        return True
+    core = head.strip("()[]")
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}[-./]\d{1,2}[-./]\d{1,2}", core)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", core)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", core))
+
+
+# A masked value names each of its
+# separator shapes outright -- one run
+# of mask, one separator, one run of
+# mask -- so a long run of stars or
+# blanks cannot backtrack through an
+# optional-separator group.
+_BANKRUPTCY_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
+              r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
+              r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
+              r"|(?: \d{2,6}){2,5})"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time, each
+# with a single run of spaces, so a
+# long blank after a label cannot
+# backtrack through nested repeats:
+# the word "is", a colon or equals
+# (with the quotes of a pasted JSON
+# pair), or plain spaces.
+_BANKRUPTCY_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label is part of
+# the label, not of the value.
+_BANKRUPTCY_POSS = r"(?:['\u2019]s)?"
+# The number, id or reference word
+# after the name is what tells a
+# bankruptcy application from a
+# bankruptcy count, so every row asks
+# for one, or for the compound that
+# names the identifier itself.
+_BANKRUPTCY_SUFFIX = (
+    r"(?:(?:[ \t\u00a0_-]+)?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|registration)(?![a-z])){0,2}")
+_BANKRUPTCY_SUFFIX1 = _BANKRUPTCY_SUFFIX.replace("{0,2}", "{1,3}")
+_BANKRUPTCY_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced with any run of
+        # horizontal whitespace, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so an
+        # email after a label still leaves
+        # whole as "[address]" with its local
+        # part intact, and a spaced value's
+        # groups carry a digit, so the words
+        # after it stay. A named scheme or
+        # route first: an individual or
+        # company voluntary arrangement, a
+        # debt relief or bankruptcy
+        # restriction or debt relief
+        # restrictions order, the individual
+        # insolvency register and the
+        # insolvency register, the Insolvency
+        # Service, an official receiver, a
+        # creditors' or members' voluntary
+        # liquidation, a compulsory
+        # liquidation, a winding up order, a
+        # statutory demand, the debt respite
+        # scheme, breathing space, an income
+        # payments agreement or order, and a
+        # bankruptcy, administration or
+        # receivership order. A loan, mortgage
+        # or debt collection reference is the
+        # loan family's, and a court case
+        # reference is the court family's, so
+        # none is here.
+        ("named scheme or route",
+         r"\b((?:(?i:individual)"
+         r"(?:[ \t\u00a0_-]+)?(?i:voluntary)"
+         r"(?:[ \t\u00a0_-]+)?(?i:arrangement)"
+         r"|(?i:company)"
+         r"(?:[ \t\u00a0_-]+)?(?i:voluntary)"
+         r"(?:[ \t\u00a0_-]+)?(?i:arrangement)"
+         r"|(?i:debt)(?:[ \t\u00a0_-]+)?(?i:relief)"
+         r"(?:[ \t\u00a0_-]+)?(?i:restrictions)"
+         r"(?:[ \t\u00a0_-]+)?(?i:order)"
+         r"|(?i:bankruptcy)"
+         r"(?:[ \t\u00a0_-]+)?(?i:restriction)"
+         r"(?:[ \t\u00a0_-]+)?(?i:order)"
+         r"|(?i:individual)"
+         r"(?:[ \t\u00a0_-]+)?(?i:insolvency)"
+         r"(?:[ \t\u00a0_-]+)?(?i:register)"
+         r"|(?i:creditors)"
+         r"(?:[ \t\u00a0_-]+)?(?i:voluntary)"
+         r"(?:[ \t\u00a0_-]+)?(?i:liquidation)"
+         r"|(?i:members)"
+         r"(?:[ \t\u00a0_-]+)?(?i:voluntary)"
+         r"(?:[ \t\u00a0_-]+)?(?i:liquidation)"
+         r"|(?i:compulsory)"
+         r"(?:[ \t\u00a0_-]+)?(?i:liquidation)"
+         r"|(?i:debt)(?:[ \t\u00a0_-]+)?(?i:relief)"
+         r"(?:[ \t\u00a0_-]+)?(?i:order)"
+         r"|(?i:insolvency)"
+         r"(?:[ \t\u00a0_-]+)?(?i:register)"
+         r"|(?i:insolvency)"
+         r"(?:[ \t\u00a0_-]+)?(?i:service)"
+         r"|(?i:debt)(?:[ \t\u00a0_-]+)?(?i:respite)"
+         r"(?:[ \t\u00a0_-]+)?(?i:scheme)"
+         r"|(?i:income)(?:[ \t\u00a0_-]+)?(?i:payments)"
+         r"(?:[ \t\u00a0_-]+)?(?i:agreement)"
+         r"|(?i:income)(?:[ \t\u00a0_-]+)?(?i:payments)"
+         r"(?:[ \t\u00a0_-]+)?(?i:order)"
+         r"|(?i:winding)(?:[ \t\u00a0_-]+)?(?i:up)"
+         r"(?:[ \t\u00a0_-]+)?(?i:order)"
+         r"|(?i:bankruptcy)"
+         r"(?:[ \t\u00a0_-]+)?(?i:order)"
+         r"|(?i:administration)"
+         r"(?:[ \t\u00a0_-]+)?(?i:order)"
+         r"|(?i:receivership)"
+         r"(?:[ \t\u00a0_-]+)?(?i:order)"
+         r"|(?i:official)"
+         r"(?:[ \t\u00a0_-]+)?(?i:receiver)"
+         r"|(?i:statutory)"
+         r"(?:[ \t\u00a0_-]+)?(?i:demand)"
+         r"|(?i:breathing)(?:[ \t\u00a0_-]+)?(?i:space)"
+         r")"
+         + _BANKRUPTCY_POSS + _BANKRUPTCY_SUFFIX
+         + _BANKRUPTCY_SEP + r")"
+         + _BANKRUPTCY_VALUE,
+         _is_bankruptcy_identifier),
+        # The compounds that name the
+        # identifier itself: a bankruptcy
+        # petition, application, case, estate,
+        # discharge or annulment; a debt
+        # relief application; an insolvency
+        # case, register entry or practitioner
+        # case; a liquidation case or account;
+        # an administrator appointment; a
+        # receivership case; a voluntary
+        # arrangement proposal; an IVA or DRO
+        # proposal or application; a winding
+        # up petition; a proof of debt; a
+        # creditor claim; a trustee in
+        # bankruptcy account; and an official
+        # receiver case. A company
+        # registration reference is the
+        # business family's, so it is not
+        # here.
+        ("bankruptcy and insolvency entry",
+         r"\b((?:(?i:voluntary)"
+         r"(?:[ \t\u00a0_-]+)?(?i:arrangement)"
+         r"(?:[ \t\u00a0_-]+)?(?i:proposal)"
+         r"|(?i:trustee)(?:[ \t\u00a0_-]+)?(?i:in)"
+         r"(?:[ \t\u00a0_-]+)?(?i:bankruptcy)"
+         r"(?:[ \t\u00a0_-]+)?(?i:account)"
+         r"|(?i:insolvency)"
+         r"(?:[ \t\u00a0_-]+)?(?i:register)"
+         r"(?:[ \t\u00a0_-]+)?(?i:entry)"
+         r"|(?i:insolvency)"
+         r"(?:[ \t\u00a0_-]+)?(?i:practitioner)"
+         r"(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"|(?i:bankruptcy)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:bankruptcy)"
+         r"(?:[ \t\u00a0_-]+)?(?i:petition)"
+         r"|(?i:bankruptcy)"
+         r"(?:[ \t\u00a0_-]+)?(?i:discharge)"
+         r"|(?i:bankruptcy)"
+         r"(?:[ \t\u00a0_-]+)?(?i:annulment)"
+         r"|(?i:bankruptcy)"
+         r"(?:[ \t\u00a0_-]+)?(?i:estate)"
+         r"|(?i:bankruptcy)(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"|(?i:debt)(?:[ \t\u00a0_-]+)?(?i:relief)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:official)"
+         r"(?:[ \t\u00a0_-]+)?(?i:receiver)"
+         r"(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"|(?i:administrator)"
+         r"(?:[ \t\u00a0_-]+)?(?i:appointment)"
+         r"|(?i:receivership)"
+         r"(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"|(?i:liquidation)"
+         r"(?:[ \t\u00a0_-]+)?(?i:account)"
+         r"|(?i:liquidation)"
+         r"(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"|(?i:insolvency)(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"|(?i:winding)(?:[ \t\u00a0_-]+)?(?i:up)"
+         r"(?:[ \t\u00a0_-]+)?(?i:petition)"
+         r"|(?i:proof)(?:[ \t\u00a0_-]+)?(?i:of)"
+         r"(?:[ \t\u00a0_-]+)?(?i:debt)"
+         r"|(?i:creditor)(?:[ \t\u00a0_-]+)?(?i:claim)"
+         r"|(?i:iva)(?:[ \t\u00a0_-]+)?(?i:proposal)"
+         r"|(?i:iva)(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:dro)(?:[ \t\u00a0_-]+)?(?i:application)"
+         r")"
+         + _BANKRUPTCY_POSS + _BANKRUPTCY_SUFFIX
+         + _BANKRUPTCY_SEP + r")"
+         + _BANKRUPTCY_VALUE,
+         _is_bankruptcy_identifier),
+        # The bare nouns need their id or
+        # reference word: "my liquidator is
+        # 12345678" is a value, not a
+        # liquidator, and a bankruptcy count
+        # is not a bankruptcy reference, so
+        # this row asks for one: a trustee in
+        # bankruptcy, insolvency practitioner,
+        # bankruptcy, insolvency, liquidation,
+        # receivership, liquidator,
+        # administrator, receiver, creditor,
+        # debtor, winding up, IVA or DRO id,
+        # number or reference.
+        ("bankruptcy and insolvency identifier",
+         r"\b((?:(?i:trustee)(?:[ \t\u00a0_-]+)?(?i:in)"
+         r"(?:[ \t\u00a0_-]+)?(?i:bankruptcy)"
+         r"|(?i:insolvency)"
+         r"(?:[ \t\u00a0_-]+)?(?i:practitioner)"
+         r"|(?i:bankruptcy)"
+         r"|(?i:insolvency)"
+         r"|(?i:liquidation)"
+         r"|(?i:receivership)"
+         r"|(?i:liquidator)"
+         r"|(?i:administrator)"
+         r"|(?i:receiver)"
+         r"|(?i:creditor)"
+         r"|(?i:debtor)"
+         r"|(?i:winding)(?:[ \t\u00a0_-]+)?(?i:up)"
+         r"|(?i:iva)"
+         r"|(?i:dro)"
+         r")"
+         + _BANKRUPTCY_POSS + _BANKRUPTCY_SUFFIX1
+         + _BANKRUPTCY_SEP + r")"
+         + _BANKRUPTCY_VALUE,
+         _is_bankruptcy_identifier),
+    )
+)
+
+
+def _take_bankruptcy_identifiers(line: str) -> str:
+    """LINE with every bankruptcy, insolvency and debt relief identifier in
+    _BANKRUPTCY_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _BANKRUPTCY_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +439,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_bankruptcy_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

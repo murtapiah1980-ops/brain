@@ -1391,7 +1391,28 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+bankruptcy, insolvency or debt relief identifier among them: a
+labelled individual or company voluntary arrangement, debt relief,
+bankruptcy restriction or debt relief restrictions order, individual
+insolvency register, insolvency register, Insolvency Service,
+official receiver, creditors' or members' voluntary liquidation,
+compulsory liquidation, winding up order, statutory demand, debt
+respite scheme, breathing space, income payments agreement or
+order, or bankruptcy, administration or receivership order
+reference, a bankruptcy petition, application, case, estate,
+discharge or annulment, a debt relief application, an insolvency
+case, register entry or practitioner case, a liquidation case or
+account, an administrator appointment, a receivership case, a
+voluntary arrangement, IVA or DRO proposal or application, a
+winding up petition, a proof of debt, a creditor claim, a trustee
+in bankruptcy account, an official receiver case, or a trustee in
+bankruptcy, insolvency practitioner, bankruptcy, insolvency,
+liquidation, receivership, liquidator, administrator, receiver,
+creditor, debtor, winding up, IVA or DRO id leaves as `[key]`,
+from one table in `chan/reads.py`; a bankruptcy count, an
+insolvency rate, a liquidation sale, a creditor count and a number
+with no label are not identifiers and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

@@ -103,6 +103,139 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_bankruptcy_insolvency_and_debt_relief_identifiers_are_taken_out_from_one_table(self):
+        # A bankruptcy application, an
+        # individual voluntary arrangement
+        # or an insolvency register entry
+        # number is a short run of letters,
+        # digits, hyphens and spaces, so
+        # none of the family reaches scrub's
+        # key-like screen and the number an
+        # official receiver, an insolvency
+        # practitioner or a trustee in
+        # bankruptcy asks for first, and the
+        # handle one person's bankruptcy or
+        # one company's liquidation is filed
+        # under, left whole. I take every
+        # spelling out from one table; the
+        # label is what tells a real one
+        # from a lookalike -- a bankruptcy
+        # count, an insolvency rate, a
+        # liquidation sale, a creditor count
+        # -- which stays standing. The
+        # examples are built, not anyone's
+        # real numbers.
+        for text, expected in (
+            ('individual voluntary arrangement reference BK12345678', 'individual voluntary arrangement reference [key]'),
+            ('company voluntary arrangement reference 12345678', 'company voluntary arrangement reference [key]'),
+            ('debt relief restrictions order reference BK12345678', 'debt relief restrictions order reference [key]'),
+            ('bankruptcy restriction order reference 12345678', 'bankruptcy restriction order reference [key]'),
+            ('individual insolvency register reference BK12345678', 'individual insolvency register reference [key]'),
+            ('creditors voluntary liquidation reference 12345678', 'creditors voluntary liquidation reference [key]'),
+            ('members voluntary liquidation reference BK12345678', 'members voluntary liquidation reference [key]'),
+            ('compulsory liquidation reference 12345678', 'compulsory liquidation reference [key]'),
+            ('debt relief order reference BK12345678', 'debt relief order reference [key]'),
+            ('insolvency register reference 12345678', 'insolvency register reference [key]'),
+            ('insolvency service reference BK12345678', 'insolvency service reference [key]'),
+            ('debt respite scheme reference 12345678', 'debt respite scheme reference [key]'),
+            ('income payments agreement reference BK12345678', 'income payments agreement reference [key]'),
+            ('income payments order reference 12345678', 'income payments order reference [key]'),
+            ('winding up order reference BK12345678', 'winding up order reference [key]'),
+            ('bankruptcy order reference 12345678', 'bankruptcy order reference [key]'),
+            ('administration order reference BK12345678', 'administration order reference [key]'),
+            ('receivership order reference 12345678', 'receivership order reference [key]'),
+            ('official receiver reference BK12345678', 'official receiver reference [key]'),
+            ('statutory demand reference 12345678', 'statutory demand reference [key]'),
+            ('breathing space reference BK12345678', 'breathing space reference [key]'),
+            ('voluntary arrangement proposal reference 12345678', 'voluntary arrangement proposal reference [key]'),
+            ('trustee in bankruptcy account reference BK12345678', 'trustee in bankruptcy account reference [key]'),
+            ('insolvency register entry reference 12345678', 'insolvency register entry reference [key]'),
+            ('insolvency practitioner case reference BK12345678', 'insolvency practitioner case reference [key]'),
+            ('bankruptcy application reference 12345678', 'bankruptcy application reference [key]'),
+            ('bankruptcy petition reference BK12345678', 'bankruptcy petition reference [key]'),
+            ('bankruptcy discharge reference 12345678', 'bankruptcy discharge reference [key]'),
+            ('bankruptcy annulment reference BK12345678', 'bankruptcy annulment reference [key]'),
+            ('bankruptcy estate reference 12345678', 'bankruptcy estate reference [key]'),
+            ('bankruptcy case reference BK12345678', 'bankruptcy case reference [key]'),
+            ('debt relief application reference 12345678', 'debt relief application reference [key]'),
+            ('official receiver case reference BK12345678', 'official receiver case reference [key]'),
+            ('administrator appointment reference 12345678', 'administrator appointment reference [key]'),
+            ('receivership case reference BK12345678', 'receivership case reference [key]'),
+            ('liquidation account reference 12345678', 'liquidation account reference [key]'),
+            ('liquidation case reference BK12345678', 'liquidation case reference [key]'),
+            ('insolvency case reference 12345678', 'insolvency case reference [key]'),
+            ('winding up petition reference BK12345678', 'winding up petition reference [key]'),
+            ('proof of debt reference 12345678', 'proof of debt reference [key]'),
+            ('creditor claim reference BK12345678', 'creditor claim reference [key]'),
+            ('iva proposal reference 12345678', 'iva proposal reference [key]'),
+            ('iva application reference BK12345678', 'iva application reference [key]'),
+            ('dro application reference 12345678', 'dro application reference [key]'),
+            ('trustee in bankruptcy reference BK12345678', 'trustee in bankruptcy reference [key]'),
+            ('insolvency practitioner reference 12345678', 'insolvency practitioner reference [key]'),
+            ('bankruptcy reference BK12345678', 'bankruptcy reference [key]'),
+            ('insolvency reference 12345678', 'insolvency reference [key]'),
+            ('liquidation reference BK12345678', 'liquidation reference [key]'),
+            ('receivership reference 12345678', 'receivership reference [key]'),
+            ('liquidator reference BK12345678', 'liquidator reference [key]'),
+            ('administrator reference 12345678', 'administrator reference [key]'),
+            ('receiver reference BK12345678', 'receiver reference [key]'),
+            ('creditor reference 12345678', 'creditor reference [key]'),
+            ('debtor reference BK12345678', 'debtor reference [key]'),
+            ('winding up reference 12345678', 'winding up reference [key]'),
+            ('iva reference BK12345678', 'iva reference [key]'),
+            ('dro reference 12345678', 'dro reference [key]'),
+            ('bankruptcy case reference: BK12345678', 'bankruptcy case reference: [key]'),
+            ('bankruptcy case reference=BK12345678', 'bankruptcy case reference=[key]'),
+            ('the bankruptcy case reference is BK12345678', 'the bankruptcy case reference is [key]'),
+            ('"bankruptcyCaseReference": "BK12345678"', '"bankruptcyCaseReference": "[key]"'),
+            ('bankruptcy_case_reference BK12345678', 'bankruptcy_case_reference [key]'),
+            ('bankruptcy-case-reference BK12345678', 'bankruptcy-case-reference [key]'),
+            ('Bankruptcy Case Reference BK12345678', 'Bankruptcy Case Reference [key]'),
+            ('bankruptcy\tcase\treference BK12345678', 'bankruptcy case reference [key]'),
+            ('bankruptcy  case  reference   BK12345678', 'bankruptcy case reference [key]'),
+            ('bankruptcy\xa0case\xa0reference BK12345678', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference 1234 5678 9012', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference ab12 cd34 ef56', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference AB CD1234 EF56', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference AB 1234 5678', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference BK-1234-5678', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference (BK12345678)', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference [BK12345678]', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference ****-****-5678', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference **** **** 5678', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference xxxx-xxxx-5678', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference BK12345678?ref=abc123', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference BK12345678&ref=abc123', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference BK12345678?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference https://example.com/case?id=12345678', 'bankruptcy case reference [url]'),
+            ('bankruptcy case reference john.doe@example.com', 'bankruptcy case reference [address]'),
+            ('bankruptcy case reference www.example.com/case?id=12345678', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference www.example.com/case?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'bankruptcy case reference [key]'),
+            ("my bankruptcy case's reference is BK12345678", "my bankruptcy case's reference is [key]"),
+            ('bankruptcy count 12345678', 'bankruptcy count 12345678'),
+            ('insolvency rate 12345678', 'insolvency rate 12345678'),
+            ('liquidation sale reference 12345678', 'liquidation sale reference 12345678'),
+            ('creditor count 12345678', 'creditor count 12345678'),
+            ('my liquidator is 12345678', 'my liquidator is 12345678'),
+            ('bankruptcy is pending', 'bankruptcy is pending'),
+            ('bankruptcy application is pending', 'bankruptcy application is pending'),
+            ('bankruptcy application 2026', 'bankruptcy application 2026'),
+            ('bankruptcy application 2026-01-01', 'bankruptcy application 2026-01-01'),
+            ('bankruptcy application 2026/01/01', 'bankruptcy application 2026/01/01'),
+            ('bankruptcy application 01/01/2026', 'bankruptcy application 01/01/2026'),
+            ('bankruptcy application (2026/01/01)', 'bankruptcy application (2026/01/01)'),
+            ('case number 12345678', 'case number 12345678'),
+            ('loan reference 12345678', 'loan reference 12345678'),
+            ('mortgage reference 12345678', 'mortgage reference 12345678'),
+            ('debt collection reference 12345678', 'debt collection reference 12345678'),
+            ('court case reference 12345678', 'court case reference 12345678'),
+            ('company registration reference 12345678', 'company registration reference 12345678'),
+            ('tax reference 12345678', 'tax reference 12345678'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
