@@ -47,6 +47,36 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("mail 8483210.12,4632109.87@example.com ok"),
             "mail [address] ok")
+        # Ordinary spacing before the separator is the same split:
+        # a space before the comma, semicolon or fullwidth comma
+        # must not leave the coordinate standing.
+        self.assertEqual(
+            reads.plain("meet at 8483210.12 , 4632109.87 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 8483210.12 ; 4632109.87 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 8483210.12 ， 4632109.87 ok"),
+            "meet at [address] ok")
+        # The spaced separator inside a key-like overlap, at either
+        # end, still takes the whole run out.
+        self.assertEqual(
+            reads.plain(
+                "abcdefghijklmnopqrstuvwxy8483210.12 , 4632109.87"),
+            "[redacted]")
+        self.assertEqual(
+            reads.plain(
+                "8483210.12 ; 4632109.87abcdefghijklmnopqrstuvwxyzabcd"),
+            "[redacted]")
+        # Controls: a spaced comma between ordinary numbers, and a
+        # pair whose second half is no northing, both stay.
+        self.assertEqual(
+            reads.plain("meet at 8483210.12 , 1234567.89 ok"),
+            "meet at 8483210.12 , 1234567.89 ok")
+        self.assertEqual(
+            reads.plain("room 8 , floor 8"),
+            "room 8 , floor 8")
         self.assertEqual(
             reads.plain("room 8 on floor 8"),
             "room 8 on floor 8")
