@@ -48,6 +48,234 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Examination and assessment
+#: identifiers, one table for the
+#: whole family instead of one
+#: pattern per spelling. scrub.py
+#: is frozen, and none of these
+#: shapes reaches its key-like
+#: screen: an exam candidate
+#: number, a centre or entry
+#: reference, a qualification
+#: certificate number is a short
+#: run of letters, digits, hyphens
+#: and spaces, so the number an
+#: exam board, a test centre or a
+#: results desk asks for first, and
+#: the handle one person's entries,
+#: scripts and results are filed
+#: under, left my hand whole. Each
+#: row is a name, its pattern and
+#: the check its value must pass; a
+#: labelled row keeps its label
+#: ("candidate number [key]") and
+#: takes only the value, because
+#: the label is the context a bare
+#: shape lacks: on its own a
+#: candidate number is just a run
+#: of digits, so there is no bare
+#: row (a student number is the
+#: student family's). An exam
+#: score, a candidate count and a
+#: qualification level are not
+#: identifiers and stay. A masked
+#: value ("****-****-5678") is
+#: taken too, so the visible tail
+#: does not leave standing, and a
+#: query tail glued to a value goes
+#: with it, so no tail is left.
+
+def _is_exam_identifier(value: str) -> bool:
+    # An examination or assessment
+    # identifier carries a digit and
+    # is at least five characters of
+    # it (a masked tail counts its
+    # mask); a word after the label
+    # ("exam is pending"), a bare
+    # year, a date and a clock are
+    # not one, and a URL or an
+    # address after a label is left
+    # for scrub to take whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL
+        # whole but leaves a bare www.
+        # host, so I take that one
+        # here, query tail and all.
+        return True
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
+
+
+# A masked value names each of its
+# separator shapes outright -- one
+# run of mask, one separator, one
+# run of mask -- so a long run of
+# stars or blanks cannot backtrack
+# through an optional-separator
+# group.
+_EXAM_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time,
+# each with a single run of
+# spaces, so a long blank after a
+# label cannot backtrack through
+# nested repeats: the word "is", a
+# colon or equals (with the quotes
+# of a pasted JSON pair), or plain
+# spaces.
+_EXAM_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label ("my
+# candidate's number is ...") is
+# part of the label, not of the
+# value.
+_EXAM_POSS = r"(?:['\u2019]s)?"
+# The number, id or reference word
+# after the name is what tells a
+# candidate number from an exam
+# score or a candidate count, so
+# every row asks for one, or for
+# the compound that names the
+# identifier itself.
+_EXAM_SUFFIX = (
+    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|registration)(?![a-z])){0,2}")
+_EXAM_SUFFIX1 = _EXAM_SUFFIX.replace("{0,2}", "{1,3}")
+_EXAM_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon,
+        # an equals, the word "is", or
+        # the quotes of a pasted JSON
+        # pair, and the label may be
+        # spaced, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so
+        # an email after a label still
+        # leaves whole as "[address]"
+        # with its local part intact,
+        # and a spaced or hyphenated
+        # value's groups each carry a
+        # digit, so the words after it
+        # stay. A named board or test
+        # first: an aqa, edexcel, ocr,
+        # wjec, ccea, sqa, pearson,
+        # ielts, toefl, gre or gmat
+        # candidate, registration or
+        # test taker, and a ucas
+        # personal id; a sat or act
+        # only with its candidate,
+        # registration or test word,
+        # because the bare words are
+        # ordinary ones.
+        ("named exam board or test",
+         r"\b((?:(?i:aqa|edexcel|ocr|wjec|ccea|sqa"
+         r"|pearson|ielts|toefl|gre|gmat)"
+         r"(?:[\s_-]?(?i:candidate|registration"
+         r"|test[\s_-]?taker|centre|center|entry"
+         r"|result|certificate))?"
+         r"|(?i:ucas)(?:[\s_-]?(?i:personal))?"
+         r"|(?:(?i:sat|act)[\s_-]?"
+         r"(?i:candidate|registration|test))"
+         r")"
+         + _EXAM_POSS + _EXAM_SUFFIX
+         + _EXAM_SEP + r")"
+         + _EXAM_VALUE,
+         _is_exam_identifier),
+        # The compounds that name the
+        # identifier itself: an exam,
+        # examination, assessment,
+        # admissions or entrance
+        # candidate, centre, entry,
+        # registration, script, result,
+        # appeal or remark, a test
+        # candidate, centre or taker, a
+        # qualification or grade
+        # certificate, a statement of
+        # results, a result slip, an
+        # access arrangement, a special
+        # consideration and a review of
+        # marking.
+        ("exam or assessment entry",
+         r"\b((?:(?:(?i:exam|examination|assessment"
+         r"|admissions|entrance)[\s_-]?"
+         r"(?i:candidate|centre|center|entry"
+         r"|registration|script|result|appeal"
+         r"|remark|board))"
+         r"|(?i:test)[\s_-]?"
+         r"(?i:candidate|centre|center|taker"
+         r"|registration)"
+         r"|(?:(?i:qualification|grade)[\s_-]?"
+         r"(?i:certificate))"
+         r"|(?i:statement)[\s_-]?(?i:of)[\s_-]?"
+         r"(?i:results)"
+         r"|(?i:result)[\s_-]?(?i:slip)"
+         r"|(?i:access)[\s_-]?(?i:arrangement)"
+         r"|(?i:special)[\s_-]?(?i:consideration)"
+         r"|(?i:review)[\s_-]?(?i:of)[\s_-]?"
+         r"(?i:marking)"
+         r")"
+         + _EXAM_POSS + _EXAM_SUFFIX
+         + _EXAM_SEP + r")"
+         + _EXAM_VALUE,
+         _is_exam_identifier),
+        # The bare nouns need their id
+        # or number word: "my exam is
+        # 12345678" is a value, not an
+        # entry, and an exam score is
+        # not a candidate number, so
+        # this row asks for one: an
+        # exam, examination, candidate,
+        # assessment, qualification,
+        # examiner or invigilator id,
+        # number or reference.
+        ("exam or assessment identifier",
+         r"\b((?i:exam|examination|candidate"
+         r"|assessment|qualification|examiner"
+         r"|invigilator)"
+         + _EXAM_POSS + _EXAM_SUFFIX1
+         + _EXAM_SEP + r")"
+         + _EXAM_VALUE,
+         _is_exam_identifier),
+    )
+)
+
+
+def _take_exam_identifiers(line: str) -> str:
+    """LINE with every examination
+    and assessment identifier in
+    _EXAM_IDENTIFIERS taken out,
+    before scrub runs."""
+    for _name, pattern, check in _EXAM_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +341,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_exam_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

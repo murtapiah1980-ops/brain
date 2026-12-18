@@ -103,6 +103,151 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_examination_and_assessment_identifiers_are_taken_out_from_one_table(self):
+        # An exam candidate number, a
+        # centre or entry reference, a
+        # qualification certificate
+        # number is a short run of
+        # letters, digits, hyphens and
+        # spaces, so none of the family
+        # reaches scrub's key-like
+        # screen and the number an exam
+        # board, a test centre or a
+        # results desk asks for first,
+        # and the handle one person's
+        # entries, scripts and results
+        # are filed under, left whole.
+        # I take every spelling out
+        # from one table; the label is
+        # what tells a real one from a
+        # lookalike -- an exam score, a
+        # candidate count, a
+        # qualification level -- which
+        # stays standing. The examples
+        # are built, not anyone's real
+        # numbers.
+        for text, expected in (
+            ('my aqa candidate number is 12345678', 'my aqa candidate number is [key]'),
+            ('aqa candidate id AQ12345678', 'aqa candidate id [key]'),
+            ('edexcel candidate number 12345678', 'edexcel candidate number [key]'),
+            ('ocr centre number 12345', 'ocr centre number [key]'),
+            ('wjec candidate id WJ12345678', 'wjec candidate id [key]'),
+            ('ccea candidate number 12345678', 'ccea candidate number [key]'),
+            ('sqa candidate number 123456789', 'sqa candidate number [key]'),
+            ('pearson candidate id PE12345678', 'pearson candidate id [key]'),
+            ('ielts candidate number 12345678', 'ielts candidate number [key]'),
+            ('ielts test taker id IE12345678', 'ielts test taker id [key]'),
+            ('toefl registration number 12345678', 'toefl registration number [key]'),
+            ('gre registration id GR12345678', 'gre registration id [key]'),
+            ('gmat candidate id GM12345678', 'gmat candidate id [key]'),
+            ('ucas personal id 1234567890', 'ucas personal id [key]'),
+            ('ucas id UC12345678', 'ucas id [key]'),
+            ('sat registration number 12345678', 'sat registration number [key]'),
+            ('act candidate id AC12345678', 'act candidate id [key]'),
+            ('aqa number 12345678', 'aqa number [key]'),
+            ('edexcel entry number ED12345678', 'edexcel entry number [key]'),
+            ('pearson registration reference PR12345678', 'pearson registration reference [key]'),
+            ('exam candidate number 12345678', 'exam candidate number [key]'),
+            ('exam candidate id EX12345678', 'exam candidate id [key]'),
+            ('examination candidate number 12345678', 'examination candidate number [key]'),
+            ('exam centre number 12345', 'exam centre number [key]'),
+            ('exam center number 12345678', 'exam center number [key]'),
+            ('exam entry number EN12345678', 'exam entry number [key]'),
+            ('exam registration number 12345678', 'exam registration number [key]'),
+            ('exam script number SC12345678', 'exam script number [key]'),
+            ('exam result reference ER12345678', 'exam result reference [key]'),
+            ('exam appeal reference EA12345678', 'exam appeal reference [key]'),
+            ('exam remark reference RM12345678', 'exam remark reference [key]'),
+            ('exam board candidate number 12345678', 'exam board candidate number [key]'),
+            ('assessment candidate id AS12345678', 'assessment candidate id [key]'),
+            ('assessment entry number 12345678', 'assessment entry number [key]'),
+            ('admissions test candidate id AD12345678', 'admissions test candidate id [key]'),
+            ('entrance exam candidate number 12345678', 'entrance exam candidate number [key]'),
+            ('test candidate id TE12345678', 'test candidate id [key]'),
+            ('test centre number 12345678', 'test centre number [key]'),
+            ('test taker id TT12345678', 'test taker id [key]'),
+            ('test registration number 12345678', 'test registration number [key]'),
+            ('qualification certificate number QC12345678', 'qualification certificate number [key]'),
+            ('grade certificate number GC12345678', 'grade certificate number [key]'),
+            ('statement of results reference SR12345678', 'statement of results reference [key]'),
+            ('result slip number RS12345678', 'result slip number [key]'),
+            ('access arrangement reference AA12345678', 'access arrangement reference [key]'),
+            ('special consideration reference SP12345678', 'special consideration reference [key]'),
+            ('review of marking reference RV12345678', 'review of marking reference [key]'),
+            ('candidate number 12345678', 'candidate number [key]'),
+            ('candidate id CA12345678', 'candidate id [key]'),
+            ('candidate reference CA12345678', 'candidate reference [key]'),
+            ('candidate registration number 12345678', 'candidate registration number [key]'),
+            ('exam number 12345678', 'exam number [key]'),
+            ('exam id EX12345678', 'exam id [key]'),
+            ('examination number 12345678', 'examination number [key]'),
+            ('assessment id AS12345678', 'assessment id [key]'),
+            ('assessment number 12345678', 'assessment number [key]'),
+            ('qualification number QU12345678', 'qualification number [key]'),
+            ('qualification id 12345678', 'qualification id [key]'),
+            ('examiner id EM12345678', 'examiner id [key]'),
+            ('examiner number 12345678', 'examiner number [key]'),
+            ('invigilator id IN12345678', 'invigilator id [key]'),
+            ('invigilator number 12345678', 'invigilator number [key]'),
+            ('candidate_number=12345678', 'candidate_number=[key]'),
+            ('candidateNumber: 12345678', 'candidateNumber: [key]'),
+            ('examCandidateId: EX12345678', 'examCandidateId: [key]'),
+            ('"candidate number": "12345678"', '"candidate number": "[key]"'),
+            ('candidate-number CA12345678', 'candidate-number [key]'),
+            ('Candidate Number 12345678', 'Candidate Number [key]'),
+            ('candidate number 1234567d', 'candidate number [key]'),
+            ('candidate number ****-****-5678', 'candidate number [key]'),
+            ('candidate number **** **** 5678', 'candidate number [key]'),
+            ('exam candidate id xx-xx-1234567', 'exam candidate id [key]'),
+            ('ucas personal id ****67890', 'ucas personal id [key]'),
+            ('candidate number 12345678.', 'candidate number [key].'),
+            ('candidate number 12345678, exam centre number 12345, ucas id UC12345678', 'candidate number [key], exam centre number [key], ucas id [key]'),
+            ('candidate number 1234 5678 9012', 'candidate number [key]'),
+            ('exam candidate number ab12 cd34 ef56', 'exam candidate number [key]'),
+            ('exam candidate number AB12-CD34-EF56', 'exam candidate number [key]'),
+            ('candidate number 12345678?ref=abc123', 'candidate number [key]'),
+            ('candidate number 12345678&ref=abc123', 'candidate number [key]'),
+            ('candidate number https://example.com/results?id=12345678', 'candidate number [url]'),
+            ('candidate number john.doe@example.com', 'candidate number [address]'),
+            ('candidate number www.example.com/results?id=12345678', 'candidate number [key]'),
+            ("my candidate's number is 12345678", "my candidate's number is [key]"),
+            ("my examiner's id is EM12345678", "my examiner's id is [key]"),
+            ('my exam candidate’s number is 12345678', 'my exam candidate’s number is [key]'),
+            ('exam score 12345678', 'exam score 12345678'),
+            ('exam grade 12345678', 'exam grade 12345678'),
+            ('exam mark 12345678', 'exam mark 12345678'),
+            ('exam percentage 12345678', 'exam percentage 12345678'),
+            ('exam fee 12345678', 'exam fee 12345678'),
+            ('exam date 12345678', 'exam date 12345678'),
+            ('exam duration 12345678', 'exam duration 12345678'),
+            ('exam room 12345678', 'exam room 12345678'),
+            ('exam candidate count 12345678', 'exam candidate count 12345678'),
+            ('candidate count 12345678', 'candidate count 12345678'),
+            ('assessment score 12345678', 'assessment score 12345678'),
+            ('qualification level 12345678', 'qualification level 12345678'),
+            ('exam centre name 12345678', 'exam centre name 12345678'),
+            ('examiner count 12345678', 'examiner count 12345678'),
+            ('exam script word count 12345678', 'exam script word count 12345678'),
+            ('test score 12345678', 'test score 12345678'),
+            ('ielts score 12345678', 'ielts score 12345678'),
+            ('my exam is 12345678', 'my exam is 12345678'),
+            ('my candidate is 12345678', 'my candidate is 12345678'),
+            ('exam is pending', 'exam is pending'),
+            ('candidate is pending', 'candidate is pending'),
+            ('candidate number 2026', 'candidate number 2026'),
+            ('candidate number 2026-01-01', 'candidate number 2026-01-01'),
+            ('candidate number 01/01/2026', 'candidate number 01/01/2026'),
+            ('student number ST12345678', 'student number ST12345678'),
+            ('certificate number CE12345678', 'certificate number CE12345678'),
+            ('account number AC12345678', 'account number AC12345678'),
+            ('examinerate id 12345678', 'examinerate id 12345678'),
+            ('candidacy number 12345678', 'candidacy number 12345678'),
+            ('the exam letter came today', 'the exam letter came today'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
