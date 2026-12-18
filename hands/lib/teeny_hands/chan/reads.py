@@ -48,6 +48,303 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Complaints, FOI and ombudsman
+#: identifiers, one table for the whole
+#: family instead of one pattern per
+#: spelling. scrub.py is frozen, and
+#: none of these shapes reaches its
+#: key-like screen: an FOI request, a
+#: subject access request or an
+#: ombudsman case number is a short run
+#: of letters, digits, hyphens and
+#: spaces, so the number a complaints
+#: or information team asks for first,
+#: and the handle one complaint,
+#: request or investigation is filed
+#: under, left my hand whole. Each row
+#: is a name, its pattern and the check
+#: its value must pass; a labelled row
+#: keeps its label ("foi request
+#: [key]") and takes only the value,
+#: because the label is the context a
+#: bare shape lacks: on its own a case
+#: number is just a run of digits, so
+#: there is no bare row (a police
+#: complaint is the police family's and
+#: an appeal reference the appeal
+#: families'). A complaint count, an
+#: FOI fee and an ombudsman count are
+#: not identifiers and stay. A masked
+#: value ("****-****-5678") and a
+#: bracketed one ("(FO12345678)") are
+#: taken too, so the visible tail does
+#: not leave standing, and a query tail
+#: glued to a value, however long, goes
+#: with it, so no tail is left.
+
+def _is_complaints_identifier(value: str) -> bool:
+    # A complaints, FOI or ombudsman
+    # identifier carries a digit and is at
+    # least five characters of it (a
+    # masked tail counts its mask); a word
+    # after the label ("complaint is
+    # pending"), a bare year, a date in
+    # either order and a clock are not
+    # one, and a URL or an address after a
+    # label is left for scrub to take
+    # whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL
+        # whole but leaves a bare
+        # www. host, so I take that
+        # one here, query tail and
+        # all.
+        return True
+    core = head.strip("()[]")
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}[-./]\d{1,2}[-./]\d{1,2}", core)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", core)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", core))
+
+
+# A masked value names each of its
+# separator shapes outright -- one run
+# of mask, one separator, one run of
+# mask -- so a long run of stars or
+# blanks cannot backtrack through an
+# optional-separator group.
+_COMPLAINTS_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
+              r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
+              r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
+              r"|(?: \d{2,6}){2,5})"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time, each
+# with a single run of spaces, so a
+# long blank after a label cannot
+# backtrack through nested repeats:
+# the word "is", a colon or equals
+# (with the quotes of a pasted JSON
+# pair), or plain spaces.
+_COMPLAINTS_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label is part of
+# the label, not of the value.
+_COMPLAINTS_POSS = r"(?:['\u2019]s)?"
+# The number, id or reference word
+# after the name is what tells a
+# complaint from a complaint count, so
+# every row asks for one, or for the
+# compound that names the identifier
+# itself.
+_COMPLAINTS_SUFFIX = (
+    r"(?:(?:[ \t\u00a0_-]+)?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|registration)(?![a-z])){0,2}")
+_COMPLAINTS_SUFFIX1 = _COMPLAINTS_SUFFIX.replace("{0,2}", "{1,3}")
+_COMPLAINTS_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced with any run of
+        # horizontal whitespace, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so an
+        # email after a label still leaves
+        # whole as "[address]" with its local
+        # part intact, and a spaced value's
+        # groups carry a digit, so the words
+        # after it stay. A named scheme or
+        # route first: freedom of information,
+        # environmental information, subject
+        # access, data protection, the
+        # Information Commissioner, the local
+        # government, public services,
+        # housing, financial, pensions, legal,
+        # energy, communications, rail and
+        # motor ombudsmen, and the Independent
+        # Case Examiner.
+        ("named scheme or route",
+         r"\b((?:(?i:freedom)(?:[ \t\u00a0_-]+)?(?i:of)"
+         r"(?:[ \t\u00a0_-]+)?(?i:information)"
+         r"|(?i:environmental)"
+         r"(?:[ \t\u00a0_-]+)?(?i:information)"
+         r"|(?i:subject)(?:[ \t\u00a0_-]+)?(?i:access)"
+         r"|(?i:data)(?:[ \t\u00a0_-]+)?(?i:protection)"
+         r"|(?i:information)"
+         r"(?:[ \t\u00a0_-]+)?(?i:commissioner)"
+         r"|(?i:local)"
+         r"(?:[ \t\u00a0_-]+)?(?i:government)"
+         r"(?:[ \t\u00a0_-]+)?(?i:ombudsman)"
+         r"|(?i:public)(?:[ \t\u00a0_-]+)?(?i:services)"
+         r"(?:[ \t\u00a0_-]+)?(?i:ombudsman)"
+         r"|(?i:housing)"
+         r"(?:[ \t\u00a0_-]+)?(?i:ombudsman)"
+         r"|(?i:financial)"
+         r"(?:[ \t\u00a0_-]+)?(?i:ombudsman)"
+         r"|(?i:pensions)"
+         r"(?:[ \t\u00a0_-]+)?(?i:ombudsman)"
+         r"|(?i:legal)(?:[ \t\u00a0_-]+)?(?i:ombudsman)"
+         r"|(?i:energy)"
+         r"(?:[ \t\u00a0_-]+)?(?i:ombudsman)"
+         r"|(?i:communications)"
+         r"(?:[ \t\u00a0_-]+)?(?i:ombudsman)"
+         r"|(?i:rail)(?:[ \t\u00a0_-]+)?(?i:ombudsman)"
+         r"|(?i:motor)(?:[ \t\u00a0_-]+)?(?i:ombudsman)"
+         r"|(?i:independent)"
+         r"(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"(?:[ \t\u00a0_-]+)?(?i:examiner)"
+         r")"
+         + _COMPLAINTS_POSS + _COMPLAINTS_SUFFIX
+         + _COMPLAINTS_SEP + r")"
+         + _COMPLAINTS_VALUE,
+         _is_complaints_identifier),
+        # The compounds that name the
+        # identifier itself: an FOI, freedom
+        # of information, subject access, data
+        # subject access, DSAR or
+        # environmental information request;
+        # an FOI case; an internal review; a
+        # formal or service complaint; a stage
+        # one, two, 1 or 2 complaint; an
+        # ombudsman or ICO case, complaint or
+        # investigation; an Information
+        # Commissioner case; a data protection
+        # complaint or case; a personal data
+        # or data breach; an erasure or
+        # rectification request; MP or
+        # councillor casework, or casework
+        # itself; and an Independent Case
+        # Examiner case. A police complaint is
+        # the police family's and an appeal
+        # reference the appeal families', so
+        # neither is here.
+        ("complaints entry",
+         r"\b((?:(?i:foi)"
+         r"(?:[ \t\u00a0_-]+)?(?i:request)"
+         r"|(?i:foi)(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"|(?i:freedom)(?:[ \t\u00a0_-]+)?(?i:of)"
+         r"(?:[ \t\u00a0_-]+)?(?i:information)"
+         r"(?:[ \t\u00a0_-]+)?(?i:request)"
+         r"|(?i:subject)(?:[ \t\u00a0_-]+)?(?i:access)"
+         r"(?:[ \t\u00a0_-]+)?(?i:request)"
+         r"|(?i:data)(?:[ \t\u00a0_-]+)?(?i:subject)"
+         r"(?:[ \t\u00a0_-]+)?(?i:access)"
+         r"(?:[ \t\u00a0_-]+)?(?i:request)"
+         r"|(?i:dsar)(?:[ \t\u00a0_-]+)?(?i:request)"
+         r"|(?i:sar)(?:[ \t\u00a0_-]+)?(?i:request)"
+         r"|(?i:environmental)"
+         r"(?:[ \t\u00a0_-]+)?(?i:information)"
+         r"(?:[ \t\u00a0_-]+)?(?i:request)"
+         r"|(?i:internal)(?:[ \t\u00a0_-]+)?(?i:review)"
+         r"|(?i:formal)"
+         r"(?:[ \t\u00a0_-]+)?(?i:complaint)"
+         r"|(?i:service)"
+         r"(?:[ \t\u00a0_-]+)?(?i:complaint)"
+         r"|(?i:stage)(?:[ \t\u00a0_-]+)?(?i:one)"
+         r"(?:[ \t\u00a0_-]+)?(?i:complaint)"
+         r"|(?i:stage)(?:[ \t\u00a0_-]+)?(?i:two)"
+         r"(?:[ \t\u00a0_-]+)?(?i:complaint)"
+         r"|(?i:stage)(?:[ \t\u00a0_-]+)?(?i:1)"
+         r"(?:[ \t\u00a0_-]+)?(?i:complaint)"
+         r"|(?i:stage)(?:[ \t\u00a0_-]+)?(?i:2)"
+         r"(?:[ \t\u00a0_-]+)?(?i:complaint)"
+         r"|(?i:ombudsman)(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"|(?i:ombudsman)"
+         r"(?:[ \t\u00a0_-]+)?(?i:complaint)"
+         r"|(?i:ombudsman)"
+         r"(?:[ \t\u00a0_-]+)?(?i:investigation)"
+         r"|(?i:ico)(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"|(?i:ico)(?:[ \t\u00a0_-]+)?(?i:complaint)"
+         r"|(?i:ico)"
+         r"(?:[ \t\u00a0_-]+)?(?i:investigation)"
+         r"|(?i:information)"
+         r"(?:[ \t\u00a0_-]+)?(?i:commissioner)"
+         r"(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"|(?i:data)(?:[ \t\u00a0_-]+)?(?i:protection)"
+         r"(?:[ \t\u00a0_-]+)?(?i:complaint)"
+         r"|(?i:data)(?:[ \t\u00a0_-]+)?(?i:protection)"
+         r"(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"|(?i:personal)(?:[ \t\u00a0_-]+)?(?i:data)"
+         r"(?:[ \t\u00a0_-]+)?(?i:breach)"
+         r"|(?i:data)(?:[ \t\u00a0_-]+)?(?i:breach)"
+         r"|(?i:erasure)(?:[ \t\u00a0_-]+)?(?i:request)"
+         r"|(?i:rectification)"
+         r"(?:[ \t\u00a0_-]+)?(?i:request)"
+         r"|(?i:mp)(?:[ \t\u00a0_-]+)?(?i:casework)"
+         r"|(?i:councillor)"
+         r"(?:[ \t\u00a0_-]+)?(?i:casework)"
+         r"|(?i:casework)"
+         r"|(?i:independent)"
+         r"(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"(?:[ \t\u00a0_-]+)?(?i:examiner)"
+         r"(?:[ \t\u00a0_-]+)?(?i:case)"
+         r")"
+         + _COMPLAINTS_POSS + _COMPLAINTS_SUFFIX
+         + _COMPLAINTS_SEP + r")"
+         + _COMPLAINTS_VALUE,
+         _is_complaints_identifier),
+        # The bare nouns need their id or
+        # reference word: "my complaint is
+        # 12345678" is a value, not a
+        # complaint, and a complaint count is
+        # not a complaint, so this row asks
+        # for one: a complaint, complaints,
+        # ombudsman, FOI, ICO, casework or
+        # adjudicator id, number or reference.
+        # A police complaint reference stays:
+        # that is the police family's
+        # spelling.
+        ("complaints identifier",
+         r"(?<!police )(?<!police-)(?<!police_)\b((?:(?i:complaint)"
+         r"|(?i:complaints)"
+         r"|(?i:ombudsman)"
+         r"|(?i:foi)"
+         r"|(?i:ico)"
+         r"|(?i:casework)"
+         r"|(?i:adjudicator)"
+         r")"
+         + _COMPLAINTS_POSS + _COMPLAINTS_SUFFIX1
+         + _COMPLAINTS_SEP + r")"
+         + _COMPLAINTS_VALUE,
+         _is_complaints_identifier),
+    )
+)
+
+
+def _take_complaints_identifiers(line: str) -> str:
+    """LINE with every complaints, FOI and ombudsman identifier in
+    _COMPLAINTS_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _COMPLAINTS_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +410,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_complaints_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

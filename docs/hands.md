@@ -1391,7 +1391,22 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+complaints, FOI or ombudsman identifier among them: a labelled
+freedom of information, environmental information, subject access,
+data protection or Information Commissioner reference, a local
+government, public services, housing, financial, pensions, legal,
+energy, communications, rail or motor ombudsman reference, an
+Independent Case Examiner reference, an FOI, subject access, data
+subject access, DSAR or environmental information request, an
+internal review, a formal, service or stage one or two complaint, an
+ombudsman or ICO case, complaint or investigation, a data protection
+complaint, a personal data or data breach, an erasure or
+rectification request, MP or councillor casework, or a complaint,
+complaints, ombudsman, FOI, ICO, casework or adjudicator id leaves as
+`[key]`, from one table in `chan/reads.py`; a complaint count, an
+FOI fee, an ombudsman count and a number with no label are not
+identifiers and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

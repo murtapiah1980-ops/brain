@@ -103,6 +103,132 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_complaints_foi_and_ombudsman_identifiers_are_taken_out_from_one_table(self):
+        # An FOI request, a subject access
+        # request or an ombudsman case
+        # number is a short run of letters,
+        # digits, hyphens and spaces, so
+        # none of the family reaches scrub's
+        # key-like screen and the number a
+        # complaints or information team
+        # asks for first, and the handle one
+        # complaint, request or
+        # investigation is filed under, left
+        # whole. I take every spelling out
+        # from one table; the label is what
+        # tells a real one from a lookalike
+        # -- a complaint count, an FOI fee,
+        # an ombudsman count -- which stays
+        # standing. The examples are built,
+        # not anyone's real numbers.
+        for text, expected in (
+            ('freedom of information reference FO12345678', 'freedom of information reference [key]'),
+            ('environmental information reference 12345678', 'environmental information reference [key]'),
+            ('subject access reference FO12345678', 'subject access reference [key]'),
+            ('data protection reference 12345678', 'data protection reference [key]'),
+            ('information commissioner reference FO12345678', 'information commissioner reference [key]'),
+            ('local government ombudsman reference 12345678', 'local government ombudsman reference [key]'),
+            ('public services ombudsman reference FO12345678', 'public services ombudsman reference [key]'),
+            ('housing ombudsman reference 12345678', 'housing ombudsman reference [key]'),
+            ('financial ombudsman reference FO12345678', 'financial ombudsman reference [key]'),
+            ('pensions ombudsman reference 12345678', 'pensions ombudsman reference [key]'),
+            ('legal ombudsman reference FO12345678', 'legal ombudsman reference [key]'),
+            ('energy ombudsman reference 12345678', 'energy ombudsman reference [key]'),
+            ('communications ombudsman reference FO12345678', 'communications ombudsman reference [key]'),
+            ('rail ombudsman reference 12345678', 'rail ombudsman reference [key]'),
+            ('motor ombudsman reference FO12345678', 'motor ombudsman reference [key]'),
+            ('independent case examiner reference 12345678', 'independent case examiner reference [key]'),
+            ('foi request reference FO12345678', 'foi request reference [key]'),
+            ('foi case reference 12345678', 'foi case reference [key]'),
+            ('freedom of information request reference FO12345678', 'freedom of information request reference [key]'),
+            ('subject access request reference 12345678', 'subject access request reference [key]'),
+            ('data subject access request reference FO12345678', 'data subject access request reference [key]'),
+            ('dsar request reference 12345678', 'dsar request reference [key]'),
+            ('sar request reference FO12345678', 'sar request reference [key]'),
+            ('environmental information request reference 12345678', 'environmental information request reference [key]'),
+            ('internal review reference FO12345678', 'internal review reference [key]'),
+            ('formal complaint reference 12345678', 'formal complaint reference [key]'),
+            ('service complaint reference FO12345678', 'service complaint reference [key]'),
+            ('stage one complaint reference 12345678', 'stage one complaint reference [key]'),
+            ('stage two complaint reference FO12345678', 'stage two complaint reference [key]'),
+            ('stage 1 complaint reference 12345678', 'stage 1 complaint reference [key]'),
+            ('stage 2 complaint reference FO12345678', 'stage 2 complaint reference [key]'),
+            ('ombudsman case reference 12345678', 'ombudsman case reference [key]'),
+            ('ombudsman complaint reference FO12345678', 'ombudsman complaint reference [key]'),
+            ('ombudsman investigation reference 12345678', 'ombudsman investigation reference [key]'),
+            ('ico case reference FO12345678', 'ico case reference [key]'),
+            ('ico complaint reference 12345678', 'ico complaint reference [key]'),
+            ('ico investigation reference FO12345678', 'ico investigation reference [key]'),
+            ('information commissioner case reference 12345678', 'information commissioner case reference [key]'),
+            ('data protection complaint reference FO12345678', 'data protection complaint reference [key]'),
+            ('data protection case reference 12345678', 'data protection case reference [key]'),
+            ('personal data breach reference FO12345678', 'personal data breach reference [key]'),
+            ('data breach reference 12345678', 'data breach reference [key]'),
+            ('erasure request reference FO12345678', 'erasure request reference [key]'),
+            ('rectification request reference 12345678', 'rectification request reference [key]'),
+            ('mp casework reference FO12345678', 'mp casework reference [key]'),
+            ('councillor casework reference 12345678', 'councillor casework reference [key]'),
+            ('casework reference FO12345678', 'casework reference [key]'),
+            ('independent case examiner case reference 12345678', 'independent case examiner case reference [key]'),
+            ('complaint reference FO12345678', 'complaint reference [key]'),
+            ('complaints reference 12345678', 'complaints reference [key]'),
+            ('ombudsman reference FO12345678', 'ombudsman reference [key]'),
+            ('foi reference 12345678', 'foi reference [key]'),
+            ('ico reference FO12345678', 'ico reference [key]'),
+            ('adjudicator reference 12345678', 'adjudicator reference [key]'),
+            ('foi request reference: FO12345678', 'foi request reference: [key]'),
+            ('foi request reference=FO12345678', 'foi request reference=[key]'),
+            ('the foi request reference is FO12345678', 'the foi request reference is [key]'),
+            ('"foiRequestReference": "FO12345678"', '"foiRequestReference": "[key]"'),
+            ('foi_request_reference FO12345678', 'foi_request_reference [key]'),
+            ('foi-request-reference FO12345678', 'foi-request-reference [key]'),
+            ('Foi Request Reference FO12345678', 'Foi Request Reference [key]'),
+            ('foi\trequest\treference FO12345678', 'foi request reference [key]'),
+            ('foi  request  reference   FO12345678', 'foi request reference [key]'),
+            ('foi\xa0request\xa0reference FO12345678', 'foi request reference [key]'),
+            ('foi request reference 1234 5678 9012', 'foi request reference [key]'),
+            ('foi request reference ab12 cd34 ef56', 'foi request reference [key]'),
+            ('foi request reference AB CD1234 EF56', 'foi request reference [key]'),
+            ('foi request reference AB 1234 5678', 'foi request reference [key]'),
+            ('foi request reference FO-1234-5678', 'foi request reference [key]'),
+            ('foi request reference (FO12345678)', 'foi request reference [key]'),
+            ('foi request reference [FO12345678]', 'foi request reference [key]'),
+            ('foi request reference ****-****-5678', 'foi request reference [key]'),
+            ('foi request reference **** **** 5678', 'foi request reference [key]'),
+            ('foi request reference xxxx-xxxx-5678', 'foi request reference [key]'),
+            ('foi request reference FO12345678?ref=abc123', 'foi request reference [key]'),
+            ('foi request reference FO12345678&ref=abc123', 'foi request reference [key]'),
+            ('foi request reference FO12345678?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'foi request reference [key]'),
+            ('foi request reference https://example.com/case?id=12345678', 'foi request reference [url]'),
+            ('foi request reference john.doe@example.com', 'foi request reference [address]'),
+            ('foi request reference www.example.com/case?id=12345678', 'foi request reference [key]'),
+            ('foi request reference www.example.com/case?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'foi request reference [key]'),
+            ("my foi request's reference is FO12345678", "my foi request's reference is [key]"),
+            ('complaint count 12345678', 'complaint count 12345678'),
+            ('complaint total 123456', 'complaint total 123456'),
+            ('foi fee 12345678', 'foi fee 12345678'),
+            ('ombudsman count 12345678', 'ombudsman count 12345678'),
+            ('data breach total 123456', 'data breach total 123456'),
+            ('complaints procedure 2026', 'complaints procedure 2026'),
+            ('my complaint is 12345678', 'my complaint is 12345678'),
+            ('complaint is pending', 'complaint is pending'),
+            ('foi request is pending', 'foi request is pending'),
+            ('foi request 2026', 'foi request 2026'),
+            ('foi request 2026-01-01', 'foi request 2026-01-01'),
+            ('foi request 2026/01/01', 'foi request 2026/01/01'),
+            ('foi request 01/01/2026', 'foi request 01/01/2026'),
+            ('foi request (2026/01/01)', 'foi request (2026/01/01)'),
+            ('case number 12345678', 'case number 12345678'),
+            ('appeal reference 12345678', 'appeal reference 12345678'),
+            ('police complaint reference 12345678', 'police complaint reference 12345678'),
+            ('reference number 12345678', 'reference number 12345678'),
+            ('complaints 12345678', 'complaints 12345678'),
+            ('the ombudsman came today', 'the ombudsman came today'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
