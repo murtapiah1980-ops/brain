@@ -247,10 +247,19 @@ def _private_key_end(text: str, header: re.Match[str]) -> int:
         return header.end() + footer_end
     if segment.strip():
         if not _armor_rest(segment, label):
-            return header.end()
-        if begin is not None:
+            if begin is not None:
+                return header.end()
+            # Prose trailing the header on its own line does not
+            # end the block: the short armored lines after it are
+            # still the body, so I keep walking them to the
+            # footer or the first line of prose. Only when no
+            # armored line follows does the trailing prose stand,
+            # because then the walk below never moves END.
+            end = header.end()
+        elif begin is not None:
             return header.end() + begin.start()
-        end = line_end
+        else:
+            end = line_end
     elif begin is not None:
         return header.end()
     else:

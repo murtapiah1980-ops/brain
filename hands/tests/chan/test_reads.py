@@ -260,6 +260,27 @@ class PlainTextTest(Scratch):
         # A comment that is one long dash run is read once, at the
         # start of the run, not once per dash.
         self.assertEqual(reads.plain("-" * 5000), "[redacted]")
+        # Prose trailing the header on its own line does not end
+        # the block: the short armored lines after it still go,
+        # to the footer or to the prose after them, while prose
+        # with no armored line after it stands.
+        self.assertEqual(
+            reads.plain("-----BEGIN PRIVATE KEY----- (leaked below)<br>"
+                        "QUJDQUJD<br>REVGREVG<br>"
+                        "-----END PRIVATE KEY-----<br>done"),
+            "[private key]\ndone")
+        self.assertEqual(
+            reads.plain("-----BEGIN PRIVATE KEY----- (leaked below)<br>"
+                        "QUJDQUJD<br>that is all"),
+            "[private key]\nthat is all")
+        self.assertEqual(
+            reads.plain("-----BEGIN PRIVATE KEY----- (leaked below)<br>"
+                        "MIIE vgIB ADAN Bg==<br>that is all"),
+            "[private key]\nthat is all")
+        self.assertEqual(
+            reads.plain("-----BEGIN PRIVATE KEY----- (just naming it)<br>"
+                        "that is all"),
+            "[private key] (just naming it)\nthat is all")
         # A public key and a certificate are not secrets and stay,
         # and so does prose that only names a private key.
         for text in ("-----BEGIN PUBLIC KEY-----<br>MFwwDQYJKoZIhvcN<br>"
