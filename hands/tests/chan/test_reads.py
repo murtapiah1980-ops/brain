@@ -49,6 +49,21 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("meet at 725000 6175000 ok"),
             "meet at [address] ok")
+        # Danish decimal commas, and the pair typed northing first,
+        # name the same place and leave taken out too.
+        self.assertEqual(
+            reads.plain("meet at 725000,45 6175000,45 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6175000,45 725000,45 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6175000.45, 725000.45 ok"),
+            "meet at [address] ok")
+        # One number alone is no coordinate and stays standing.
+        self.assertEqual(
+            reads.plain("price 725000,45 kr"),
+            "price 725000,45 kr")
         self.assertEqual(
             reads.plain("room 8 on floor 8"),
             "room 8 on floor 8")
