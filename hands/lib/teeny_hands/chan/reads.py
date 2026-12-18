@@ -71,12 +71,21 @@ def _is_utility_number(value: str) -> bool:
     compact = [ch for ch in value if ch.isalnum()]
     return (6 <= len(compact) <= 20
             and any(ch.isdigit() for ch in compact)
-            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
+            and not re.fullmatch(r"\d{4}[-._]\d{2}[-._]\d{2}",
+                                 value))
 
 
-_UTILITY_VALUE = (r"(\d{2,6}(?: \d{2,6}){1,4}"
-                  r"|[A-Za-z0-9][A-Za-z0-9-]{4,18}[A-Za-z0-9])"
-                  r"(?![A-Za-z0-9-])")
+# The matcher has no length ceiling of its own and takes
+# a dotted or underscored spelling whole
+# ("UT.4829.1037", "UT_4829_1037"): a labelled value past
+# the check's cap is taken whole in
+# _take_utility_identifiers, so the matcher must be able
+# to produce it whole rather than refuse it and leave
+# the identifier standing. A separator trailing the
+# value is punctuation after it, not part of it.
+_UTILITY_VALUE = (r"(\d+(?: \d+)+"
+                  r"|[A-Za-z0-9]+(?:[-._][A-Za-z0-9]+)*)"
+                  r"(?![A-Za-z0-9._-])")
 _UTILITY_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
 _UTILITY_KIND = (r"(?:(?i:utility|electric|electricity|gas|water|"
                  r"sewer|energy|power|heating)[\s_-])")
@@ -125,8 +134,19 @@ def _take_utility_identifiers(line: str) -> str:
     _UTILITY_IDENTIFIERS taken out, before scrub runs."""
     for _name, pattern, check in _UTILITY_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
+            value = match.group(2)
+            # A labelled number past the check's length
+            # cap is taken whole, grouped or a single
+            # token: the label has already matched, so
+            # refusing it for length alone would leave
+            # the whole identifier standing. A long word
+            # with no digit in it is still prose and
+            # stays, as "pending" does.
+            overlong = (any(ch.isdigit() for ch in value)
+                        and sum(ch.isalnum() for ch in value) > 20)
             return (match.group(1) + "[address]"
-                    if check(match.group(2)) else match.group(0))
+                    if check(value) or overlong
+                    else match.group(0))
         line = pattern.sub(out, line)
     return line
 

@@ -142,6 +142,21 @@ class PlainTextTest(Scratch):
             ('electric bill is 123456 ok', 'electric bill is 123456 ok'),
             ('the number UT48291037 is mine ok', 'the number UT48291037 is mine ok'),
             ('meet at 12:34:56 on 2026-12-16', 'meet at 12:34:56 on 2026-12-16'),
+            # Past the check's cap a labelled value still
+            # goes whole, and a dotted or underscored
+            # spelling is the same identifier: refusing
+            # either for its shape alone would leave it
+            # standing behind its label.
+            ('utility account number UT482910374829103748291 ok',
+             'utility account number [address] ok'),
+            ('utility account number 123456 789012 345678 901234 ok',
+             'utility account number [address] ok'),
+            ('utility account number UT.4829.1037 ok',
+             'utility account number [address] ok'),
+            ('utility account number UT_4829_1037 ok',
+             'utility account number [address] ok'),
+            ('utility account number 2026.12.16 ok',
+             'utility account number 2026.12.16 ok'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 
