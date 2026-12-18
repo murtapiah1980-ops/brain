@@ -77,14 +77,22 @@ _IPV6 = re.compile(r"\b(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}\b"
                    r"|\b(?:[0-9A-Fa-f]{1,4}:)*[0-9A-Fa-f]{1,4}::(?:[0-9A-Fa-f]{1,4}:)*[0-9A-Fa-f]{0,4}(?![0-9A-Za-z])"
                    r"|(?<![0-9A-Za-z_])::[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*\b")
 #: An IPv6 literal with an embedded dotted quad (RFC 4291 section 2.2):
-#: six hex groups then a dotted quad. scrub eats the quad first, so _IPV6
-#: never sees the whole address and the six groups leak; take it out
-#: before scrub runs. No leading \b: a letter or underscore in front
+#: six hex groups then a dotted quad, or a compressed "::" form ending
+#: in the quad ("::ffff:192.0.2.1", "2001:db8::192.0.2.1"). scrub eats
+#: the quad first, so _IPV6 never sees the whole address and the hex
+#: groups leak; and _IPV6 alone takes only "::ffff" of the compressed
+#: form, leaving the quad standing. Take the whole thing out before
+#: either runs. No leading \b: a letter or underscore in front
 #: ("a2001:...", "_2001:...") must not hide the groups. No trailing \b
 #: either: a letter glued to the end ("...192.0.2.1a") must not hide them;
 #: the boundary refuses only a longer digit or a dot followed by a digit,
-#: so "...192.0.2.1." and "[...]:80" still go.
-_EMBEDDED = re.compile(r"(?:[0-9A-Fa-f]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)")
+#: so "...192.0.2.1." and "[...]:80" still go. The group counts are
+#: bounded, so a long colon run is scanned, not backtracked over.
+_EMBEDDED = re.compile(
+    r"(?:[0-9A-Fa-f]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)"
+    r"|(?:[0-9A-Fa-f]{1,4}:){0,5}[0-9A-Fa-f]{1,4}::"
+    r"(?:[0-9A-Fa-f]{1,4}:){0,5}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)"
+    r"|::(?:[0-9A-Fa-f]{1,4}:){0,6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)")
 #: A board's standing threads ("/hor/ - Horror General", "/ng/ - Nobody
 #: General"): a hangout reposted every few days, never a premise.
 #: Only those standing shapes count: a subject that merely says
