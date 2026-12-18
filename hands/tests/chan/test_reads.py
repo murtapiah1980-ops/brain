@@ -83,14 +83,31 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("mail 11454321.12,4543210.87@example ok"),
             "mail [address] ok")
+        # Whitespace before the separator punctuation, and the
+        # fullwidth semicolon, hide neither order from me.
+        for text in ("meet at 11454321.12 , 4543210.87 ok",
+                     "meet at 11454321.12 ; 4543210.87 ok",
+                     "meet at 11454321.12 ， 4543210.87 ok",
+                     "meet at 11454321.12 ； 4543210.87 ok",
+                     "meet at 4543210.87 , 11454321.12 ok",
+                     "meet at 4543210.87 ; 11454321.12 ok",
+                     "meet at 4543210.87 ， 11454321.12 ok",
+                     "meet at 4543210.87；11454321.12 ok",
+                     "meet at 11454321 , 4543210 ok",
+                     "meet at 4543210 , 11454321 ok"):
+            self.assertEqual(reads.plain(text), "meet at [address] ok", text)
         # At these latitudes a real easting cannot start 1xxxxx or
-        # 8xxxxx, so those pairs are ordinary numbers and stay.
+        # 8xxxxx, so those pairs are ordinary numbers and stay,
+        # spaced punctuation or not.
         self.assertEqual(
             reads.plain("meet at 11154321.12, 4543210.87 ok"),
             "meet at 11154321.12, 4543210.87 ok")
         self.assertEqual(
             reads.plain("meet at 11854321.12, 4543210.87 ok"),
             "meet at 11854321.12, 4543210.87 ok")
+        self.assertEqual(
+            reads.plain("meet at 11154321.12 , 4543210.87 ok"),
+            "meet at 11154321.12 , 4543210.87 ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed

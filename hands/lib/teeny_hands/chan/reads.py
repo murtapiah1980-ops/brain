@@ -63,11 +63,16 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: it, so a location was left whole.
 _UZBEK_EASTING = r"1[0-3][2-7]\d{5}"
 _UZBEK_NORTHING = r"(?:4[1-9]|50)\d{5}"
+#: The pair's separator: whitespace alone, or a comma, fullwidth
+#: comma, semicolon or fullwidth semicolon with whitespace on
+#: either side -- "11454321.12 , 4543210.87" is no less a location
+#: for the space before its comma.
+_UZBEK_SEP = r"(?:\s*[,，;；]\s*|\s+)"
 _UZBEK_GK = re.compile(
     r"(?<![\d.])[^\W\d]*(?:"
-    + _UZBEK_EASTING + r"(?:\.\d+)?(?:[,，;]\s*|\s+)"
+    + _UZBEK_EASTING + r"(?:\.\d+)?" + _UZBEK_SEP
     + _UZBEK_NORTHING + r"(?:\.\d+)?"
-    + r"|" + _UZBEK_NORTHING + r"(?:\.\d+)?(?:[,，;]\s*|\s+)"
+    + r"|" + _UZBEK_NORTHING + r"(?:\.\d+)?" + _UZBEK_SEP
     + _UZBEK_EASTING + r"(?:\.\d+)?"
     + r")[^\W\d]*(?:@[\w-]+(?:\.[\w-]+)*)?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss

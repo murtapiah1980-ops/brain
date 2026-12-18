@@ -1396,8 +1396,9 @@ Uzbek Gauss-Kruger coordinate goes too, easting-first or
 northing-first, decimal or integer: a zone-10-to-13 easting
 (western zone-edge 2xxxxx eastings included; at these latitudes
 a real easting cannot start 1xxxxx or 8xxxxx/9xxxxx) and a
-northing of roughly 4100-5099 km, split by a comma, fullwidth
-comma, semicolon or whitespace (a line break included), with
+northing of roughly 4100-5099 km, split by whitespace (a line
+break included) or by a comma, fullwidth comma, semicolon or
+fullwidth semicolon with whitespace on either side, with
 letters glued to either end and an attached @tail taken too;
 ordinary numbers outside those ranges and dotted lookalikes
 stay. Every post is screened by the guard's lexicon at its strictest
