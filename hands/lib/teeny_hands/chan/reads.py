@@ -97,23 +97,58 @@ def _is_civic_number(value: str, following: str = "") -> bool:
     compact = [ch for ch in value if ch.isalnum()]
     if "".join(compact).lower() in _CIVIC_STATUS_WORDS:
         return False
-    if (re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:[ T]\d{1,2})?", value)
+    # A date is not one, however it is written -- the slash
+    # and dot spellings my wider value now reaches included
+    # -- and neither is a date with its time, nor a time on
+    # its own: "17/12/2026", "2026-12-17 10:30" and
+    # "10:30:45" after my label say when, not who. A value
+    # that is only the date and the hour, with ":30" still
+    # following it, is that same date-and-time cut short.
+    date = (r"(?:\d{4}[-/.](?:0[1-9]|1[0-2])[-/.]"
+            r"(?:0[1-9]|[12]\d|3[01])"
+            r"|(?:0?[1-9]|[12]\d|3[01])[-/.](?:0?[1-9]|1[0-2])[-/.]\d{4}"
+            r"|(?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\d|3[01])[-/.]\d{4})")
+    time = r"(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?"
+    if re.fullmatch(date + r"(?:[ T]" + time + r")?", value):
+        return False
+    if re.fullmatch(time, value):
+        return False
+    if (re.fullmatch(date + r"(?:[ T]\d{1,2})?", value)
             and re.match(r":\d{2}\b", following)):
         return False
     return (len(compact) >= 6
             and (any(ch.isdigit() for ch in compact)
-                 or len(compact) >= 12)
-            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value))
+                 or len(compact) >= 12))
 
 
-# The whole value, however it is grouped: digit groups of
-# any size, however many of them, first, so no tail of a
-# spaced number is left standing, then one token of any
-# length, so a long labelled identifier is taken as one
-# value instead of failing a bound and leaving whole.
-_CIVIC_VALUE = (r"(\d+(?:(?:[ \t]+|[ \t]*-[ \t]*)\d+)+"
-                r"|[A-Za-z0-9][A-Za-z0-9-]*[A-Za-z0-9])"
-                r"(?![A-Za-z0-9]|-[A-Za-z0-9])")
+# The whole value, however it is grouped. A group is
+# letter-and-digit runs joined by a hyphen, a slash, a
+# colon or a dot ("AB/123456", "AB:123456", "AB12.CD34"),
+# the separators a civic number is written with. Groups spaced
+# apart go whole too ("AB12 CD34", "1234 5678"), so no
+# tail of a spaced number is left standing -- but a
+# spaced group after the first must carry a digit or be
+# a short uppercase letter code ("AB12 CD34 EF"), and a
+# letter-only first group must be a short code ("AB
+# 123456"), so the word after my value ("AB12 CD34 ok")
+# and a status word before a number ("pending 123456")
+# are never swallowed into it. One group of any length
+# stands on its own, so a long labelled identifier is
+# taken as one value instead of failing a bound. The
+# address passes in plain() still run first, so an email
+# or a host after my label leaves whole and my wider
+# value never splits one.
+_CIVIC_GROUP = r"[A-Za-z0-9]+(?:[-/:.][A-Za-z0-9]+)*"
+# The lookahead stops at the space, so a plain word is
+# not made digit-bearing by a number further along.
+_CIVIC_DIGIT_GROUP = r"(?=[A-Za-z0-9\-/:.]*\d)" + _CIVIC_GROUP
+_CIVIC_VALUE = (r"((?:"
+                + _CIVIC_DIGIT_GROUP
+                + r"|[A-Za-z]{1,4})(?:(?: | - )(?:"
+                + _CIVIC_DIGIT_GROUP
+                + r"|[A-Z]{2,4}(?![A-Za-z0-9])))+"
+                r"|" + _CIVIC_GROUP + r")"
+                r"(?![A-Za-z0-9]|[-/:.][A-Za-z0-9])")
 # One way to spend the whitespace, never two \s* dividing
 # the same run between them: with a label and then only
 # spaces, the old separator backtracked over every split

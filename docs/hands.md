@@ -1394,8 +1394,10 @@ text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`), a
 voter, benefit or pension identifier among them: a labelled
 voter, electoral, claimant, benefit or pension number leaves
-whole as `[address]`, however long or however its digit
-groups are sized, from one table in `chan/reads.py`; an email
+whole as `[address]`, however long, however its digit
+groups are sized, and whether its groups are spaced apart
+or joined by a hyphen, a slash, a colon or a dot, from one
+table in `chan/reads.py`; an email
 or a host address after the label leaves whole too, never
 split by the table, and turnout, a benefit amount, a pension
 payment, a status word, a date and a number with no label are

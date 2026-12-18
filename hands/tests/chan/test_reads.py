@@ -154,6 +154,22 @@ class PlainTextTest(Scratch):
             ('pension number PEN-12345678901234567890 ok', 'pension number [address] ok'),
             ('voter id - 123456789 ok', 'voter id - [address] ok'),
             ('claimant id - CLM123456 ok', 'claimant id - [address] ok'),
+            # A slash, a colon or a dot joins the groups of
+            # one value, and spaced alphanumeric groups go
+            # whole, letter-code groups included, so no
+            # fragment before a separator and no spaced
+            # tail is left standing; the plain word after
+            # the value is not swallowed into it.
+            ('voter id AB/123456 ok', 'voter id [address] ok'),
+            ('pension number AB12 CD34 ok', 'pension number [address] ok'),
+            ('claimant id AB:123456 ok', 'claimant id [address] ok'),
+            ('pension number AB12.CD34 ok', 'pension number [address] ok'),
+            ('benefit number AB 123456 ok', 'benefit number [address] ok'),
+            ('voter id AB12/CD34 EF56 ok', 'voter id [address] ok'),
+            ('pension number AB12 CD34 EF ok', 'pension number [address] ok'),
+            ('voter id AB12 CD EF34 ok', 'voter id [address] ok'),
+            ('"voter_id": "AB/123456" ok', '"voter_id": "[address]" ok'),
+            ('"pension_number": "AB12 CD34" ok', '"pension_number": "[address]" ok'),
             # A whole address after my label leaves whole,
             # never split by my table: an email keeps its
             # domain out of the output, and a host after a
@@ -181,6 +197,11 @@ class PlainTextTest(Scratch):
             ('voter registration number 2026-12-17 ok', 'voter registration number 2026-12-17 ok'),
             ('voter registration number 2026-12-17 10:30 ok', 'voter registration number 2026-12-17 10:30 ok'),
             ('voter registration number 2026-12-17T10:30 ok', 'voter registration number 2026-12-17T10:30 ok'),
+            ('voter registration number 17/12/2026 ok', 'voter registration number 17/12/2026 ok'),
+            ('voter registration number 17/12/2026 10:30 ok', 'voter registration number 17/12/2026 10:30 ok'),
+            ('voter id 10:30:45 ok', 'voter id 10:30:45 ok'),
+            ('pension number AB12 ok', 'pension number AB12 ok'),
+            ('my pension number is pending 123456 ok', 'my pension number is pending 123456 ok'),
             ('a voter is happy ok', 'a voter is happy ok'),
             ('the pension fund is missing ok', 'the pension fund is missing ok'),
             ('my pension number is pending ok', 'my pension number is pending ok'),
