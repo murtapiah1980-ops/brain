@@ -46,11 +46,55 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("meet at 313000.45, 6654000.45 ok"),
             "meet at [address] ok")
-        # A coordinate glued to an email: the whole address leaves taken
-        # out, its domain not left standing behind the pair.
+        # A coordinate glued to an email: I take both halves and the
+        # domain out together, so neither the easting nor the domain is
+        # left standing in my output.
         self.assertEqual(
             reads.plain("meet 313000.45, 4835000.45@example.com ok"),
-            "meet 313000.45, [address] ok")
+            "meet [address] ok")
+        self.assertEqual(
+            reads.plain("meet 313000,4835000@example.com ok"),
+            "meet [address] ok")
+        self.assertEqual(
+            reads.plain("meet 313000, 4835000+tag@example.com ok"),
+            "meet [address] ok")
+        # The northing inside the local part, and the easting inside it
+        # with the northing after the domain, go whole too.
+        self.assertEqual(
+            reads.plain("meet 313000.45, jane.4835000.45@example.com ok"),
+            "meet [address] ok")
+        self.assertEqual(
+            reads.plain("meet jane.313000.45@example.com, 4835000.45 ok"),
+            "meet [address] ok")
+        # A separate email beside the pair still goes on its own.
+        self.assertEqual(
+            reads.plain("meet 313000, 4835000 jane@example.com ok"),
+            "meet [address] [address] ok")
+        # Near misses stay: ordinary six/seven-digit pairs outside the
+        # easting or northing bands, short or long runs, and dotted
+        # lookalikes are not a coordinate in my hand.
+        for text in ("counts 123456, 1234567 ok",
+                     "counts 913000, 4835000 ok",
+                     "counts 313000, 3835000 ok",
+                     "counts 31300, 483500 ok",
+                     "counts 3130000, 48350000 ok",
+                     "counts 1.313000, 4835000 ok",
+                     "counts 313000, 4835000.45.6 ok"):
+            self.assertEqual(reads.plain(text), text, text)
+        # Glued to an email, a near miss keeps its ordinary half: I take
+        # the email out and leave the count standing.
+        self.assertEqual(
+            reads.plain("counts 913000, 4835000@example.com ok"),
+            "counts 913000, [address] ok")
+        self.assertEqual(
+            reads.plain("counts 313000, 3835000@example.com ok"),
+            "counts 313000, [address] ok")
+        self.assertEqual(
+            reads.plain("counts 313000, 48350000@example.com ok"),
+            "counts 313000, [address] ok")
+        self.assertEqual(
+            reads.plain("mail jane@example.com, 4835000 items"),
+            "mail [address], 4835000 items")
         self.assertEqual(
             reads.plain("room 8 on floor 8"),
             "room 8 on floor 8")
