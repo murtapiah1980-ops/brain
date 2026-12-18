@@ -52,10 +52,12 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A Turkish TUREF TM30 coordinate: an easting of roughly
-#: 100-899 km, then a northing of roughly 4000-4999 km.
-#: No URL, email, IP or key-like run matches it, so a location
-#: left whole.
-_TM30 = re.compile(r"(?<![\d.])(?:[1-8]\d{5})(?:\.\d+)?(?:[,，;]\s*|\s+)(?:4\d{6})(?:\.\d+)?(?:@(?![\w.-]*://)[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+#: 100-899 km and a northing of roughly 4000-4999 km, in either
+#: order. No URL, email, IP or key-like run matches it, so a
+#: location left whole; a key-like run glued to either end, or
+#: an attached domain (a punycode TLD included), goes with it
+#: rather than staying behind as a fragment.
+_TM30 = re.compile(r"(?<![\w.-])(?:[A-Za-z0-9_-]*[A-Za-z_-]|\d+)?(?:(?:[1-8]\d{5})(?:\.\d+)?(?:[,，;]\s*|\s+)(?:4\d{6})(?:\.\d+)?|(?:4\d{6})(?:\.\d+)?(?:[,，;]\s*|\s+)(?:[1-8]\d{5})(?:\.\d+)?)(?:@(?![\w.-]*://)[\w.-]+\.[^\W\d_][\w-]*|(?:[A-Za-z0-9_-]*[A-Za-z_-][A-Za-z0-9_-]*)(?:@(?![\w.-]*://)[\w.-]+\.[^\W\d_][\w-]*)?)?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
