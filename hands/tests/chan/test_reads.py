@@ -103,6 +103,129 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_council_tax_and_business_rates_identifiers_are_taken_out_from_one_table(self):
+        # A council tax account, a business
+        # rates bill or a Valuation Office
+        # appeal number is a short run of
+        # letters, digits, hyphens and
+        # spaces, so none of the family
+        # reaches scrub's key-like screen
+        # and the number a billing authority
+        # asks for first, and the handle one
+        # household, hereditament or
+        # ratepayer account is filed under,
+        # left whole. I take every spelling
+        # out from one table; the label is
+        # what tells a real one from a
+        # lookalike -- a council tax count,
+        # a business rates count, a council
+        # tax band, a rateable value amount
+        # -- which stays standing. The
+        # examples are built, not anyone's
+        # real numbers.
+        for text, expected in (
+            ('council tax reduction reference CT12345678', 'council tax reduction reference [key]'),
+            ('council tax support reference 12345678', 'council tax support reference [key]'),
+            ('local council tax support reference CT12345678', 'local council tax support reference [key]'),
+            ('single person discount reference 12345678', 'single person discount reference [key]'),
+            ('small business rate relief reference CT12345678', 'small business rate relief reference [key]'),
+            ('business rates relief reference 12345678', 'business rates relief reference [key]'),
+            ('business rate relief reference CT12345678', 'business rate relief reference [key]'),
+            ('transitional relief reference 12345678', 'transitional relief reference [key]'),
+            ('empty property relief reference CT12345678', 'empty property relief reference [key]'),
+            ('check challenge appeal reference 12345678', 'check challenge appeal reference [key]'),
+            ('valuation office agency reference CT12345678', 'valuation office agency reference [key]'),
+            ('valuation office reference 12345678', 'valuation office reference [key]'),
+            ('non domestic rates reference CT12345678', 'non domestic rates reference [key]'),
+            ('rating list reference 12345678', 'rating list reference [key]'),
+            ('valuation list reference CT12345678', 'valuation list reference [key]'),
+            ('council tax reference 12345678', 'council tax reference [key]'),
+            ('business rates reference CT12345678', 'business rates reference [key]'),
+            ('council tax account reference 12345678', 'council tax account reference [key]'),
+            ('council tax bill reference CT12345678', 'council tax bill reference [key]'),
+            ('council tax arrears reference 12345678', 'council tax arrears reference [key]'),
+            ('council tax liability order reference CT12345678', 'council tax liability order reference [key]'),
+            ('council tax summons reference 12345678', 'council tax summons reference [key]'),
+            ('council tax exemption reference CT12345678', 'council tax exemption reference [key]'),
+            ('council tax discount reference 12345678', 'council tax discount reference [key]'),
+            ('council tax premium reference CT12345678', 'council tax premium reference [key]'),
+            ('council tax payment reference 12345678', 'council tax payment reference [key]'),
+            ('council tax instalment reference CT12345678', 'council tax instalment reference [key]'),
+            ('council tax installment reference 12345678', 'council tax installment reference [key]'),
+            ('council tax direct debit reference CT12345678', 'council tax direct debit reference [key]'),
+            ('second home premium reference 12345678', 'second home premium reference [key]'),
+            ('empty property premium reference CT12345678', 'empty property premium reference [key]'),
+            ('business rates account reference 12345678', 'business rates account reference [key]'),
+            ('business rates bill reference CT12345678', 'business rates bill reference [key]'),
+            ('business rates arrears reference 12345678', 'business rates arrears reference [key]'),
+            ('non domestic rate reference CT12345678', 'non domestic rate reference [key]'),
+            ('rateable value appeal reference 12345678', 'rateable value appeal reference [key]'),
+            ('valuation appeal reference CT12345678', 'valuation appeal reference [key]'),
+            ('rating appeal reference 12345678', 'rating appeal reference [key]'),
+            ('council tax appeal reference CT12345678', 'council tax appeal reference [key]'),
+            ('hereditament assessment reference 12345678', 'hereditament assessment reference [key]'),
+            ('local taxation account reference CT12345678', 'local taxation account reference [key]'),
+            ('billing authority account reference 12345678', 'billing authority account reference [key]'),
+            ('hereditament reference CT12345678', 'hereditament reference [key]'),
+            ('voa reference 12345678', 'voa reference [key]'),
+            ('billing authority reference CT12345678', 'billing authority reference [key]'),
+            ('local taxation reference 12345678', 'local taxation reference [key]'),
+            ('ratepayer reference CT12345678', 'ratepayer reference [key]'),
+            ('council taxpayer reference 12345678', 'council taxpayer reference [key]'),
+            ('non domestic ratepayer reference CT12345678', 'non domestic ratepayer reference [key]'),
+            ('business ratepayer reference 12345678', 'business ratepayer reference [key]'),
+            ('council tax account reference: CT12345678', 'council tax account reference: [key]'),
+            ('council tax account reference=CT12345678', 'council tax account reference=[key]'),
+            ('the council tax account reference is CT12345678', 'the council tax account reference is [key]'),
+            ('"councilTaxAccountReference": "CT12345678"', '"councilTaxAccountReference": "[key]"'),
+            ('council_tax_account_reference CT12345678', 'council_tax_account_reference [key]'),
+            ('council-tax-account-reference CT12345678', 'council-tax-account-reference [key]'),
+            ('Council Tax Account Reference CT12345678', 'Council Tax Account Reference [key]'),
+            ('council\ttax\taccount\treference CT12345678', 'council tax account reference [key]'),
+            ('council  tax  account  reference   CT12345678', 'council tax account reference [key]'),
+            ('council\xa0tax\xa0account\xa0reference CT12345678', 'council tax account reference [key]'),
+            ('council tax account reference 1234 5678 9012', 'council tax account reference [key]'),
+            ('council tax account reference ab12 cd34 ef56', 'council tax account reference [key]'),
+            ('council tax account reference AB CD1234 EF56', 'council tax account reference [key]'),
+            ('council tax account reference AB 1234 5678', 'council tax account reference [key]'),
+            ('council tax account reference CT-1234-5678', 'council tax account reference [key]'),
+            ('council tax account reference (CT12345678)', 'council tax account reference [key]'),
+            ('council tax account reference [CT12345678]', 'council tax account reference [key]'),
+            ('council tax account reference ****-****-5678', 'council tax account reference [key]'),
+            ('council tax account reference **** **** 5678', 'council tax account reference [key]'),
+            ('council tax account reference xxxx-xxxx-5678', 'council tax account reference [key]'),
+            ('council tax account reference CT12345678?ref=abc123', 'council tax account reference [key]'),
+            ('council tax account reference CT12345678&ref=abc123', 'council tax account reference [key]'),
+            ('council tax account reference CT12345678?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'council tax account reference [key]'),
+            ('council tax account reference https://example.com/case?id=12345678', 'council tax account reference [url]'),
+            ('council tax account reference john.doe@example.com', 'council tax account reference [address]'),
+            ('council tax account reference www.example.com/case?id=12345678', 'council tax account reference [key]'),
+            ('council tax account reference www.example.com/case?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'council tax account reference [key]'),
+            ("my council tax account's reference is CT12345678", "my council tax account's reference is [key]"),
+            ('council tax count 12345678', 'council tax count 12345678'),
+            ('business rates count 12345678', 'business rates count 12345678'),
+            ('council tax band d', 'council tax band d'),
+            ('rateable value 12345678', 'rateable value 12345678'),
+            ('council tax rise 123456', 'council tax rise 123456'),
+            ('my ratepayer is 12345678', 'my ratepayer is 12345678'),
+            ('council tax is pending', 'council tax is pending'),
+            ('council tax account is pending', 'council tax account is pending'),
+            ('council tax account 2026', 'council tax account 2026'),
+            ('council tax account 2026-01-01', 'council tax account 2026-01-01'),
+            ('council tax account 2026/01/01', 'council tax account 2026/01/01'),
+            ('council tax account 01/01/2026', 'council tax account 01/01/2026'),
+            ('council tax account (2026/01/01)', 'council tax account (2026/01/01)'),
+            ('case number 12345678', 'case number 12345678'),
+            ('income tax reference 12345678', 'income tax reference 12345678'),
+            ('vat reference 12345678', 'vat reference 12345678'),
+            ('premises licence reference 12345678', 'premises licence reference 12345678'),
+            ('tenancy reference 12345678', 'tenancy reference 12345678'),
+            ('the council tax team came today', 'the council tax team came today'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):

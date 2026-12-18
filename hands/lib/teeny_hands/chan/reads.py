@@ -48,6 +48,310 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Council tax and business rates
+#: identifiers, one table for the whole
+#: family instead of one pattern per
+#: spelling. scrub.py is frozen, and
+#: none of these shapes reaches its
+#: key-like screen: a council tax
+#: account, a business rates bill or a
+#: Valuation Office appeal number is a
+#: short run of letters, digits,
+#: hyphens and spaces, so the number a
+#: billing authority asks for first,
+#: and the handle one household,
+#: hereditament or ratepayer account is
+#: filed under, left my hand whole.
+#: Each row is a name, its pattern and
+#: the check its value must pass; a
+#: labelled row keeps its label
+#: ("council tax account [key]") and
+#: takes only the value, because the
+#: label is the context a bare shape
+#: lacks: on its own an account number
+#: is just a run of digits, so there is
+#: no bare row (an income tax or VAT
+#: reference is the tax family's, and a
+#: premises licence is the licensing
+#: family's). A council tax count, a
+#: business rates count, a council tax
+#: band and a rateable value amount are
+#: not identifiers and stay. A masked
+#: value ("****-****-5678") and a
+#: bracketed one ("(CT12345678)") are
+#: taken too, so the visible tail does
+#: not leave standing, and a query tail
+#: glued to a value, however long, goes
+#: with it, so no tail is left.
+
+def _is_council_identifier(value: str) -> bool:
+    # A council tax or business rates
+    # identifier carries a digit and is at
+    # least five characters of it (a
+    # masked tail counts its mask); a word
+    # after the label ("council tax is
+    # pending"), a bare year, a date in
+    # either order and a clock are not
+    # one, and a URL or an address after a
+    # label is left for scrub to take
+    # whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL
+        # whole but leaves a bare
+        # www. host, so I take that
+        # one here, query tail and
+        # all.
+        return True
+    core = head.strip("()[]")
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}[-./]\d{1,2}[-./]\d{1,2}", core)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", core)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", core))
+
+
+# A masked value names each of its
+# separator shapes outright -- one run
+# of mask, one separator, one run of
+# mask -- so a long run of stars or
+# blanks cannot backtrack through an
+# optional-separator group.
+_COUNCIL_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
+              r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
+              r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
+              r"|(?: \d{2,6}){2,5})"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time, each
+# with a single run of spaces, so a
+# long blank after a label cannot
+# backtrack through nested repeats:
+# the word "is", a colon or equals
+# (with the quotes of a pasted JSON
+# pair), or plain spaces.
+_COUNCIL_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label is part of
+# the label, not of the value.
+_COUNCIL_POSS = r"(?:['\u2019]s)?"
+# The number, id or reference word
+# after the name is what tells a
+# council tax account from a council
+# tax count, so every row asks for
+# one, or for the compound that names
+# the identifier itself.
+_COUNCIL_SUFFIX = (
+    r"(?:(?:[ \t\u00a0_-]+)?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|registration)(?![a-z])){0,2}")
+_COUNCIL_SUFFIX1 = _COUNCIL_SUFFIX.replace("{0,2}", "{1,3}")
+_COUNCIL_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced with any run of
+        # horizontal whitespace, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so an
+        # email after a label still leaves
+        # whole as "[address]" with its local
+        # part intact, and a spaced value's
+        # groups carry a digit, so the words
+        # after it stay. A named scheme or
+        # route first: council tax and
+        # business rates themselves, non
+        # domestic rates, the Valuation Office
+        # Agency and Valuation Office, council
+        # tax reduction and council tax
+        # support, a single person discount,
+        # small business rate relief and
+        # business rates relief, transitional
+        # relief, empty property relief, check
+        # challenge appeal, and a rating list
+        # or valuation list entry. An income
+        # tax or VAT reference is the tax
+        # family's, and a premises licence is
+        # the licensing family's, so neither
+        # is here.
+        ("named scheme or route",
+         r"\b((?:(?i:council)"
+         r"(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0_-]+)?(?i:reduction)"
+         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0_-]+)?(?i:support)"
+         r"|(?i:local)(?:[ \t\u00a0_-]+)?(?i:council)"
+         r"(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0_-]+)?(?i:support)"
+         r"|(?i:single)(?:[ \t\u00a0_-]+)?(?i:person)"
+         r"(?:[ \t\u00a0_-]+)?(?i:discount)"
+         r"|(?i:small)(?:[ \t\u00a0_-]+)?(?i:business)"
+         r"(?:[ \t\u00a0_-]+)?(?i:rate)"
+         r"(?:[ \t\u00a0_-]+)?(?i:relief)"
+         r"|(?i:business)(?:[ \t\u00a0_-]+)?(?i:rates)"
+         r"(?:[ \t\u00a0_-]+)?(?i:relief)"
+         r"|(?i:business)(?:[ \t\u00a0_-]+)?(?i:rate)"
+         r"(?:[ \t\u00a0_-]+)?(?i:relief)"
+         r"|(?i:transitional)"
+         r"(?:[ \t\u00a0_-]+)?(?i:relief)"
+         r"|(?i:empty)(?:[ \t\u00a0_-]+)?(?i:property)"
+         r"(?:[ \t\u00a0_-]+)?(?i:relief)"
+         r"|(?i:check)(?:[ \t\u00a0_-]+)?(?i:challenge)"
+         r"(?:[ \t\u00a0_-]+)?(?i:appeal)"
+         r"|(?i:valuation)"
+         r"(?:[ \t\u00a0_-]+)?(?i:office)"
+         r"(?:[ \t\u00a0_-]+)?(?i:agency)"
+         r"|(?i:valuation)"
+         r"(?:[ \t\u00a0_-]+)?(?i:office)"
+         r"|(?i:non)(?:[ \t\u00a0_-]+)?(?i:domestic)"
+         r"(?:[ \t\u00a0_-]+)?(?i:rates)"
+         r"|(?i:rating)(?:[ \t\u00a0_-]+)?(?i:list)"
+         r"|(?i:valuation)(?:[ \t\u00a0_-]+)?(?i:list)"
+         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"|(?i:business)(?:[ \t\u00a0_-]+)?(?i:rates)"
+         r")"
+         + _COUNCIL_POSS + _COUNCIL_SUFFIX
+         + _COUNCIL_SEP + r")"
+         + _COUNCIL_VALUE,
+         _is_council_identifier),
+        # The compounds that name the
+        # identifier itself: a council tax
+        # account, bill, arrears, liability
+        # order, summons, exemption, discount,
+        # premium, payment, instalment or
+        # direct debit entry; a second home
+        # premium or empty property premium; a
+        # business rates account, bill or
+        # arrears entry; a non domestic rate
+        # entry; a rateable value, valuation,
+        # rating or council tax appeal; a
+        # hereditament assessment; and a local
+        # taxation or billing authority
+        # account. A tenancy reference is the
+        # housing family's, so it is not here.
+        ("council tax and business rates entry",
+         r"\b((?:(?i:council)"
+         r"(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0_-]+)?(?i:account)"
+         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0_-]+)?(?i:bill)"
+         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0_-]+)?(?i:arrears)"
+         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0_-]+)?(?i:liability)"
+         r"(?:[ \t\u00a0_-]+)?(?i:order)"
+         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0_-]+)?(?i:summons)"
+         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0_-]+)?(?i:exemption)"
+         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0_-]+)?(?i:discount)"
+         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0_-]+)?(?i:premium)"
+         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0_-]+)?(?i:payment)"
+         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0_-]+)?(?i:instalment)"
+         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0_-]+)?(?i:installment)"
+         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0_-]+)?(?i:direct)"
+         r"(?:[ \t\u00a0_-]+)?(?i:debit)"
+         r"|(?i:second)(?:[ \t\u00a0_-]+)?(?i:home)"
+         r"(?:[ \t\u00a0_-]+)?(?i:premium)"
+         r"|(?i:empty)(?:[ \t\u00a0_-]+)?(?i:property)"
+         r"(?:[ \t\u00a0_-]+)?(?i:premium)"
+         r"|(?i:business)(?:[ \t\u00a0_-]+)?(?i:rates)"
+         r"(?:[ \t\u00a0_-]+)?(?i:account)"
+         r"|(?i:business)(?:[ \t\u00a0_-]+)?(?i:rates)"
+         r"(?:[ \t\u00a0_-]+)?(?i:bill)"
+         r"|(?i:business)(?:[ \t\u00a0_-]+)?(?i:rates)"
+         r"(?:[ \t\u00a0_-]+)?(?i:arrears)"
+         r"|(?i:non)(?:[ \t\u00a0_-]+)?(?i:domestic)"
+         r"(?:[ \t\u00a0_-]+)?(?i:rate)"
+         r"|(?i:rateable)(?:[ \t\u00a0_-]+)?(?i:value)"
+         r"(?:[ \t\u00a0_-]+)?(?i:appeal)"
+         r"|(?i:valuation)"
+         r"(?:[ \t\u00a0_-]+)?(?i:appeal)"
+         r"|(?i:rating)(?:[ \t\u00a0_-]+)?(?i:appeal)"
+         r"|(?i:council)(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"(?:[ \t\u00a0_-]+)?(?i:appeal)"
+         r"|(?i:hereditament)"
+         r"(?:[ \t\u00a0_-]+)?(?i:assessment)"
+         r"|(?i:local)(?:[ \t\u00a0_-]+)?(?i:taxation)"
+         r"(?:[ \t\u00a0_-]+)?(?i:account)"
+         r"|(?i:billing)"
+         r"(?:[ \t\u00a0_-]+)?(?i:authority)"
+         r"(?:[ \t\u00a0_-]+)?(?i:account)"
+         r")"
+         + _COUNCIL_POSS + _COUNCIL_SUFFIX
+         + _COUNCIL_SEP + r")"
+         + _COUNCIL_VALUE,
+         _is_council_identifier),
+        # The bare nouns need their id or
+        # reference word: "my ratepayer is
+        # 12345678" is a value, not a
+        # ratepayer, and a council tax count
+        # is not a council tax reference, so
+        # this row asks for one: a
+        # hereditament, VOA, billing
+        # authority, local taxation,
+        # ratepayer, council taxpayer, non
+        # domestic ratepayer or business
+        # ratepayer id, number or reference.
+        ("council tax and business rates identifier",
+         r"\b((?:(?i:hereditament)"
+         r"|(?i:voa)"
+         r"|(?i:billing)"
+         r"(?:[ \t\u00a0_-]+)?(?i:authority)"
+         r"|(?i:local)(?:[ \t\u00a0_-]+)?(?i:taxation)"
+         r"|(?i:ratepayer)"
+         r"|(?i:council)"
+         r"(?:[ \t\u00a0_-]+)?(?i:taxpayer)"
+         r"|(?i:non)(?:[ \t\u00a0_-]+)?(?i:domestic)"
+         r"(?:[ \t\u00a0_-]+)?(?i:ratepayer)"
+         r"|(?i:business)"
+         r"(?:[ \t\u00a0_-]+)?(?i:ratepayer)"
+         r")"
+         + _COUNCIL_POSS + _COUNCIL_SUFFIX1
+         + _COUNCIL_SEP + r")"
+         + _COUNCIL_VALUE,
+         _is_council_identifier),
+    )
+)
+
+
+def _take_council_identifiers(line: str) -> str:
+    """LINE with every council tax and business rates identifier in
+    _COUNCIL_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _COUNCIL_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +417,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_council_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

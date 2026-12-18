@@ -1391,7 +1391,25 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+council tax or business rates identifier among them: a labelled
+council tax, business rates or non domestic rates reference, a
+Valuation Office Agency or Valuation Office, council tax reduction
+or support, single person discount, small business rate relief,
+business rates relief, transitional relief, empty property relief,
+check challenge appeal, or rating list or valuation list reference,
+a council tax account, bill, arrears, liability order, summons,
+exemption, discount, premium, payment, instalment or direct debit
+entry, a second home or empty property premium, a business rates
+account, bill or arrears entry, a non domestic rate entry, a
+rateable value, valuation, rating or council tax appeal, a
+hereditament assessment, a local taxation or billing authority
+account, or a hereditament, VOA, billing authority, local taxation,
+ratepayer, council taxpayer, non domestic ratepayer or business
+ratepayer id leaves as `[key]`, from one table in `chan/reads.py`;
+a council tax count, a business rates count, a council tax band, a
+rateable value amount and a number with no label are not
+identifiers and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
