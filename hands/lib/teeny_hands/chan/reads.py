@@ -175,7 +175,11 @@ def _spaced_armor(line: str) -> bool:
     tail), enough of them to be a body and not a phrase. I take
     such a line footerless too -- left standing, an earlier
     redaction could pull it inside a preview clip -- while
-    prose, whose words run uneven or too few, stays."""
+    prose, whose words run uneven or too few, stays. A line of
+    plain words can fit the group shape by chance ("please
+    delete this", "keep this safe"), so the walk takes such a
+    word-shaped line only when armor around it corroborates
+    that it is body, never on the shape alone."""
     groups = line.split()
     if len(groups) < 2 or not all(
             _PRIVATE_KEY_TOKEN.fullmatch(group) for group in groups):
@@ -185,6 +189,16 @@ def _spaced_armor(line: str) -> bool:
             and all(len(group) == width for group in groups[:-1])
             and 2 <= len(groups[-1]) <= width
             and (len(groups) >= 3 or width >= 8))
+
+
+def _word_shaped(line: str) -> bool:
+    """True when every group in LINE is a plain word, lowercase
+    or sentence-cased: the shape ordinary prose takes when it
+    happens to fit _spaced_armor. A padded tail, a digit or a
+    mixed-case group is armor evidence of its own, so a line
+    carrying one is never merely word-shaped."""
+    return all(re.fullmatch(r"[A-Z]?[a-z]+", group)
+               for group in line.split())
 
 
 def _unquoted(line: str) -> tuple[int, str]:
@@ -227,6 +241,29 @@ def _armor_rest(text: str, label: str) -> bool:
     return not _ARMOR_DELIMITER.search(cleaned) and _armor_tokens(cleaned)
 
 
+def _armor_follows(text: str, pos: int, label: str) -> bool:
+    """True when the next line of TEXT at or after POS that says
+    anything is armored -- the matching footer, an armored line,
+    or a spaced body line that is not merely word-shaped. That
+    is the corroboration a word-shaped line needs before I take
+    it as body; prose after it corroborates nothing."""
+    while pos <= len(text):
+        line_end = text.find("\n", pos)
+        if line_end < 0:
+            line_end = len(text)
+        _, line = _unquoted(text[pos:line_end])
+        if line.strip():
+            return (_matching_footer_end(line, label) is not None
+                    or _PRIVATE_KEY_ARMOR.fullmatch(line) is not None
+                    or (_spaced_armor(line) and not _word_shaped(line))
+                    or (_PRIVATE_KEY_FOOTER.search(line) is not None
+                        and _armor_rest(line, label)))
+        if line_end == len(text):
+            return False
+        pos = line_end + 1
+    return False
+
+
 def _private_key_end(text: str, header: re.Match[str]) -> int:
     """Where the block HEADER opens ends. I walk its own armored
     lines and no further, quoted greentext lines included: blank
@@ -264,6 +301,10 @@ def _private_key_end(text: str, header: re.Match[str]) -> int:
         return header.end()
     else:
         end = header.end()
+    # Armored body already taken corroborates a word-shaped
+    # line after it; a header alone, or prose trailing it,
+    # corroborates nothing.
+    body_seen = end == line_end and bool(segment.strip())
     pos = line_end + 1
     while pos <= len(text):
         next_end = text.find("\n", pos)
@@ -274,6 +315,14 @@ def _private_key_end(text: str, header: re.Match[str]) -> int:
             footer_end = _matching_footer_end(line, label)
             if footer_end is not None:
                 return pos + quote + footer_end
+            if (_spaced_armor(line) and _word_shaped(line)
+                    and not body_seen
+                    and not _armor_follows(text, next_end + 1, label)):
+                # Plain words that fit the group shape, with no
+                # armor before or after them to corroborate that
+                # they are body: ordinary prose after an
+                # incomplete header, and it stands.
+                break
             if not (_PRIVATE_KEY_ARMOR.fullmatch(line)
                     or _spaced_armor(line)
                     or (_PRIVATE_KEY_FOOTER.search(line)
@@ -316,6 +365,7 @@ def _private_key_end(text: str, header: re.Match[str]) -> int:
                         ahead = ahead_end + 1
                 break
             end = next_end
+            body_seen = True
         if next_end == len(text):
             break
         pos = next_end + 1

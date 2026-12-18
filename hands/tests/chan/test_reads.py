@@ -246,6 +246,29 @@ class PlainTextTest(Scratch):
             reads.plain(">-----BEGIN PRIVATE KEY-----<br>"
                         ">MIIE vgIB ADAN Bg==<br>that is all"),
             ">[private key]\nthat is all")
+        # Plain words can fit the group shape by chance, so a
+        # word-shaped line after an incomplete header stands
+        # unless armor around it corroborates that it is body:
+        # a footer after it, or armored body before it. The
+        # padded and mixed-case bodies above still go.
+        self.assertEqual(
+            reads.plain("-----BEGIN PRIVATE KEY-----<br>"
+                        "please delete this<br>that is all"),
+            "[private key]\nplease delete this\nthat is all")
+        self.assertEqual(
+            reads.plain("-----BEGIN PRIVATE KEY-----<br>"
+                        "keep this safe"),
+            "[private key]\nkeep this safe")
+        self.assertEqual(
+            reads.plain("-----BEGIN PRIVATE KEY-----<br>"
+                        "keep this safe<br>"
+                        "-----END PRIVATE KEY-----<br>done"),
+            "[private key]\ndone")
+        self.assertEqual(
+            reads.plain("-----BEGIN PRIVATE KEY-----<br>"
+                        "MIIE vgIB ADAN Bg==<br>"
+                        "keep this safe<br>that is all"),
+            "[private key]\nthat is all")
         # Several incomplete openers on one line each read only
         # up to the next opener, and a body standing before
         # that next opener goes with its own header.
