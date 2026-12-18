@@ -138,6 +138,19 @@ class PlainTextTest(Scratch):
             ('the number AB12345678 is mine ok', 'the number AB12345678 is mine ok'),
             ('health insurance policy number AB123456 ok', 'health insurance policy number AB123456 ok'),
             ('health insurance claim number CLM-2026-004512 ok', 'health insurance claim number CLM-2026-004512 ok'),
+            # The underscore spelling of a health label is
+            # the medical family's too, in any case, while
+            # the same label without health still goes.
+            ('"health_insurance_policy_number": "AB123456" ok',
+             '"health_insurance_policy_number": "AB123456" ok'),
+            ('"medical_insurance_claim_number": "CLM-2026-004512" ok',
+             '"medical_insurance_claim_number": "CLM-2026-004512" ok'),
+            ('health_policy_number AB123456 ok',
+             'health_policy_number AB123456 ok'),
+            ('Health insurance policy number AB123456 ok',
+             'Health insurance policy number AB123456 ok'),
+            ('"insurance_policy_number": "AB123456" ok',
+             '"insurance_policy_number": "[address]" ok'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 

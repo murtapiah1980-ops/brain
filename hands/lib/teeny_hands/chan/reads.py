@@ -81,9 +81,20 @@ _INSURANCE_VALUE = (r"(\d{4}(?: \d{4}){1,3}"
 _INSURANCE_SEP = r"\s*[\"']?\s*(?:(?i:is)\s+)?[:=]?\s*[\"']?"
 # A health label in front of the match, however far into the
 # label the match starts, keeps the row from taking it.
-_NOT_HEALTH = (r"(?<!health )(?<!health-)(?<!medical )"
-               r"(?<!health insurance )(?<!health-insurance )"
-               r"(?<!medical insurance )")
+# Every spelling of the health prefix counts, the
+# JSON-style underscore one included
+# ("health_insurance_policy_number"), in any case: the
+# match may start at "insurance" or at "policy", so
+# both the short and the long prefix are refused.
+_NOT_HEALTH = (r"(?<!(?i:health ))(?<!(?i:health-))"
+               r"(?<!(?i:health_))(?<!(?i:medical ))"
+               r"(?<!(?i:medical-))(?<!(?i:medical_))"
+               r"(?<!(?i:health insurance ))"
+               r"(?<!(?i:health-insurance ))"
+               r"(?<!(?i:health_insurance_))"
+               r"(?<!(?i:medical insurance ))"
+               r"(?<!(?i:medical-insurance ))"
+               r"(?<!(?i:medical_insurance_))")
 _INSURANCE_KIND = (r"(?:(?i:auto|car|motor|home|house|homeowners?|"
                    r"renters?|life|travel|pet|property|liability|"
                    r"umbrella|flood|fire|boat|motorcycle)"
