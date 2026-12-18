@@ -136,6 +136,36 @@ class DripsplanTest(unittest.TestCase):
             "note: funding my own repos", 'note: "true"')))
         self.assertEqual(got["note"], "true")
 
+    def test_a_yaml_bool_or_null_in_a_list_is_refused_not_read_as_a_value(self):
+        # The same YAML values inside a list: bool is a subclass of int,
+        # so weights [true, 99] must not slip through as weight 1 and
+        # sum to 100, and an entry that is true/null is not a slug.
+        for text, issue in (
+                ("entries: [a/b, c/d]\nweights: [true, 99]\n",
+                 "weights[1]: must be a whole number"),
+                ("entries: [a/b, c/d]\nweights: [false, 100]\n",
+                 "weights[1]: must be a whole number"),
+                ("entries: [a/b, c/d]\nweights: [null, 100]\n",
+                 "weights[1]: must be a whole number"),
+                ("entries: [a/b, c/d]\nweights: [~, 100]\n",
+                 "weights[1]: must be a whole number"),
+                ("entries: [a/b, c/d]\nweights:\n  - true\n  - 99\n",
+                 "weights[1]: must be a whole number"),
+                ("entries: [true]\nweights: [100]\n",
+                 "entries[1]: must be a slug or address"),
+                ("entries: [null]\nweights: [100]\n",
+                 "entries[1]: must be a slug or address"),
+                ("entries:\n  - true\nweights: [100]\n",
+                 "entries[1]: must be a slug or address")):
+            with self.subTest(text=text):
+                with self.assertRaises(config.ConfigError) as ctx:
+                    config.validate(config.read_text(text))
+                self.assertIn(issue, "; ".join(ctx.exception.issues))
+        # The plain integer spelling of the same split still reads.
+        got = config.validate(config.read_text(
+            "entries: [a/b, c/d]\nweights: [1, 99]\n"))
+        self.assertEqual(got["weights"], [1, 99])
+
     def test_a_bad_quoted_scalar_is_refused_not_echoed(self):
         for note in ('"bad\\qescape"', '"unterminated', "'unterminated",
                      # '' inside is one escaped apostrophe, so this never
