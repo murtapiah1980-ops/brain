@@ -122,8 +122,21 @@ def _is_cloud_identifier(value: str) -> bool:
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
 
 
+# Repeated mask groups need a
+# separator between them: with it
+# optional, one long run of mask
+# characters could be split across
+# the groups every way there is,
+# and a run with no identifier tail
+# after it took cubic time to fail.
+# The query tail is uncapped for
+# the same reason in reverse: a cap
+# made a longer tail reject the
+# whole value, so the identifier in
+# front of it left standing.
 _CLOUD_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
-              r"|(?:(?:[*\u2022]{2,}|[xX]{2,})[- ]?){1,3}"
+              r"|(?:[*\u2022]{2,}|[xX]{2,})"
+              r"(?:[- ](?:[*\u2022]{2,}|[xX]{2,})){0,2}[- ]?"
               r"[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
               r"|\d{3,6}(?: \d{3,6}){1,4}"
@@ -131,7 +144,7 @@ _CLOUD_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]+)?"
               r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
@@ -188,7 +201,8 @@ _CLOUD_IDENTIFIERS = tuple(
         ("cloud or hosting account",
          r"\b((?:(?i:aws|amazon[\s_-]?web[\s_-]?services"
          r"|azure|microsoft[\s_-]?azure|gcp"
-         r"|google[\s_-]?cloud|digitalocean|linode"
+         r"|google[\s_-]?cloud(?:[\s_-]?platform)?"
+         r"|digitalocean|linode"
          r"|vultr|hetzner|ovh|cloudflare|cloud"
          r"|web[\s_-]?hosting|hosting|cpanel|plesk"
          r"|reseller[\s_-]?hosting|shared[\s_-]?hosting)"
@@ -243,17 +257,21 @@ _CLOUD_IDENTIFIERS = tuple(
         # account, and a server price is
         # not a server id, so this row
         # asks for one: an aws, azure,
-        # gcp, cloud, hosting or cpanel
-        # id, and a server, vps, droplet,
-        # instance, vm, cluster, node,
-        # vpc, subnet, volume, snapshot,
-        # image, ami, bucket or container
-        # id, number or reference.
+        # gcp, cloud, hosting, cpanel,
+        # plesk, digitalocean, linode,
+        # vultr, hetzner, ovh or
+        # cloudflare id, and a server,
+        # vps, droplet, instance, vm,
+        # cluster, node, vpc, subnet,
+        # volume, snapshot, image, ami,
+        # bucket, container, database or
+        # zone id, number or reference.
         ("cloud, hosting or resource identifier",
-         r"\b((?i:aws|azure|gcp|cloud|hosting|cpanel"
+         r"\b((?i:aws|azure|gcp|cloud|hosting|cpanel|plesk"
+         r"|digitalocean|linode|vultr|hetzner|ovh|cloudflare"
          r"|server|vps|droplet|instance|vm|cluster|node"
          r"|vpc|subnet|volume|snapshot|image|ami|bucket"
-         r"|container|database)"
+         r"|container|database|zone)"
          + _CLOUD_POSS + _CLOUD_SUFFIX1 + _CLOUD_SEP + r")"
          + _CLOUD_VALUE,
          _is_cloud_identifier),

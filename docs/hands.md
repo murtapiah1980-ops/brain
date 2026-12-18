@@ -1393,14 +1393,16 @@ the adult boards cannot be put in.
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`), a
 cloud or hosting account identifier among them: a labelled AWS,
-Azure, Google Cloud, cloud, hosting or cPanel account,
+Azure, Google Cloud (Platform), cloud, hosting or cPanel account,
 subscription, tenant, project, organisation or workspace number,
 a storage account, resource group, hosted zone, security group,
 load balancer, distribution, database, kubernetes cluster,
 managed identity, service principal or key vault identifier, or
 a server, vps, droplet, instance, cluster, node, vpc, subnet,
-volume, snapshot, image, bucket or container id leaves as
-`[key]`, from one table in `chan/reads.py`; a cloud cost, a
+volume, snapshot, image, bucket, container or zone id, or a
+bare DigitalOcean, Linode, Vultr, Hetzner, OVH, Cloudflare or
+Plesk id, leaves as `[key]`, from one table in `chan/reads.py`;
+a cloud cost, a
 hosting fee, a server price, an instance count and a number
 with no label are not identifiers and stay. Every
 post is screened by the guard's lexicon at its strictest
