@@ -102,11 +102,18 @@ def _is_civil_identifier(value: str) -> bool:
     # ordinary uppercase prose ("ALL GOOD
     # IN 2019") is a sentence that happens
     # to hold a year, not an identifier.
+    value = re.sub(r"[^\S\n]+", " ", value)
     compact = [ch for ch in value if ch.isalnum()]
     masked = bool(re.match(
         r"(?:[*\u2022]{2,}|[xX]{2,})[- ]?\d", value))
     spaced = " " in value
-    return ((6 <= len(compact) <= (48 if spaced else 32)
+    # A bare-domain value carries its host and
+    # query with it, so it may run longer than
+    # a bare number before it stops being one
+    # identifier.
+    return ((6 <= len(compact) <= (48 if spaced
+                                   else 96 if "/" in value
+                                   else 32)
              or (masked and 3 <= len(compact) <= 32))
             and any(ch.isdigit() for ch in compact)
             and (not spaced or all(
@@ -137,20 +144,33 @@ def _is_civil_identifier(value: str) -> bool:
 # RECEIVED standing, "AB12 CD34 EF" does not
 # leave EF behind). A masked value may carry
 # further digit groups after its visible tail.
-# A URL after the label is refused whole, so
-# scrub still takes it out with its query
-# instead of the matcher detaching the query.
+# A scheme URL after the label is refused
+# whole, so scrub still takes it out with
+# its query instead of the matcher detaching
+# the query. A bare-domain value is taken
+# whole here instead: scrub does not remove
+# that form, so refusing it would leave a
+# labelled identifier standing in its path
+# and query. Group separators are horizontal
+# whitespace runs, so a grouped number typed
+# with a double space or a tab is still one
+# identifier without folding the whole line.
 _CIVIL_GROUP = (r"(?:[A-Za-z0-9]*\d[A-Za-z0-9]*"
                 r"(?:[-_][A-Za-z0-9]+)*"
                 r"|[A-Za-z]{1,4}[-_][A-Za-z0-9]*\d"
                 r"[A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*)")
 _CIVIL_VALUE = (r"((?![A-Za-z][A-Za-z0-9+.-]*://)"
-                r"(?!(?:www\.)?[A-Za-z0-9-]+"
-                r"(?:\.[A-Za-z0-9-]+)+/)"
-                r"(?:(?:[*\u2022]{2,}|[xX]{2,})[- ]?\d{3,}"
-                r"(?: \d+)*"
+                r"(?:[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"
+                r"(?::\d+)?"
+                r"(?:/[A-Za-z0-9._~%+/-]*[A-Za-z0-9])?"
+                r"(?:\?[A-Za-z0-9._~%&=+/-]*[A-Za-z0-9])?"
+                r"(?:#[A-Za-z0-9._~%&=+/-]*[A-Za-z0-9])?"
+                r"|(?:[*\u2022]{2,}|[xX]{2,})"
+                r"(?:-[^\S\n]*|[^\S\n]+)?\d{3,}"
+                r"(?:[^\S\n]+\d+)*"
                 r"|(?:" + _CIVIL_GROUP + r"|[A-Za-z]{1,2})"
-                r"(?: (?:" + _CIVIL_GROUP + r"|[A-Z]{1,2}))+"
+                r"(?:[^\S\n]+(?:" + _CIVIL_GROUP
+                + r"|[A-Z]{1,2}))+"
                 r"|[A-Za-z0-9]{2,}(?:[-_][A-Za-z0-9]{2,}){1,5}"
                 r"|[A-Za-z0-9][A-Za-z0-9:/.-]{4,30}[A-Za-z0-9])"
                 r"(?![A-Za-z0-9:/@_-])(?!\.[A-Za-z0-9]))")
@@ -218,14 +238,14 @@ def _take_civil_identifiers(line: str) -> str:
     """LINE with every civil and vital-records
     identifier in _CIVIL_IDENTIFIERS taken
     out, before scrub runs."""
-    # Horizontal whitespace is folded to one
-    # space first: a grouped number typed
-    # with a double space or a tab is still
-    # one identifier, and a long run of
-    # spaces after a label cannot make the
-    # scan backtrack. Newlines are the
-    # caller's lines and are preserved.
-    line = re.sub(r"[^\S\n]+", " ", line)
+    # The line's own whitespace is left as it
+    # stands: only a taken identifier is
+    # replaced, so formatting outside the
+    # redaction -- on a line with no identifier
+    # at all included -- is not this function's
+    # to change. The patterns ask for horizontal
+    # whitespace runs where a separator or a
+    # group gap may be one.
     for _name, pattern, check in _CIVIL_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
             return (match.group(1) + "[key]"
