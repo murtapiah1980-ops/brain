@@ -103,6 +103,173 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_research_and_funding_identifiers_are_taken_out_from_one_table(self):
+        # A research grant number, a
+        # clinical trial or ethics
+        # approval reference, a
+        # participant or manuscript id
+        # is a short run of letters,
+        # digits, hyphens and spaces,
+        # so none of the family
+        # reaches scrub's key-like
+        # screen and the number a
+        # funder's portal, a trial
+        # registry, an ethics
+        # committee or a journal's
+        # submission desk asks for,
+        # and the handle one person's
+        # funding, study place or
+        # unpublished manuscript is
+        # filed under, left whole. I
+        # take every spelling out
+        # from one table; the label is
+        # what tells a real one from a
+        # lookalike -- a grant amount,
+        # a trial result, a manuscript
+        # word count -- which stays
+        # standing. The examples are
+        # built, not anyone's real
+        # numbers.
+        for text, expected in (
+            ('my research grant number is 12345678', 'my research grant number is [key]'),
+            ('research grant id RG12345678', 'research grant id [key]'),
+            ('grant award number GA12345678', 'grant award number [key]'),
+            ('grant application id 12345678', 'grant application id [key]'),
+            ('grant agreement number GR12345678', 'grant agreement number [key]'),
+            ('funding award number FA12345678', 'funding award number [key]'),
+            ('funding agreement reference FU12345678', 'funding agreement reference [key]'),
+            ('fellowship award id FE12345678', 'fellowship award id [key]'),
+            ('research fellowship number RF12345678', 'research fellowship number [key]'),
+            ('studentship award number ST12345678', 'studentship award number [key]'),
+            ('scholarship award id SC12345678', 'scholarship award id [key]'),
+            ('bursary award number BU12345678', 'bursary award number [key]'),
+            ('travel grant number TR12345678', 'travel grant number [key]'),
+            ('equipment grant id EQ12345678', 'equipment grant id [key]'),
+            ('doctoral grant number DO12345678', 'doctoral grant number [key]'),
+            ('postdoctoral fellowship id PO12345678', 'postdoctoral fellowship id [key]'),
+            ('nih grant number 12345678', 'nih grant number [key]'),
+            ('nih award id NI12345678', 'nih award id [key]'),
+            ('nsf grant number 1234567', 'nsf grant number [key]'),
+            ('ukri grant reference UK12345678', 'ukri grant reference [key]'),
+            ('erc grant number ER12345678', 'erc grant number [key]'),
+            ('wellcome trust grant id WE12345678', 'wellcome trust grant id [key]'),
+            ('horizon europe grant number HE12345678', 'horizon europe grant number [key]'),
+            ('medical research council grant id MR12345678', 'medical research council grant id [key]'),
+            ('epsrc grant number EP12345678', 'epsrc grant number [key]'),
+            ('innovate uk grant id IN12345678', 'innovate uk grant id [key]'),
+            ('clinical trial number NCT12345678', 'clinical trial number [key]'),
+            ('clinical trial id CT12345678', 'clinical trial id [key]'),
+            ('clinical trial registration number NCT12345678', 'clinical trial registration number [key]'),
+            ('trial registration number TR12345678', 'trial registration number [key]'),
+            ('study protocol number SP12345678', 'study protocol number [key]'),
+            ('research protocol id RP12345678', 'research protocol id [key]'),
+            ('trial protocol number TP12345678', 'trial protocol number [key]'),
+            ('ethics approval number EA12345678', 'ethics approval number [key]'),
+            ('ethics approval reference 12345678', 'ethics approval reference [key]'),
+            ('research ethics approval id RE12345678', 'research ethics approval id [key]'),
+            ('ethics committee approval number EC12345678', 'ethics committee approval number [key]'),
+            ('institutional review board number IR12345678', 'institutional review board number [key]'),
+            ('irb approval number IR12345678', 'irb approval number [key]'),
+            ('irb protocol id 12345678', 'irb protocol id [key]'),
+            ('research project number RP12345678', 'research project number [key]'),
+            ('research project id 12345678', 'research project id [key]'),
+            ('research project reference PR12345678', 'research project reference [key]'),
+            ('research study number RS12345678', 'research study number [key]'),
+            ('study registration number SR12345678', 'study registration number [key]'),
+            ('research participant id PA12345678', 'research participant id [key]'),
+            ('study participant number 12345678', 'study participant number [key]'),
+            ('trial participant id TP12345678', 'trial participant id [key]'),
+            ('principal investigator id PI12345678', 'principal investigator id [key]'),
+            ('co-investigator id CO12345678', 'co-investigator id [key]'),
+            ('co investigator number 12345678', 'co investigator number [key]'),
+            ('manuscript submission id MS12345678', 'manuscript submission id [key]'),
+            ('journal submission number JS12345678', 'journal submission number [key]'),
+            ('conference submission id CS12345678', 'conference submission id [key]'),
+            ('abstract submission number AS12345678', 'abstract submission number [key]'),
+            ('grant number 12345678', 'grant number [key]'),
+            ('grant id GR12345678', 'grant id [key]'),
+            ('grant reference GR12345678', 'grant reference [key]'),
+            ('fellowship number FE12345678', 'fellowship number [key]'),
+            ('fellowship id 12345678', 'fellowship id [key]'),
+            ('studentship number ST12345678', 'studentship number [key]'),
+            ('scholarship id SC12345678', 'scholarship id [key]'),
+            ('bursary number BU12345678', 'bursary number [key]'),
+            ('manuscript id MA12345678', 'manuscript id [key]'),
+            ('manuscript number 12345678', 'manuscript number [key]'),
+            ('manuscript reference MR12345678', 'manuscript reference [key]'),
+            ('researcher id RE12345678', 'researcher id [key]'),
+            ('researcher number 12345678', 'researcher number [key]'),
+            ('investigator id IN12345678', 'investigator id [key]'),
+            ('participant id PA12345678', 'participant id [key]'),
+            ('participant number 12345678', 'participant number [key]'),
+            ('protocol number PR12345678', 'protocol number [key]'),
+            ('protocol id 12345678', 'protocol id [key]'),
+            ('funder reference FU12345678', 'funder reference [key]'),
+            ('funding number 12345678', 'funding number [key]'),
+            ('funding reference FR12345678', 'funding reference [key]'),
+            ('grant_number=12345678', 'grant_number=[key]'),
+            ('grantNumber: 12345678', 'grantNumber: [key]'),
+            ('researchGrantId: RG12345678', 'researchGrantId: [key]'),
+            ('"grant number": "12345678"', '"grant number": "[key]"'),
+            ('grant-number GR12345678', 'grant-number [key]'),
+            ('Grant Number 12345678', 'Grant Number [key]'),
+            ('grant number 1234567d', 'grant number [key]'),
+            ('grant number ****-****-5678', 'grant number [key]'),
+            ('grant number **** **** 5678', 'grant number [key]'),
+            ('research grant id xx-xx-1234567', 'research grant id [key]'),
+            ('clinical trial number ****67890', 'clinical trial number [key]'),
+            ('grant number 12345678.', 'grant number [key].'),
+            ('grant number 12345678, clinical trial id CT12345678, participant id PA12345678', 'grant number [key], clinical trial id [key], participant id [key]'),
+            ('grant number 1234 5678 9012', 'grant number [key]'),
+            ('research grant number ab12 cd34 ef56', 'research grant number [key]'),
+            ('research grant number AB12-CD34-EF56', 'research grant number [key]'),
+            ('grant number 12345678?ref=abc123', 'grant number [key]'),
+            ('grant number 12345678&ref=abc123', 'grant number [key]'),
+            ('grant number https://example.com/grant?id=12345678', 'grant number [url]'),
+            ('grant number john.doe@example.com', 'grant number [address]'),
+            ('grant number www.example.com/grant?id=12345678', 'grant number [key]'),
+            ("my grant's number is 12345678", "my grant's number is [key]"),
+            ("my researcher's id is RE12345678", "my researcher's id is [key]"),
+            ('my clinical trial’s number is NCT12345678', 'my clinical trial’s number is [key]'),
+            ('grant amount 12345678', 'grant amount 12345678'),
+            ('grant amount is 12345678', 'grant amount is 12345678'),
+            ('research grant amount 12345678', 'research grant amount 12345678'),
+            ('funding amount 12345678', 'funding amount 12345678'),
+            ('grant total 12345678', 'grant total 12345678'),
+            ('grant deadline 12345678', 'grant deadline 12345678'),
+            ('fellowship salary 12345678', 'fellowship salary 12345678'),
+            ('fellowship stipend 12345678', 'fellowship stipend 12345678'),
+            ('scholarship amount 12345678', 'scholarship amount 12345678'),
+            ('grant award ceremony 12345678', 'grant award ceremony 12345678'),
+            ('clinical trial phase 12345678', 'clinical trial phase 12345678'),
+            ('clinical trial results 12345678', 'clinical trial results 12345678'),
+            ('trial outcome 12345678', 'trial outcome 12345678'),
+            ('participant count 12345678', 'participant count 12345678'),
+            ('researcher count 12345678', 'researcher count 12345678'),
+            ('manuscript word count 12345678', 'manuscript word count 12345678'),
+            ('manuscript pages 12345678', 'manuscript pages 12345678'),
+            ('research project budget 12345678', 'research project budget 12345678'),
+            ('research study results 12345678', 'research study results 12345678'),
+            ('ethics approval date 12345678', 'ethics approval date 12345678'),
+            ('protocol version 12345678', 'protocol version 12345678'),
+            ('my grant is 12345678', 'my grant is 12345678'),
+            ('my manuscript is 12345678', 'my manuscript is 12345678'),
+            ('grant is pending', 'grant is pending'),
+            ('clinical trial is pending', 'clinical trial is pending'),
+            ('grant number 2026', 'grant number 2026'),
+            ('grant number 2026-01-01', 'grant number 2026-01-01'),
+            ('grant number 01/01/2026', 'grant number 01/01/2026'),
+            ('account number AC12345678', 'account number AC12345678'),
+            ('client number CL12345678', 'client number CL12345678'),
+            ('customer number CU12345678', 'customer number CU12345678'),
+            ('grantwriter id 12345678', 'grantwriter id 12345678'),
+            ('grantmaking number 12345678', 'grantmaking number 12345678'),
+            ('the grant letter came today', 'the grant letter came today'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):
