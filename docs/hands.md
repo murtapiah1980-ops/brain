@@ -1393,11 +1393,13 @@ the adult boards cannot be put in.
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`). A
 location identifier goes too: one table in `chan/reads.py` names each
-spelling -- a GPS pair (as `[coordinates]`), a what3words triple, a plus
-code and a UK, Canadian and Japanese postal code (as `[address]`) -- with
-its pattern, its flags and its label, and one pass takes them all out,
-after a URL or an email holding one has gone whole. Ordinary numbers,
-dates, prices and dotted text that merely look like one stay. Every
+spelling -- a GPS pair (as `[coordinates]`), a what3words triple behind
+its `///` or `what3words.com/` prefix, a plus code and a UK, Canadian and
+Japanese postal code (as `[address]`) -- with its pattern, its flags and
+its label, and one pass takes them all out, after a URL or an email
+holding one has gone whole. Ordinary numbers, dates, prices and dotted
+text that merely look like one stay, a bare three-label hostname such as
+`docs.python.org` among them. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

@@ -84,12 +84,14 @@ _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral(?:\s+thread)?\s*(?:#\d+)?\s*$|\bth
 #: take the whole family out here, where plain() already takes out an
 #: email, a MAC and an IPv6 literal locally, from one table: each row is
 #: a name, its pattern, its flags and the label it leaves. The patterns
-#: are the ones from my small per-format pull requests, unchanged: a GPS
+#: are the ones from my small per-format pull requests: a GPS
 #: pair is precise to four decimal places or more and in range, so a
 #: short or out-of-range decimal pair stands; a what3words triple is
-#: three dictionary words joined by dots, with or without its "///" or
-#: "what3words.com/" prefix; a plus code is drawn from its 20-character
-#: alphabet, the short form only in the uppercase it is printed in; a UK
+#: three dictionary words joined by dots only behind its "///" or
+#: "what3words.com/" prefix, so a bare three-label hostname or dotted
+#: phrase ("docs.python.org", "hello.world.again") stands; a plus code
+#: is drawn from its 20-character alphabet, the short form only in the
+#: uppercase it is printed in; a UK
 #: inward code never holds C, I, K, M, O or V and GIR 0AA is its one
 #: special outward code; Canada Post never uses D, F, I, O, Q or U and W
 #: and Z never lead; a Japanese code is three digits, a hyphen and four
@@ -101,7 +103,7 @@ _LOCATION_IDENTIFIERS = (
      r"[-+]?(?:180(?:\.0{4,})?|1[0-7]\d\.\d{4,}|\d{1,2}\.\d{4,})(?![\d.])",
      0, "[coordinates]"),
     ("what3words",
-     r"(?<![\w.])(?:///|what3words\.com/)?[^\W\d_]{2,}"
+     r"(?<![\w.])(?:///|what3words\.com/)[^\W\d_]{2,}"
      r"(?:\.[^\W\d_]{2,}){2}(?!\w)(?!\.[^\W\d_])",
      re.IGNORECASE, "[address]"),
     ("plus code",

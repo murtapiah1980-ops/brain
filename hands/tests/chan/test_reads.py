@@ -112,7 +112,7 @@ class PlainTextTest(Scratch):
             ("pin 51.5074,-0.1278 dropped", "pin [coordinates] dropped"),
             ("meet at ///filled.count.soap at noon",
              "meet at [address] at noon"),
-            ("meet at filled.count.soap.", "meet at [address]."),
+            ("meet at ///filled.count.soap.", "meet at [address]."),
             ("see what3words.com/filled.count.soap", "see [address]"),
             ("meet at 849VCWC8+R9 today", "meet at [address] today"),
             ("meet at 849vcwc8+r9 today", "meet at [address] today"),
@@ -153,6 +153,12 @@ class PlainTextTest(Scratch):
                 "on 2026-12-16 at 12:34:56 it cost 1,299.99",
                 "version 1.2.3 of scrub.py",
                 "hands.lib.teeny_hands",
+                # A bare three-label hostname or dotted phrase is not a
+                # what3words address without its "///" or
+                # "what3words.com/" prefix, so it stands.
+                "docs.python.org",
+                "hello.world.again",
+                "meet at filled.count.soap.",
                 "one.two.three.four",
                 "the ratio is 2+2 today",
                 "code ABCDEFGH+IJ here",
