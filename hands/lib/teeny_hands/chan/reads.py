@@ -92,7 +92,7 @@ def _is_domestic_identifier(value: str) -> bool:
     # and a clock are not one, and a URL
     # or an address after a label is left
     # for scrub to take whole.
-    head = value.split("?", 1)[0]
+    head = re.split(r"[?&]", value, maxsplit=1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -120,25 +120,45 @@ def _is_domestic_identifier(value: str) -> bool:
 # mask -- so a long run of stars or
 # blanks cannot backtrack through an
 # optional-separator group.
+# A grouped value's groups are spaced
+# like label words are -- any run of
+# horizontal whitespace, a decoded
+# non-breaking space among them, never
+# a newline -- and a standalone ordinal
+# ("1st floor") is not a group: it is
+# where the value ends and the prose
+# goes on. The query tail glued to a
+# value is not part of this pattern at
+# all; _take_domestic_identifiers
+# consumes it separately, however long
+# it runs, so a long tail can never
+# cancel the value's own redaction.
+_DOMESTIC_H = r"[ \t\u00a0\u2000-\u200a\u202f\u205f\u3000]"
+_DOMESTIC_ORDINAL = r"(?i:(?!\d+(?:st|nd|rd|th)(?![A-Za-z0-9])))"
 _DOMESTIC_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
-              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
-              r"[- ][A-Za-z0-9]{3,}"
-              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
-              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}(?:(?:-|" + _DOMESTIC_H + r"+)[*•]{2,}){0,2}"
+              r"(?:-|" + _DOMESTIC_H + r"+)[A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:(?:-|" + _DOMESTIC_H + r"+)[xX]{2,}){0,2}"
+              r"(?:-|" + _DOMESTIC_H + r"+)[A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|\d{3,6}(?:" + _DOMESTIC_H + r"+\d{3,6}){1,4}"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"(?:" + _DOMESTIC_H + r"+" + _DOMESTIC_ORDINAL
+              + r"(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
               r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
-              r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
+              r"|[A-Za-z]{2,6}(?:" + _DOMESTIC_H + r"+"
+              + _DOMESTIC_ORDINAL + r"(?=[A-Za-z0-9]*\d)"
               r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
-              r"|(?: \d{2,6}){2,5})"
+              r"(?:" + _DOMESTIC_H + r"+" + _DOMESTIC_ORDINAL
+              + r"(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
+              r"|(?:" + _DOMESTIC_H + r"+\d{2,6}){2,5})"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
-              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+              r"(?![A-Za-z0-9:/@_=%-])(?!\.[A-Za-z0-9])")
+# The query tail a value carries: one
+# run, scanned once, no length bound.
+_DOMESTIC_QUERY = re.compile(r"[?&][A-Za-z0-9=&%._~+\-?&]+")
 # One separator shape at a time, each
 # with a single run of spaces, so a
 # long blank after a label cannot
@@ -146,9 +166,23 @@ _DOMESTIC_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
 # the word "is", a colon or equals
 # (with the quotes of a pasted JSON
 # pair), or plain spaces.
-_DOMESTIC_SEP = (r'(?:\s+(?i:is)\s+["\']?'
-              r'|["\']?\s*[:=]\s*["\']?'
-              r'|\s+["\']?)')
+# The value may sit on the line right
+# after its label (a <br> between
+# them), so one line break is a
+# separator too -- one only, so a
+# label never pairs with a value two
+# lines down or past a blank line.
+_DOMESTIC_SEP = (r'(?:' + _DOMESTIC_H + r'+(?i:is)'
+              + _DOMESTIC_H + r'+["\']?'
+              r'|["\']?' + _DOMESTIC_H + r'*[:=]'
+              + _DOMESTIC_H + r'*["\']?'
+              r'|' + _DOMESTIC_H + r'+["\']?'
+              r'|["\']?' + _DOMESTIC_H + r'*[:=]?'
+              + _DOMESTIC_H + r'*\r?\n' + _DOMESTIC_H
+              + r'*["\']?'
+              r'|' + _DOMESTIC_H + r'+(?i:is)'
+              + _DOMESTIC_H + r'*\r?\n' + _DOMESTIC_H
+              + r'*["\']?)')
 # A possessive on the label is part of
 # the label, not of the value.
 _DOMESTIC_POSS = r"(?:['\u2019]s)?"
@@ -269,6 +303,12 @@ _DOMESTIC_IDENTIFIERS = tuple(
          r"(?:[ \t\u00a0_-]+)?(?i:incident)"
          r"|(?i:domestic)(?:[ \t\u00a0_-]+)?(?i:abuse)"
          r"(?:[ \t\u00a0_-]+)?(?i:report)"
+         r"|(?i:domestic)"
+         r"(?:[ \t\u00a0_-]+)?(?i:violence)"
+         r"(?:[ \t\u00a0_-]+)?(?i:incident)"
+         r"|(?i:domestic)"
+         r"(?:[ \t\u00a0_-]+)?(?i:violence)"
+         r"(?:[ \t\u00a0_-]+)?(?i:report)"
          r"|(?i:refuge)(?:[ \t\u00a0_-]+)?(?i:referral)"
          r"|(?i:refuge)"
          r"(?:[ \t\u00a0_-]+)?(?i:placement)"
@@ -351,18 +391,71 @@ _DOMESTIC_IDENTIFIERS = tuple(
 )
 
 
-def _take_domestic_identifiers(line: str) -> str:
-    """LINE with every domestic abuse identifier in
-    _DOMESTIC_IDENTIFIERS taken out, before scrub runs."""
-    for _name, pattern, check in _DOMESTIC_IDENTIFIERS:
-        def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
-        line = pattern.sub(out, line)
-    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
+#: A URL, on scrub's own shape (a plus-bearing scheme among
+#: them): _take_domestic_identifiers leaves a candidate
+#: inside one whole, and scrub takes it as "[url]".
+_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
+# A bare scheme name and a bare number
+# followed by a count word ("MARAC
+# 12345 cases reviewed") is a count,
+# not an identifier: the number stays.
+# A label carrying its id or reference
+# word, or a value with a letter in it,
+# is an identifier whatever follows it.
+_DOMESTIC_COUNT = re.compile(
+    _DOMESTIC_H + r"+(?:cases?|referrals?|incidents?|reports?"
+    r"|placements?|orders?|notices?|reviews?|assessments?"
+    r"|conferences?|people|persons?|victims?|survivors?"
+    r"|children|women|men|families|households?|applications?"
+    r"|requests?|calls?|contacts?|visits?|meetings?|sessions?"
+    r"|days?|weeks?|months?|years?)(?![A-Za-z])", re.IGNORECASE)
+_DOMESTIC_LABEL_SUFFIX = re.compile(
+    r"(?i)(?:number|reference|registration|code|ref\.?|id"
+    r"|no\.?|#)[^A-Za-z0-9]*$")
+
+
+def _take_domestic_identifiers(text: str) -> str:
+    """TEXT with every domestic abuse identifier in
+    _DOMESTIC_IDENTIFIERS taken out, before scrub runs. A
+    candidate inside an address or a URL is left whole for
+    scrub to take as "[address]" or "[url]": taking only
+    the identifier-shaped prefix of one (the local part
+    before a "+", a plus-bearing scheme) would leave a
+    remainder neither pass recognises."""
+    for name, pattern, check in _DOMESTIC_IDENTIFIERS:
+        protected = sorted(
+            [match.span() for match in _EMAIL.finditer(text)]
+            + [match.span() for match in _URL.finditer(text)])
+        out: list[str] = []
+        pos = 0
+        span = 0
+        for match in pattern.finditer(text):
+            start, end = match.span(2)
+            while span < len(protected) and protected[span][1] <= start:
+                span += 1
+            if (span < len(protected)
+                    and protected[span][0] < end):
+                continue
+            if not check(match.group(2)):
+                continue
+            tail = _DOMESTIC_QUERY.match(text, end)
+            if (name == "named scheme or route" and not tail
+                    and re.fullmatch(
+                        r"\d(?:[\d-]|" + _DOMESTIC_H + r")*",
+                        match.group(2))
+                    and not _DOMESTIC_LABEL_SUFFIX.search(
+                        match.group(1))
+                    and _DOMESTIC_COUNT.match(text, end)):
+                continue
+            out.append(text[pos:match.start()])
+            out.append(match.group(1) + "[key]")
+            pos = tail.end() if tail else end
+        out.append(text[pos:])
+        text = "".join(out)
+    return text
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -425,7 +518,8 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_domestic_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    taken = _take_domestic_identifiers(_EMBEDDED.sub("[host]", text))
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(line, 10_000)))) for line in taken.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

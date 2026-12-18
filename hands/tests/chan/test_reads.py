@@ -222,6 +222,89 @@ class PlainTextTest(Scratch):
             ('hospital appointment reference 12345678', 'hospital appointment reference 12345678'),
             ('the idva came today', 'the idva came today'),
             ('12345678', '12345678'),
+            # The documented domestic violence
+            # incident and report labels are in
+            # the table, not only their domestic
+            # abuse equivalents.
+            ('domestic violence incident reference 12345678',
+             'domestic violence incident reference [key]'),
+            ('domestic violence report reference 12345678',
+             'domestic violence report reference [key]'),
+            ('domestic violence incident 12345678',
+             'domestic violence incident [key]'),
+            ('domestic violence report 12345678',
+             'domestic violence report [key]'),
+            # An ordinal after a reference is
+            # prose, not another identifier
+            # group; a grouped reference still
+            # goes whole.
+            ('MARAC case reference 123456 1st floor',
+             'MARAC case reference [key] 1st floor'),
+            ('marac case reference ab12 cd34 1st floor',
+             'marac case reference [key] 1st floor'),
+            ('marac case reference ab12 cd34 ef56',
+             'marac case reference [key]'),
+            # Groups spaced with a decoded
+            # non-breaking space or a tab go
+            # whole, masked groups among them.
+            ('MARAC case reference AB1234&nbsp;CD5678',
+             'MARAC case reference [key]'),
+            ('marac case reference AB1234\tCD5678',
+             'marac case reference [key]'),
+            ('marac case reference ****\xa0****\xa05678',
+             'marac case reference [key]'),
+            # A bare scheme name and a bare
+            # number before a count word is a
+            # count; the same number with its
+            # reference word, after the compound,
+            # standing alone, or carrying a
+            # letter is an identifier.
+            ('MARAC 12345 cases reviewed',
+             'MARAC 12345 cases reviewed'),
+            ('MARAC reference 12345 cases reviewed',
+             'MARAC reference [key] cases reviewed'),
+            ('MARAC case 12345', 'MARAC case [key]'),
+            ('marac 12345', 'marac [key]'),
+            ('MARAC DA12345678 cases reviewed',
+             'MARAC [key] cases reviewed'),
+            # A query tail however long goes
+            # with its identifier, on either
+            # separator, and never cancels the
+            # identifier's own redaction.
+            ('marac case reference DA12345678?ref='
+             + 'a1b2&x=1' * 200,
+             'marac case reference [key]'),
+            ('marac case reference DA12345678&ref='
+             + 'a1b2' * 200,
+             'marac case reference [key]'),
+            ('marac case reference DA12345678&ref='
+             + 'a1' * 30,
+             'marac case reference [key]'),
+            # An address or a URL after a label
+            # leaves whole as "[address]" or
+            # "[url]", a plus in its local part
+            # or scheme among them; the same
+            # identifier standing alone is a
+            # "[key]".
+            ('MARAC case reference AB12345+@example.com',
+             'MARAC case reference [address]'),
+            ('marac case reference AB12345',
+             'marac case reference [key]'),
+            ('marac case reference '
+             'da123456+2https://example.com/case?id=12345678',
+             'marac case reference [url]'),
+            # A value on the line right after
+            # its label goes; a value past a
+            # blank line or another line is not
+            # paired with the label.
+            ('MARAC case reference:<br>DA12345678',
+             'MARAC case reference:\n[key]'),
+            ('marac case reference<br>  DA12345678',
+             'marac case reference\n[key]'),
+            ('MARAC case reference:<br><br>DA12345678',
+             'MARAC case reference:\n\nDA12345678'),
+            ('MARAC case reference:<br>see notes<br>DA12345678',
+             'MARAC case reference:\nsee notes\nDA12345678'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 
