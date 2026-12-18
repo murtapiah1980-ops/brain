@@ -1391,7 +1391,26 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), an
+environment or waste identifier among them: a labelled Environment
+Agency, waste carrier, broker or dealer, hazardous waste, waste
+transfer or consignment note, environmental permit, pollution
+incident, fly-tipping, contaminated land, flood warning or defence,
+statutory nuisance, abatement notice, discharge consent, abstraction
+licence, producer responsibility, packaging waste, landfill tax,
+aggregates or climate change levy, plastic packaging tax, septic
+tank, trade, commercial, clinical, garden or bulky waste, bin or
+refuse collection or environmental health reference, a waste,
+landfill, recycling, asbestos, pesticide, borehole or sewerage
+licence, a waste permit or exemption, an emissions or discharge
+permit, a trade effluent consent, a WEEE, battery producer or
+packaging producer registration, a water abstraction or impoundment
+licence, a flood risk activity permit, or a waste, recycling,
+landfill, pollution, flood, asbestos, emissions, environmental,
+producer, packaging, sewerage, effluent or air quality id leaves as
+`[key]`, from one table in `chan/reads.py`; a waste count, a
+recycling rate, a landfill tax rate and a number with no label are
+not identifiers and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

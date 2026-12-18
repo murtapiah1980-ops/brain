@@ -48,6 +48,363 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Environment and waste identifiers,
+#: one table for the whole family
+#: instead of one pattern per spelling.
+#: scrub.py is frozen, and none of
+#: these shapes reaches its key-like
+#: screen: a waste carrier
+#: registration, an environmental
+#: permit or a fly-tipping reference is
+#: a short run of letters, digits,
+#: hyphens and spaces, so the number an
+#: environment or waste team asks for
+#: first, and the handle one carrier,
+#: site, permit or incident is filed
+#: under, left my hand whole. Each row
+#: is a name, its pattern and the check
+#: its value must pass; a labelled row
+#: keeps its label ("waste carrier
+#: [key]") and takes only the value,
+#: because the label is the context a
+#: bare shape lacks: on its own a
+#: permit number is just a run of
+#: digits, so there is no bare row (a
+#: tree preservation order is the
+#: planning family's and a scrap metal
+#: licence the licensing family's). A
+#: waste count, a recycling rate and a
+#: landfill tax rate are not
+#: identifiers and stay. A masked value
+#: ("****-****-5678") and a bracketed
+#: one ("(CB12345678)") are taken too,
+#: so the visible tail does not leave
+#: standing, and a query tail glued to
+#: a value, however long, goes with it,
+#: so no tail is left.
+
+def _is_environment_identifier(value: str) -> bool:
+    # An environment or waste identifier
+    # carries a digit and is at least five
+    # characters of it (a masked tail
+    # counts its mask); a word after the
+    # label ("waste is pending"), a bare
+    # year, a date in either order and a
+    # clock are not one, and a URL or an
+    # address after a label is left for
+    # scrub to take whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL
+        # whole but leaves a bare
+        # www. host, so I take that
+        # one here, query tail and
+        # all.
+        return True
+    core = head.strip("()[]")
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}[-./]\d{1,2}[-./]\d{1,2}", core)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", core)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", core))
+
+
+# A masked value names each of its
+# separator shapes outright -- one run
+# of mask, one separator, one run of
+# mask -- so a long run of stars or
+# blanks cannot backtrack through an
+# optional-separator group.
+_ENVIRONMENT_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
+              r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
+              r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
+              r"|(?: \d{2,6}){2,5})"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time, each
+# with a single run of spaces, so a
+# long blank after a label cannot
+# backtrack through nested repeats:
+# the word "is", a colon or equals
+# (with the quotes of a pasted JSON
+# pair), or plain spaces.
+_ENVIRONMENT_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label is part of
+# the label, not of the value.
+_ENVIRONMENT_POSS = r"(?:['\u2019]s)?"
+# The number, id or reference word
+# after the name is what tells a waste
+# carrier from a waste count, so every
+# row asks for one, or for the
+# compound that names the identifier
+# itself.
+_ENVIRONMENT_SUFFIX = (
+    r"(?:(?:[ \t\u00a0_-]+)?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|registration)(?![a-z])){0,2}")
+_ENVIRONMENT_SUFFIX1 = _ENVIRONMENT_SUFFIX.replace("{0,2}", "{1,3}")
+_ENVIRONMENT_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced with any run of
+        # horizontal whitespace, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so an
+        # email after a label still leaves
+        # whole as "[address]" with its local
+        # part intact, and a spaced value's
+        # groups carry a digit, so the words
+        # after it stay. A named scheme or
+        # route first: the Environment Agency,
+        # a waste carrier, broker or dealer,
+        # hazardous waste, a waste transfer or
+        # consignment note, an environmental
+        # permit, a pollution incident, fly-
+        # tipping, contaminated land, a flood
+        # warning or defence, a statutory
+        # nuisance or abatement notice, a
+        # discharge consent, an abstraction
+        # licence, producer responsibility,
+        # packaging waste, the landfill tax,
+        # aggregates and climate change
+        # levies, the plastic packaging tax, a
+        # septic tank, trade, commercial,
+        # clinical, garden or bulky waste, a
+        # bin or refuse collection, and
+        # environmental health.
+        ("named scheme or route",
+         r"\b((?:(?i:environment)"
+         r"(?:[ \t\u00a0_-]+)?(?i:agency)"
+         r"|(?i:waste)(?:[ \t\u00a0_-]+)?(?i:carrier)"
+         r"|(?i:waste)(?:[ \t\u00a0_-]+)?(?i:broker)"
+         r"|(?i:waste)(?:[ \t\u00a0_-]+)?(?i:dealer)"
+         r"|(?i:hazardous)(?:[ \t\u00a0_-]+)?(?i:waste)"
+         r"|(?i:waste)(?:[ \t\u00a0_-]+)?(?i:transfer)"
+         r"(?:[ \t\u00a0_-]+)?(?i:note)"
+         r"|(?i:waste)"
+         r"(?:[ \t\u00a0_-]+)?(?i:consignment)"
+         r"(?:[ \t\u00a0_-]+)?(?i:note)"
+         r"|(?i:environmental)"
+         r"(?:[ \t\u00a0_-]+)?(?i:permit)"
+         r"|(?i:pollution)"
+         r"(?:[ \t\u00a0_-]+)?(?i:incident)"
+         r"|(?i:fly)(?:[ \t\u00a0_-]+)?(?i:tipping)"
+         r"|(?i:contaminated)"
+         r"(?:[ \t\u00a0_-]+)?(?i:land)"
+         r"|(?i:flood)(?:[ \t\u00a0_-]+)?(?i:warning)"
+         r"|(?i:flood)(?:[ \t\u00a0_-]+)?(?i:defence)"
+         r"|(?i:flood)(?:[ \t\u00a0_-]+)?(?i:defense)"
+         r"|(?i:statutory)"
+         r"(?:[ \t\u00a0_-]+)?(?i:nuisance)"
+         r"|(?i:abatement)"
+         r"(?:[ \t\u00a0_-]+)?(?i:notice)"
+         r"|(?i:discharge)"
+         r"(?:[ \t\u00a0_-]+)?(?i:consent)"
+         r"|(?i:abstraction)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:abstraction)"
+         r"(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:producer)"
+         r"(?:[ \t\u00a0_-]+)?(?i:responsibility)"
+         r"|(?i:extended)"
+         r"(?:[ \t\u00a0_-]+)?(?i:producer)"
+         r"(?:[ \t\u00a0_-]+)?(?i:responsibility)"
+         r"|(?i:packaging)(?:[ \t\u00a0_-]+)?(?i:waste)"
+         r"|(?i:landfill)(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"|(?i:aggregates)(?:[ \t\u00a0_-]+)?(?i:levy)"
+         r"|(?i:climate)(?:[ \t\u00a0_-]+)?(?i:change)"
+         r"(?:[ \t\u00a0_-]+)?(?i:levy)"
+         r"|(?i:plastic)"
+         r"(?:[ \t\u00a0_-]+)?(?i:packaging)"
+         r"(?:[ \t\u00a0_-]+)?(?i:tax)"
+         r"|(?i:septic)(?:[ \t\u00a0_-]+)?(?i:tank)"
+         r"|(?i:trade)(?:[ \t\u00a0_-]+)?(?i:waste)"
+         r"|(?i:commercial)"
+         r"(?:[ \t\u00a0_-]+)?(?i:waste)"
+         r"|(?i:clinical)(?:[ \t\u00a0_-]+)?(?i:waste)"
+         r"|(?i:garden)(?:[ \t\u00a0_-]+)?(?i:waste)"
+         r"|(?i:bulky)(?:[ \t\u00a0_-]+)?(?i:waste)"
+         r"|(?i:bin)(?:[ \t\u00a0_-]+)?(?i:collection)"
+         r"|(?i:refuse)"
+         r"(?:[ \t\u00a0_-]+)?(?i:collection)"
+         r"|(?i:environmental)"
+         r"(?:[ \t\u00a0_-]+)?(?i:health)"
+         r")"
+         + _ENVIRONMENT_POSS + _ENVIRONMENT_SUFFIX
+         + _ENVIRONMENT_SEP + r")"
+         + _ENVIRONMENT_VALUE,
+         _is_environment_identifier),
+        # The compounds that name the
+        # identifier itself: a waste licence,
+        # license, permit or exemption; a
+        # waste carrier licence or
+        # registration; a landfill or
+        # recycling licence or permit; an
+        # asbestos, pesticide or borehole
+        # licence; a reservoir registration; a
+        # sewerage licence; an emissions or
+        # discharge permit; a trade effluent
+        # consent; a hazardous waste
+        # consignment; a waste transfer;
+        # controlled waste; a waste duty of
+        # care; a WEEE, battery producer or
+        # packaging producer registration; a
+        # water abstraction or impoundment
+        # licence; and a flood risk activity
+        # permit. A tree preservation order is
+        # the planning family's and a scrap
+        # metal licence the licensing
+        # family's, so neither is here.
+        ("environment entry",
+         r"\b((?:(?i:waste)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:waste)(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:waste)(?:[ \t\u00a0_-]+)?(?i:permit)"
+         r"|(?i:waste)(?:[ \t\u00a0_-]+)?(?i:exemption)"
+         r"|(?i:waste)(?:[ \t\u00a0_-]+)?(?i:carrier)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:waste)(?:[ \t\u00a0_-]+)?(?i:carrier)"
+         r"(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:waste)(?:[ \t\u00a0_-]+)?(?i:carrier)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registration)"
+         r"|(?i:landfill)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:landfill)"
+         r"(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:landfill)(?:[ \t\u00a0_-]+)?(?i:permit)"
+         r"|(?i:recycling)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:recycling)"
+         r"(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:recycling)"
+         r"(?:[ \t\u00a0_-]+)?(?i:permit)"
+         r"|(?i:asbestos)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:asbestos)"
+         r"(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:asbestos)"
+         r"(?:[ \t\u00a0_-]+)?(?i:removal)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:pesticide)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:pesticide)"
+         r"(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:borehole)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:borehole)"
+         r"(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:reservoir)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registration)"
+         r"|(?i:sewerage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:sewerage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:emissions)"
+         r"(?:[ \t\u00a0_-]+)?(?i:permit)"
+         r"|(?i:discharge)"
+         r"(?:[ \t\u00a0_-]+)?(?i:permit)"
+         r"|(?i:trade)(?:[ \t\u00a0_-]+)?(?i:effluent)"
+         r"(?:[ \t\u00a0_-]+)?(?i:consent)"
+         r"|(?i:hazardous)(?:[ \t\u00a0_-]+)?(?i:waste)"
+         r"(?:[ \t\u00a0_-]+)?(?i:consignment)"
+         r"|(?i:waste)(?:[ \t\u00a0_-]+)?(?i:transfer)"
+         r"|(?i:controlled)"
+         r"(?:[ \t\u00a0_-]+)?(?i:waste)"
+         r"|(?i:waste)(?:[ \t\u00a0_-]+)?(?i:duty)"
+         r"(?:[ \t\u00a0_-]+)?(?i:of)"
+         r"(?:[ \t\u00a0_-]+)?(?i:care)"
+         r"|(?i:weee)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registration)"
+         r"|(?i:battery)"
+         r"(?:[ \t\u00a0_-]+)?(?i:producer)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registration)"
+         r"|(?i:packaging)"
+         r"(?:[ \t\u00a0_-]+)?(?i:producer)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registration)"
+         r"|(?i:water)"
+         r"(?:[ \t\u00a0_-]+)?(?i:abstraction)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:water)"
+         r"(?:[ \t\u00a0_-]+)?(?i:abstraction)"
+         r"(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:impoundment)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:impoundment)"
+         r"(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:flood)(?:[ \t\u00a0_-]+)?(?i:risk)"
+         r"(?:[ \t\u00a0_-]+)?(?i:activity)"
+         r"(?:[ \t\u00a0_-]+)?(?i:permit)"
+         r")"
+         + _ENVIRONMENT_POSS + _ENVIRONMENT_SUFFIX
+         + _ENVIRONMENT_SEP + r")"
+         + _ENVIRONMENT_VALUE,
+         _is_environment_identifier),
+        # The bare nouns need their id or
+        # reference word: "my waste is
+        # 12345678" is a value, not waste, and
+        # a recycling rate is not a recycling
+        # reference, so this row asks for one:
+        # a waste, recycling, landfill,
+        # pollution, flood, asbestos,
+        # emissions, environmental, producer,
+        # packaging, sewerage, effluent or air
+        # quality id, number or reference.
+        ("environment identifier",
+         r"\b((?:(?i:waste)"
+         r"|(?i:recycling)"
+         r"|(?i:landfill)"
+         r"|(?i:pollution)"
+         r"|(?i:flood)"
+         r"|(?i:asbestos)"
+         r"|(?i:emissions)"
+         r"|(?i:environmental)"
+         r"|(?i:producer)"
+         r"|(?i:packaging)"
+         r"|(?i:sewerage)"
+         r"|(?i:effluent)"
+         r"|(?i:air)(?:[ \t\u00a0_-]+)?(?i:quality)"
+         r")"
+         + _ENVIRONMENT_POSS + _ENVIRONMENT_SUFFIX1
+         + _ENVIRONMENT_SEP + r")"
+         + _ENVIRONMENT_VALUE,
+         _is_environment_identifier),
+    )
+)
+
+
+def _take_environment_identifiers(line: str) -> str:
+    """LINE with every environment and waste identifier in
+    _ENVIRONMENT_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _ENVIRONMENT_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +470,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_environment_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
