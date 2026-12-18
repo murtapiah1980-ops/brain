@@ -53,8 +53,19 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A Canadian MTM coordinate: six-digit easting, seven-digit northing,
 #: comma-separated, decimals or none. No URL, email, IP or key-like run,
-#: so a poster's location left my hand whole.
-_MTM = re.compile(r"(?<![\d.])[1-8]\d{5}(?:\.\d+)?,\s*(?:4[6-9]|5\d|6\d)\d{5}(?:\.\d+)?(?!\d|\.\d)")
+#: so a poster's location left my hand whole. I take the pair whole even
+#: glued to an email: the northing as (or inside) the local part, or the
+#: easting inside it with the northing after the domain. Taking the email
+#: first would eat one half and leave the other standing in my output.
+_MTM = re.compile(
+    r"(?<![\d.])[1-8]\d{5}(?:\.\d+)?,\s*(?:4[6-9]|5\d|6\d)\d{5}(?:\.\d+)?(?!\d|\.\d)"
+    r"(?:(?:[A-Za-z_%+.-][\w.%+-]*)?@[\w.-]+\.[^\W\d_]{2,}\b)?"
+    r"|(?<![\d.])[1-8]\d{5}(?:\.\d+)?,\s*[\w.%+-]*[A-Za-z_%+.-]"
+    r"(?:4[6-9]|5\d|6\d)\d{5}(?:\.\d+)?(?!\d|\.\d)"
+    r"(?:[A-Za-z_%+.-][\w.%+-]*)?@[\w.-]+\.[^\W\d_]{2,}\b"
+    r"|(?<![\d.])(?:[\w.%+-]*[A-Za-z_%+.-])?[1-8]\d{5}(?:\.\d+)?(?!\d|\.\d)"
+    r"(?:[A-Za-z_%+.-][\w.%+-]*)?@[\w.-]+\.[^\W\d_]{2,}\b"
+    r",\s*(?:4[6-9]|5\d|6\d)\d{5}(?:\.\d+)?(?!\d|\.\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -117,10 +128,11 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    # An email whole first: a coordinate glued to one would otherwise
-    # leave its domain standing behind the taken-out pair.
-    text = _EMAIL.sub("[address]", text)
+    # The coordinate whole first, glued email and all: taking the email
+    # first would eat the northing and leave the easting standing, and
+    # taking the pair alone would leave the domain standing.
     text = _MTM.sub("[address]", text)
+    text = _EMAIL.sub("[address]", text)
     lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
