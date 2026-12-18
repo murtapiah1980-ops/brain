@@ -1399,6 +1399,8 @@ application, permission or consent reference, a building control,
 commencement, completion, occupancy or fire safety certificate
 number, or a listed building consent or tree preservation order
 number leaves as `[key]`, from one table in `chan/reads.py`; a
+bare `www.` address after such a label leaves as `[url]`, the
+same as a scheme URL, since scrub only takes the scheme form; a
 building price, a permit fee, a planning meeting, a construction
 cost and a number with no label are not identifiers and stay.
 Every

@@ -206,7 +206,9 @@ class PlainTextTest(Scratch):
             ('building permit number BP12345678?ref=abc123', 'building permit number [key]'),
             ('building permit number https://example.com/permit?id=BP12345678', 'building permit number [url]'),
             ('building permit number john.doe@example.com', 'building permit number [address]'),
-            ('building permit number www.example.com/permit?id=BP12345678', 'building permit number [key]'),
+            ('building permit number www.example.com/permit?id=BP12345678', 'building permit number [url]'),
+            ('building permit number www.council.example.gov', 'building permit number [url]'),
+            ('building permit number https://council.example.gov', 'building permit number [url]'),
             ('planning application number PA12345678&ref=abc123', 'planning application number [key]'),
             ('building price 12345678', 'building price 12345678'),
             ('building height 12345678', 'building height 12345678'),
@@ -236,6 +238,19 @@ class PlainTextTest(Scratch):
             ('12345678', '12345678'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
+        # A long line after a label: my
+        # pass runs before scrub caps the
+        # length, so I pin that it still
+        # answers, and what it answers.
+        self.assertEqual(
+            reads.plain('building permit number' + ' ' * 5000 + 'x'),
+            'building permit number x')
+        self.assertEqual(
+            reads.plain('building permit number ' + 'a1' * 2500),
+            'building permit number [redacted]')
+        self.assertEqual(
+            reads.plain('building permit number ' + '123456 ' * 100),
+            'building permit number [key]' + ' 123456' * 95)
 
 
 class BoardFenceTest(Scratch):

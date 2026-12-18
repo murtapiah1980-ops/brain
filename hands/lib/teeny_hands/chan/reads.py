@@ -106,7 +106,11 @@ def _is_permit_identifier(value: str) -> bool:
         # scrub takes a scheme URL whole
         # but leaves a bare www. host, so
         # I take that one here, query
-        # tail and all.
+        # tail and all, and it leaves as
+        # [url] like the scheme form: a
+        # public council address after a
+        # label is a URL, not a key, and
+        # its query may carry the number.
         return True
     compact = [ch for ch in head if ch.isalnum()]
     masked = any(ch in "*\u2022" for ch in head)
@@ -119,7 +123,7 @@ def _is_permit_identifier(value: str) -> bool:
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
 
 
-_PERMIT_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+_PERMIT_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,10000}"
               r"|(?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
               r"|\d{3,6}(?: \d{3,6}){1,4}"
@@ -127,7 +131,7 @@ _PERMIT_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,10000})?"
               r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
@@ -284,8 +288,15 @@ def _take_permit_identifiers(line: str) -> str:
     taken out, before scrub runs."""
     for _name, pattern, check in _PERMIT_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
+            if not check(match.group(2)):
+                return match.group(0)
+            # A bare www. address is a URL,
+            # not a key: it leaves as [url],
+            # the same as a scheme URL does
+            # in scrub.
+            mark = ("[url]" if match.group(2).lower()
+                    .startswith("www.") else "[key]")
+            return match.group(1) + mark
         line = pattern.sub(out, line)
     return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
