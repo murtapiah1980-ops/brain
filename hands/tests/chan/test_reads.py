@@ -248,6 +248,20 @@ class PlainTextTest(Scratch):
             ('bankruptcy reference sk-12345678', 'bankruptcy reference [redacted]'),
             ('bankruptcy reference sk-12345678?ref=abc123', 'bankruptcy reference [redacted]'),
             ('bankruptcy reference BK12345678&ref=' + 'a' * 25, 'bankruptcy reference [key]'),
+            ('bankruptcy reference BK12345678?next=https://example.com/x', 'bankruptcy reference [key][url]'),
+            ('bankruptcy reference BK12345678?email=jane@example.com', 'bankruptcy reference [key][address]'),
+            ('bankruptcy reference BK12345678?email=jane@example.com&ref=abc123', 'bankruptcy reference [key][address]'),
+            ('bankruptcy reference BK12345678?next=/foo/bar', 'bankruptcy reference [key]'),
+            ('bankruptcy reference BK12345678?ref=a/b', 'bankruptcy reference [key]'),
+            ('bankruptcy reference BK12345678&next=/foo/bar', 'bankruptcy reference [key]'),
+            ('bankruptcy reference sk-12345678?next=https://example.com/x', 'bankruptcy reference [redacted][url]'),
+            ('insolvency register entry BK1234', 'insolvency register entry [key]'),
+            ('official receiver case BK1234', 'official receiver case [key]'),
+            ('individual insolvency register entry BK1234', 'individual insolvency register entry [key]'),
+            ('compulsory liquidation case BK1234', 'compulsory liquidation case [key]'),
+            ('individual voluntary arrangement proposal BK1234', 'individual voluntary arrangement proposal [key]'),
+            ('bankruptcy case reference abc123 def456 ghi789 jkl012 mno345 p67', 'bankruptcy case reference [key]'),
+            ('bankruptcy case reference abc123 def456 ghi789 jkl012 mno345 pqr678', 'bankruptcy case reference [key]'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
         self.assertEqual(
