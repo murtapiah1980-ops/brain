@@ -48,6 +48,230 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Cloud and hosting account
+#: identifiers, one table for the
+#: whole family instead of one
+#: pattern per spelling. scrub.py is
+#: frozen, and none of these shapes
+#: reaches its key-like screen: an
+#: AWS account id, an Azure
+#: subscription or tenant id, a
+#: Google Cloud project number, a
+#: hosting or cPanel account number
+#: or a server, instance or cluster
+#: id is a short run of letters,
+#: digits, hyphens and spaces, so
+#: the number a provider's console,
+#: a support desk or a billing page
+#: asks for, and the handle one
+#: account, one tenant and one set
+#: of resources is filed under, left
+#: my hand whole. Each row is a
+#: name, its pattern and the check
+#: its value must pass; a labelled
+#: row keeps its label ("aws account
+#: id [key]") and takes only the
+#: value, because the label is the
+#: context a bare shape lacks: on
+#: its own an account number or a
+#: project number is just a run of
+#: digits, so there is no bare row
+#: (a secret key is the token
+#: family's, a device serial the
+#: device family's, a utility
+#: account the utility family's). A
+#: cloud cost, a hosting fee, a
+#: server price and an instance
+#: count are not identifiers and
+#: stay. A masked value
+#: ("****-****-9012") is taken too,
+#: so the visible tail does not
+#: leave standing, and a query tail
+#: glued to a value goes with it, so
+#: no tail is left.
+
+def _is_cloud_identifier(value: str) -> bool:
+    # A cloud or hosting identifier
+    # carries a digit and is at least
+    # five characters of it (a masked
+    # tail counts its mask); a word
+    # after the label ("aws account
+    # is pending"), a bare year, a
+    # date and a clock are not one,
+    # and a URL or an address after a
+    # label is left for scrub to take
+    # whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL whole
+        # but leaves a bare www. host, so
+        # I take that one here, query
+        # tail and all.
+        return True
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
+
+
+_CLOUD_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|(?:(?:[*\u2022]{2,}|[xX]{2,})[- ]?){1,3}"
+              r"[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time, each
+# with a single run of spaces, so a
+# long blank after a label cannot
+# backtrack through nested repeats:
+# the word "is", a colon or equals
+# (with the quotes of a pasted JSON
+# pair), or plain spaces.
+_CLOUD_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label ("my aws
+# account's number is ...") is part
+# of the label, not of the value.
+_CLOUD_POSS = r"(?:['\u2019]s)?"
+# The account, subscription, tenant
+# or project word after the name is
+# what tells an aws account id from
+# a cloud cost or a hosting fee, so
+# every row asks for one, or for the
+# compound that names the identifier
+# itself.
+_CLOUD_SUFFIX = (
+    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|username|account|subscription"
+    r"|tenant|project|organisation|organization"
+    r"|workspace|name)(?![a-z])){0,2}")
+_CLOUD_SUFFIX1 = _CLOUD_SUFFIX.replace("{0,2}", "{1,3}")
+_CLOUD_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon,
+        # an equals, the word "is", or
+        # the quotes of a pasted JSON
+        # pair, and the label may be
+        # spaced, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so
+        # an email after a label still
+        # leaves whole as "[address]"
+        # with its local part intact,
+        # and a spaced or hyphenated
+        # value's groups each carry a
+        # digit, so the words after it
+        # stay. The provider accounts
+        # first: an aws, azure, gcp,
+        # google cloud, digitalocean,
+        # linode, vultr, hetzner, ovh,
+        # cloudflare, cloud, hosting,
+        # web hosting, cpanel or plesk
+        # account, subscription, tenant,
+        # project, billing account,
+        # organisation or workspace.
+        ("cloud or hosting account",
+         r"\b((?:(?i:aws|amazon[\s_-]?web[\s_-]?services"
+         r"|azure|microsoft[\s_-]?azure|gcp"
+         r"|google[\s_-]?cloud|digitalocean|linode"
+         r"|vultr|hetzner|ovh|cloudflare|cloud"
+         r"|web[\s_-]?hosting|hosting|cpanel|plesk"
+         r"|reseller[\s_-]?hosting|shared[\s_-]?hosting)"
+         r"[\s_-]?(?i:billing[\s_-]?account|account"
+         r"|subscription|tenant|project|organisation"
+         r"|organization|workspace)"
+         r")"
+         + _CLOUD_POSS + _CLOUD_SUFFIX + _CLOUD_SEP + r")"
+         + _CLOUD_VALUE,
+         _is_cloud_identifier),
+        # The resources the account
+        # holds: a storage account, a
+        # resource group, a hosted or dns
+        # zone, a security group, a load
+        # balancer, a cdn or cloudfront
+        # distribution, a database
+        # instance or cluster, a
+        # kubernetes cluster, a container
+        # registry, a managed identity, a
+        # service principal, a key vault,
+        # an app service, a function app
+        # and an object storage bucket,
+        # each naming its identifier
+        # itself.
+        ("cloud resource",
+         r"\b((?:(?i:storage)[\s_-]?(?i:account)"
+         r"|(?i:resource)[\s_-]?(?i:group)"
+         r"|(?:(?i:hosted|dns)[\s_-]?(?i:zone))"
+         r"|(?i:security)[\s_-]?(?i:group)"
+         r"|(?i:load)[\s_-]?(?i:balancer)"
+         r"|(?:(?i:cdn|cloudfront)[\s_-]?(?i:distribution))"
+         r"|(?i:database)[\s_-]?(?i:instance|cluster)"
+         r"|(?i:kubernetes)[\s_-]?(?i:cluster)"
+         r"|(?i:container)[\s_-]?(?i:registry)"
+         r"|(?i:managed)[\s_-]?(?i:identity)"
+         r"|(?i:service)[\s_-]?(?i:principal)"
+         r"|(?i:key)[\s_-]?(?i:vault)"
+         r"|(?i:app)[\s_-]?(?i:service)"
+         r"|(?i:function)[\s_-]?(?i:app)"
+         r"|(?i:object)[\s_-]?(?i:storage)"
+         r"(?:[\s_-]?(?i:bucket))?"
+         r"|(?i:dedicated)[\s_-]?(?i:server)"
+         r"|(?i:virtual)[\s_-]?(?i:machine|server)"
+         r")"
+         + _CLOUD_POSS + _CLOUD_SUFFIX + _CLOUD_SEP + r")"
+         + _CLOUD_VALUE,
+         _is_cloud_identifier),
+        # The bare nouns need their
+        # account, id or number word:
+        # "my cloud is 12345678" is a
+        # cost or a count, not an
+        # account, and a server price is
+        # not a server id, so this row
+        # asks for one: an aws, azure,
+        # gcp, cloud, hosting or cpanel
+        # id, and a server, vps, droplet,
+        # instance, vm, cluster, node,
+        # vpc, subnet, volume, snapshot,
+        # image, ami, bucket or container
+        # id, number or reference.
+        ("cloud, hosting or resource identifier",
+         r"\b((?i:aws|azure|gcp|cloud|hosting|cpanel"
+         r"|server|vps|droplet|instance|vm|cluster|node"
+         r"|vpc|subnet|volume|snapshot|image|ami|bucket"
+         r"|container|database)"
+         + _CLOUD_POSS + _CLOUD_SUFFIX1 + _CLOUD_SEP + r")"
+         + _CLOUD_VALUE,
+         _is_cloud_identifier),
+    )
+)
+
+
+def _take_cloud_identifiers(line: str) -> str:
+    """LINE with every cloud and
+    hosting account identifier in
+    _CLOUD_IDENTIFIERS taken out,
+    before scrub runs."""
+    for _name, pattern, check in _CLOUD_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +337,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_cloud_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
