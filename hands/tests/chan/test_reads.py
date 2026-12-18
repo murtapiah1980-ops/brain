@@ -225,6 +225,25 @@ class PlainTextTest(Scratch):
              'case number 42 WITH 2 replies'),
             ('case number 123456 CASE ID 654321 ok',
              'case number [address] CASE ID [address] ok'),
+            # A leading case-type code needs only the one
+            # digit-bearing group after it.
+            ('case number CR 123456 ok',
+             'case number [address] ok'),
+            # The spaced code is exactly two capitals that
+            # are not an English word, and every group
+            # carries a digit: uppercase prose and a
+            # letter-only separated token are never groups,
+            # so the count and its sentence stand, a number
+            # before "OR" goes alone, and a following
+            # "case-id" label keeps its own value.
+            ('case number 42 HAS 2 replies',
+             'case number 42 HAS 2 replies'),
+            ('case number 123456 OR 654321 ok',
+             'case number [address] OR 654321 ok'),
+            ('case number 42 follow-up 2 replies',
+             'case number 42 follow-up 2 replies'),
+            ('case number 123456 case-id 654321 ok',
+             'case number [address] case-id [address] ok'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 
