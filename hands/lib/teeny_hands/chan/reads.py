@@ -57,7 +57,7 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: or key-like run matches it, so a location left whole. A
 #: key-like run glued to either end goes with it, so taking
 #: the coordinate out cannot shorten it under scrub's eye.
-_PL2000 = re.compile(r"(?:(?<![A-Za-z0-9_-])(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_]?|(?<![A-Za-z_-])[A-Za-z_-][A-Za-z0-9_-]{24,}|(?<![\d.]))(?:(?:[5-6]\d{6})(?:\.\d+)?(?:\s*[,，;]\s*|\s+)(?:[5-8]\d{6})(?:\.\d+)?|(?:[5-8]\d{6})(?:\.\d+)?(?:\s*[,，;]\s*|\s+)(?:[5-6]\d{6})(?:\.\d+)?)(?:@[\w.-]+\.[^\W\d_]{2,})?(?:[A-Za-z_-][A-Za-z0-9_-]{24,})?(?!\d|\.\d)")
+_PL2000 = re.compile(r"(?:(?<![A-Za-z0-9_-])(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_]?|(?<![A-Za-z_-])[A-Za-z_-][A-Za-z0-9_-]{24,}|(?<![\d.]))(?:(?:[5-6]\d{6})(?:\.\d+)?(?:\s*[,，;/\-]\s*|\s+)(?:[5-8]\d{6})(?:\.\d+)?|(?:[5-8]\d{6})(?:\.\d+)?(?:\s*[,，;/\-]\s*|\s+)(?:[5-6]\d{6})(?:\.\d+)?)(?:@[\w.-]+\.[^\W\d_]{2,})?(?:[A-Za-z_-][A-Za-z0-9_-]{24,})?(?!\d|\.\d)")
 
 
 def _pl2000_replacement(match: re.Match[str]) -> str:
