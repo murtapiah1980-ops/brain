@@ -48,6 +48,287 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Customs, trade and excise
+#: identifiers, one table for the whole
+#: family instead of one pattern per
+#: spelling. scrub.py is frozen, and
+#: none of these shapes reaches its
+#: key-like screen: an EORI number, a
+#: customs declaration, an import or
+#: export licence or an excise
+#: registration is a short run of
+#: letters, digits, hyphens and spaces,
+#: so the number a customs broker, a
+#: freight forwarder or a border
+#: officer asks for first, and the
+#: handle one trader's goods, duty and
+#: licences are filed under, left my
+#: hand whole. Each row is a name, its
+#: pattern and the check its value must
+#: pass; a labelled row keeps its label
+#: ("customs declaration reference
+#: [key]") and takes only the value,
+#: because the label is the context a
+#: bare shape lacks: on its own a
+#: declaration reference is just a run
+#: of digits, so there is no bare row
+#: (a VAT number is the tax family's, a
+#: tracking or waybill number is the
+#: shipment family's, and a company
+#: number is the business family's). A
+#: customs duty amount, a tariff rate
+#: and a commodity price are not
+#: identifiers and stay. A masked value
+#: ("****-****-5678") is taken too, so
+#: the visible tail does not leave
+#: standing, and a query tail glued to
+#: a value goes with it, so no tail is
+#: left.
+
+def _is_customs_identifier(value: str) -> bool:
+    # A customs, trade or excise
+    # identifier carries a digit and is at
+    # least five characters of it (a
+    # masked tail counts its mask); a word
+    # after the label ("customs is
+    # pending"), a bare year, a date and a
+    # clock are not one, and a URL or an
+    # address after a label is left for
+    # scrub to take whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL
+        # whole but leaves a bare
+        # www. host, so I take that
+        # one here, query tail and
+        # all.
+        return True
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
+
+
+# A masked value names each of its
+# separator shapes outright -- one run
+# of mask, one separator, one run of
+# mask -- so a long run of stars or
+# blanks cannot backtrack through an
+# optional-separator group.
+_CUSTOMS_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time, each
+# with a single run of spaces, so a
+# long blank after a label cannot
+# backtrack through nested repeats:
+# the word "is", a colon or equals
+# (with the quotes of a pasted JSON
+# pair), or plain spaces.
+_CUSTOMS_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label is part of
+# the label, not of the value.
+_CUSTOMS_POSS = r"(?:['\u2019]s)?"
+# The number, id or reference word
+# after the name is what tells a
+# customs reference from a customs
+# duty amount, so every row asks for
+# one, or for the compound that names
+# the identifier itself.
+_CUSTOMS_SUFFIX = (
+    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|registration)(?![a-z])){0,2}")
+_CUSTOMS_SUFFIX1 = _CUSTOMS_SUFFIX.replace("{0,2}", "{1,3}")
+_CUSTOMS_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so an
+        # email after a label still leaves
+        # whole as "[address]" with its local
+        # part intact, and a spaced or
+        # hyphenated value's groups each carry
+        # a digit, so the words after it stay.
+        # A named scheme or registration
+        # first: an EORI, an ATA or TIR carnet
+        # or a carnet, an authorised economic
+        # operator or AEO, a trusted trader, a
+        # duty deferment or deferment account,
+        # a bonded, customs or excise
+        # warehouse, inward or outward
+        # processing, temporary admission,
+        # returned goods relief, a tariff,
+        # import or export quota, a transit,
+        # customs or comprehensive guarantee,
+        # common transit, Intrastat, a
+        # warehousekeeper, and a customs
+        # broker, customs agent or freight
+        # forwarder account.
+        ("named scheme or registration",
+         r"\b((?:(?i:eori)(?:[\s_-]?(?i:registration))?"
+         r"|(?i:ata)[\s_-]?(?i:carnet)"
+         r"|(?i:tir)[\s_-]?(?i:carnet)"
+         r"|(?i:carnet)"
+         r"|(?i:authorised|authorized)[\s_-]?(?i:economic)"
+         r"[\s_-]?(?i:operator)"
+         r"|(?i:aeo)"
+         r"|(?i:trusted)[\s_-]?(?i:trader)"
+         r"|(?i:duty)[\s_-]?(?i:deferment)"
+         r"(?:[\s_-]?(?i:account))?"
+         r"|(?i:deferment)[\s_-]?(?i:account)"
+         r"|(?i:bonded)[\s_-]?(?i:warehouse)"
+         r"|(?i:customs)[\s_-]?(?i:warehouse)"
+         r"|(?i:excise)[\s_-]?(?i:warehouse)"
+         r"|(?i:inward)[\s_-]?(?i:processing)"
+         r"|(?i:outward)[\s_-]?(?i:processing)"
+         r"|(?i:temporary)[\s_-]?(?i:admission)"
+         r"|(?i:returned)[\s_-]?(?i:goods)"
+         r"(?:[\s_-]?(?i:relief))?"
+         r"|(?i:tariff)[\s_-]?(?i:quota)"
+         r"|(?i:import)[\s_-]?(?i:quota)"
+         r"|(?i:export)[\s_-]?(?i:quota)"
+         r"|(?i:transit)[\s_-]?(?i:guarantee)"
+         r"|(?i:customs)[\s_-]?(?i:guarantee)"
+         r"|(?i:comprehensive)[\s_-]?(?i:guarantee)"
+         r"|(?i:common)[\s_-]?(?i:transit)"
+         r"|(?i:intrastat)(?:[\s_-]?(?i:declaration))?"
+         r"|(?i:warehousekeeper)"
+         r"|(?i:customs)[\s_-]?(?i:broker|agent)"
+         r"(?:[\s_-]?(?i:account))?"
+         r"|(?i:freight)[\s_-]?(?i:forwarder)"
+         r"(?:[\s_-]?(?i:account))?"
+         r")"
+         + _CUSTOMS_POSS + _CUSTOMS_SUFFIX
+         + _CUSTOMS_SEP + r")"
+         + _CUSTOMS_VALUE,
+         _is_customs_identifier),
+        # The compounds that name the
+        # identifier itself: a customs
+        # declaration, entry, clearance,
+        # inspection, examination, audit,
+        # appeal or seizure; an import or
+        # export declaration, entry, licence,
+        # permit or clearance; a trade,
+        # sanctions, dual use or arms export
+        # licence; export control; an excise
+        # licence, registration, movement,
+        # guarantee or approval; a tariff code
+        # or classification, a commodity code,
+        # an HS or harmonised system code; a
+        # certificate of origin, an origin,
+        # phytosanitary, plant health, animal
+        # health or catch certificate, a
+        # timber licence; a bill of lading;
+        # and an entry or exit summary, safety
+        # and security, transit, simplified,
+        # supplementary or periodic
+        # declaration.
+        ("customs, trade or excise entry",
+         r"\b((?:(?i:customs)[\s_-]?"
+         r"(?i:declaration|entry|clearance|inspection"
+         r"|examination|audit|appeal|seizure)"
+         r"|(?i:import)[\s_-]?"
+         r"(?i:declaration|entry|licence|license|permit|clearance)"
+         r"|(?i:export)[\s_-]?"
+         r"(?i:declaration|entry|licence|license|permit|clearance)"
+         r"|(?i:export)[\s_-]?(?i:control)"
+         r"(?:[\s_-]?(?i:licence|license))?"
+         r"|(?i:trade)[\s_-]?(?i:licence|license)"
+         r"|(?i:sanctions)[\s_-]?(?i:licence|license)"
+         r"|(?i:dual)[\s_-]?(?i:use)"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:arms)[\s_-]?(?i:export)"
+         r"[\s_-]?(?i:licence|license)"
+         r"|(?i:excise)[\s_-]?"
+         r"(?i:licence|license|registration|movement"
+         r"|guarantee|approval)"
+         r"|(?i:tariff)[\s_-]?(?i:code|classification)"
+         r"|(?i:commodity)[\s_-]?(?i:code)"
+         r"|(?i:hs)[\s_-]?(?i:code)"
+         r"|(?i:harmonised|harmonized)[\s_-]?(?i:system)"
+         r"[\s_-]?(?i:code)"
+         r"|(?i:certificate)[\s_-]?(?i:of)[\s_-]?(?i:origin)"
+         r"|(?i:origin)[\s_-]?(?i:certificate)"
+         r"|(?i:phytosanitary)[\s_-]?(?i:certificate)"
+         r"|(?i:plant)[\s_-]?(?i:health)"
+         r"[\s_-]?(?i:certificate)"
+         r"|(?i:animal)[\s_-]?(?i:health)"
+         r"[\s_-]?(?i:certificate)"
+         r"|(?i:catch)[\s_-]?(?i:certificate)"
+         r"|(?i:timber)[\s_-]?(?i:licence|license)"
+         r"|(?i:bill)[\s_-]?(?i:of)[\s_-]?(?i:lading)"
+         r"|(?i:entry)[\s_-]?(?i:summary)"
+         r"[\s_-]?(?i:declaration)"
+         r"|(?i:exit)[\s_-]?(?i:summary)"
+         r"[\s_-]?(?i:declaration)"
+         r"|(?i:safety)[\s_-]?(?i:and)[\s_-]?(?i:security)"
+         r"[\s_-]?(?i:declaration)"
+         r"|(?i:transit)[\s_-]?(?i:declaration)"
+         r"|(?i:simplified)[\s_-]?(?i:declaration)"
+         r"|(?i:supplementary)[\s_-]?(?i:declaration)"
+         r"|(?i:periodic)[\s_-]?(?i:declaration)"
+         r")"
+         + _CUSTOMS_POSS + _CUSTOMS_SUFFIX
+         + _CUSTOMS_SEP + r")"
+         + _CUSTOMS_VALUE,
+         _is_customs_identifier),
+        # The bare nouns need their id or
+        # reference word: "my import is
+        # 12345678" is a value, not an import,
+        # and a customs duty amount is not a
+        # customs reference, so this row asks
+        # for one: a customs, import, export,
+        # excise, tariff or commodity id,
+        # number, reference or code. A VAT
+        # number stays: that is the tax
+        # family's spelling, as a tracking
+        # number and a company number stay
+        # too.
+        ("customs, trade or excise identifier",
+         r"\b((?:(?i:customs|import|export|excise"
+         r"|tariff|commodity))"
+         + _CUSTOMS_POSS + _CUSTOMS_SUFFIX1
+         + _CUSTOMS_SEP + r")"
+         + _CUSTOMS_VALUE,
+         _is_customs_identifier),
+    )
+)
+
+
+def _take_customs_identifiers(line: str) -> str:
+    """LINE with every customs, trade and excise identifier in
+    _CUSTOMS_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _CUSTOMS_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +394,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_customs_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

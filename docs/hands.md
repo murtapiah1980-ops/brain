@@ -1391,7 +1391,24 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+customs, trade or excise identifier among them: a labelled EORI,
+ATA or TIR carnet, authorised economic operator, trusted trader,
+duty deferment account, bonded, customs or excise warehouse,
+inward or outward processing, temporary admission, tariff,
+import or export quota, transit or customs guarantee, common
+transit, Intrastat or warehousekeeper reference, a customs,
+import or export declaration, entry, licence, permit or
+clearance, a trade, sanctions, dual use or arms export licence,
+an export control, excise licence, registration or movement, a
+tariff, commodity, HS or harmonised system code, a certificate
+of origin, a phytosanitary, plant health, animal health or
+catch certificate, a bill of lading, an entry or exit summary
+declaration, or a customs, import, export, excise, tariff or
+commodity id leaves as `[key]`, from one table in
+`chan/reads.py`; a customs duty amount, a tariff rate, a
+commodity price and a number with no label are not identifiers
+and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
