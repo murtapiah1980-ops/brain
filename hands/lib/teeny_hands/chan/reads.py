@@ -99,7 +99,7 @@ def _is_bankruptcy_identifier(value: str) -> bool:
     # one, and a URL or an address after a
     # label is left for scrub to take
     # whole.
-    head = value.split("?", 1)[0]
+    head = re.split(r"[?&]", value, 1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -127,25 +127,49 @@ def _is_bankruptcy_identifier(value: str) -> bool:
 # mask -- so a long run of stars or
 # blanks cannot backtrack through an
 # optional-separator group.
-_BANKRUPTCY_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
-              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
-              r"[- ][A-Za-z0-9]{3,}"
-              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
-              r"[- ][A-Za-z0-9]{3,}"
+# A number followed by a prose unit
+# ("10 days ago") is a quantity after
+# the value, not another group of it.
+_BANKRUPTCY_UNIT = (r"(?!\d{1,6}[ \t\u00a0]+(?i:seconds?|minutes?|hours?"
+              r"|days?|weeks?|months?|years?|ago)(?![a-z]))")
+_BANKRUPTCY_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,}"
+              r"|[*•]{2,}(?:(?:-|[ \t\u00a0]+)[*•]{2,}){0,2}"
+              r"(?:-|[ \t\u00a0]+)[A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:(?:-|[ \t\u00a0]+)[xX]{2,}){0,2}"
+              r"(?:-|[ \t\u00a0]+)[A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|\d{3,6}(?:[ \t\u00a0]+"
+              + _BANKRUPTCY_UNIT + r"\d{3,6}){1,4}"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"(?:[ \t\u00a0]+" + _BANKRUPTCY_UNIT
+              + r"(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
               r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
-              r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
+              r"|[A-Za-z]{2,6}(?:[ \t\u00a0]+(?=[A-Za-z0-9]*\d)"
               r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
-              r"|(?: \d{2,6}){2,5})"
+              r"(?:[ \t\u00a0]+" + _BANKRUPTCY_UNIT
+              + r"(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
+              r"|(?:[ \t\u00a0]+" + _BANKRUPTCY_UNIT
+              + r"\d{2,6}){2,5})"
+              r"|(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)"
+              r"[-_A-Za-z0-9]{6,}"
+              r"|[A-Za-z0-9_-]{32,}"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]+)?"
               r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# scrub's own screens, kept whole
+# here: a URL or an address after a
+# label is scrub's to take as
+# "[url]"/"[address]", and a key-like
+# value keeps scrub's "[redacted]"
+# marker, query tail and all, so this
+# pass never cuts a token scrub would
+# have classified whole.
+_BANKRUPTCY_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
+_BANKRUPTCY_KEYISH = re.compile(
+    r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}"
+    r"|[A-Za-z0-9_-]{32,}")
 # One separator shape at a time, each
 # with a single run of spaces, so a
 # long blank after a label cannot
@@ -220,10 +244,10 @@ _BANKRUPTCY_IDENTIFIERS = tuple(
          r"|(?i:individual)"
          r"(?:[ \t\u00a0_-]+)?(?i:insolvency)"
          r"(?:[ \t\u00a0_-]+)?(?i:register)"
-         r"|(?i:creditors)"
+         r"|(?i:creditors)(?:['\u2019])?"
          r"(?:[ \t\u00a0_-]+)?(?i:voluntary)"
          r"(?:[ \t\u00a0_-]+)?(?i:liquidation)"
-         r"|(?i:members)"
+         r"|(?i:members)(?:['\u2019])?"
          r"(?:[ \t\u00a0_-]+)?(?i:voluntary)"
          r"(?:[ \t\u00a0_-]+)?(?i:liquidation)"
          r"|(?i:compulsory)"
@@ -367,12 +391,41 @@ _BANKRUPTCY_IDENTIFIERS = tuple(
 
 def _take_bankruptcy_identifiers(line: str) -> str:
     """LINE with every bankruptcy, insolvency and debt relief identifier in
-    _BANKRUPTCY_IDENTIFIERS taken out, before scrub runs."""
+    _BANKRUPTCY_IDENTIFIERS taken out, before scrub runs. A URL or an
+    address span is left whole for scrub and the address pass to take as
+    "[url]"/"[address]": this pass never cuts a token at punctuation that
+    is legal inside it, so no path, query or domain survives. Only a
+    value that starts before such a span is taken, and only up to it."""
+    protected = [span.span() for span in _BANKRUPTCY_URL.finditer(line)]
+    protected += [span.span() for span in _EMAIL.finditer(line)]
     for _name, pattern, check in _BANKRUPTCY_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
+            value = match.group(2)
+            head = re.split(r"[?&]", value, 1)[0]
+            marker = ("[redacted]" if _BANKRUPTCY_KEYISH.search(head)
+                      else "[key]")
+            start, end = match.span(2)
+            for span_start, span_end in protected:
+                if start < span_end and span_start < end:
+                    if start >= span_start:
+                        return match.group(0)
+                    prefix = match.string[start:span_start]
+                    core = prefix.rstrip(" \t\u00a0")
+                    if core and (check(core)
+                                 or _BANKRUPTCY_KEYISH.search(core)):
+                        return (match.group(1)
+                                + ("[redacted]"
+                                   if _BANKRUPTCY_KEYISH.search(core)
+                                   else "[key]")
+                                + prefix[len(core):]
+                                + match.string[span_start:match.end()])
+                    return match.group(0)
+            return (match.group(1) + marker
+                    if check(value) or marker == "[redacted]"
+                    else match.group(0))
         line = pattern.sub(out, line)
+        protected = [span.span() for span in _BANKRUPTCY_URL.finditer(line)]
+        protected += [span.span() for span in _EMAIL.finditer(line)]
     return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
