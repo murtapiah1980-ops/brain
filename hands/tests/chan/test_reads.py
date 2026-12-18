@@ -103,6 +103,162 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_brokerage_and_investment_account_identifiers_are_taken_out_from_one_table(self):
+        # A brokerage, investment,
+        # trading, demat, margin or
+        # custody account number, a
+        # shareholder reference or a
+        # portfolio id is a short run
+        # of letters, digits, hyphens
+        # and spaces, so none of the
+        # family reaches scrub's
+        # key-like screen and the
+        # number a broker's portal, a
+        # statement or a support desk
+        # asks for, and the handle one
+        # person's holdings are filed
+        # under, left whole. I take
+        # every spelling out from one
+        # table; the label is what
+        # tells a real one from a
+        # lookalike -- a brokerage
+        # fee, an investment return, a
+        # portfolio value -- which
+        # stays standing. The examples
+        # are built, not anyone's real
+        # numbers.
+        for text, expected in (
+            ('my brokerage account number is 12345678', 'my brokerage account number is [key]'),
+            ('brokerage account id BR12345678', 'brokerage account id [key]'),
+            ('brokerage account 12345678', 'brokerage account [key]'),
+            ('investment account number IN12345678', 'investment account number [key]'),
+            ('investment account id 123456789', 'investment account id [key]'),
+            ('trading account number TR12345678', 'trading account number [key]'),
+            ('trading account id 12345678', 'trading account id [key]'),
+            ('securities account number SE12345678', 'securities account number [key]'),
+            ('margin account number MA12345678', 'margin account number [key]'),
+            ('custody account id CU12345678', 'custody account id [key]'),
+            ('clearing account number CL12345678', 'clearing account number [key]'),
+            ('futures account id FU12345678', 'futures account id [key]'),
+            ('options account number OP12345678', 'options account number [key]'),
+            ('cfd account id CF12345678', 'cfd account id [key]'),
+            ('stock account number ST12345678', 'stock account number [key]'),
+            ('demat account number 1234567890123456', 'demat account number [key]'),
+            ('demat account id DM12345678', 'demat account id [key]'),
+            ('isa account number IS12345678', 'isa account number [key]'),
+            ('ira account number IR12345678', 'ira account number [key]'),
+            ('roth ira account number RI12345678', 'roth ira account number [key]'),
+            ('401k account number 12345678', '401k account number [key]'),
+            ('401(k) account id 12345678', '401(k) account id [key]'),
+            ('share dealing account number SD12345678', 'share dealing account number [key]'),
+            ('spread betting account id SB12345678', 'spread betting account id [key]'),
+            ('client money account number CM12345678', 'client money account number [key]'),
+            ('broker account number BK12345678', 'broker account number [key]'),
+            ('fidelity account number FI12345678', 'fidelity account number [key]'),
+            ('schwab account id SC12345678', 'schwab account id [key]'),
+            ('charles schwab account number CS12345678', 'charles schwab account number [key]'),
+            ('vanguard account number VA12345678', 'vanguard account number [key]'),
+            ('e-trade account id ET12345678', 'e-trade account id [key]'),
+            ('robinhood account number RH12345678', 'robinhood account number [key]'),
+            ('interactive brokers account id IB12345678', 'interactive brokers account id [key]'),
+            ('degiro account number DG12345678', 'degiro account number [key]'),
+            ('hargreaves lansdown account id HL12345678', 'hargreaves lansdown account id [key]'),
+            ('aj bell account number AJ12345678', 'aj bell account number [key]'),
+            ('trading212 account id T212345678', 'trading212 account id [key]'),
+            ('etoro account number EO12345678', 'etoro account number [key]'),
+            ('depository participant id DP12345678', 'depository participant id [key]'),
+            ('depository participant number 12345678', 'depository participant number [key]'),
+            ('beneficial owner id BO1234567890123456', 'beneficial owner id [key]'),
+            ('beneficial owner number BO12345678', 'beneficial owner number [key]'),
+            ('mutual fund folio number MF12345678', 'mutual fund folio number [key]'),
+            ('mutual fund folio 12345678', 'mutual fund folio [key]'),
+            ('mutual fund account number MF12345678', 'mutual fund account number [key]'),
+            ('investment portfolio number IP12345678', 'investment portfolio number [key]'),
+            ('investment portfolio id 12345678', 'investment portfolio id [key]'),
+            ('share certificate number SH12345678', 'share certificate number [key]'),
+            ('stock certificate id SC12345678', 'stock certificate id [key]'),
+            ('contract note number CN12345678', 'contract note number [key]'),
+            ('brokerage id BR12345678', 'brokerage id [key]'),
+            ('brokerage number 12345678', 'brokerage number [key]'),
+            ('portfolio id PO12345678', 'portfolio id [key]'),
+            ('portfolio number 12345678', 'portfolio number [key]'),
+            ('portfolio reference PF12345678', 'portfolio reference [key]'),
+            ('demat id DM12345678', 'demat id [key]'),
+            ('demat number 1234567890123456', 'demat number [key]'),
+            ('shareholder reference number SR12345678', 'shareholder reference number [key]'),
+            ('shareholder id SH12345678', 'shareholder id [key]'),
+            ('shareholder number 12345678', 'shareholder number [key]'),
+            ('investor id IV12345678', 'investor id [key]'),
+            ('investor number 12345678', 'investor number [key]'),
+            ('unitholder id UH12345678', 'unitholder id [key]'),
+            ('unit holder number 12345678', 'unit holder number [key]'),
+            ('margin id MA12345678', 'margin id [key]'),
+            ('custody id CU12345678', 'custody id [key]'),
+            ('clearing number CL12345678', 'clearing number [key]'),
+            ('trading id TR12345678', 'trading id [key]'),
+            ('investment id IN12345678', 'investment id [key]'),
+            ('broker id BK12345678', 'broker id [key]'),
+            ('broker number 12345678', 'broker number [key]'),
+            ('brokerage_account_number=12345678', 'brokerage_account_number=[key]'),
+            ('brokerageAccountNumber: 12345678', 'brokerageAccountNumber: [key]'),
+            ('investmentAccountId: IN12345678', 'investmentAccountId: [key]'),
+            ('"demat account number": "1234567890123456"', '"demat account number": "[key]"'),
+            ('brokerage-account-number BR12345678', 'brokerage-account-number [key]'),
+            ('Brokerage Account Number 12345678', 'Brokerage Account Number [key]'),
+            ('brokerage account number 1234567d', 'brokerage account number [key]'),
+            ('brokerage account number ****-****-5678', 'brokerage account number [key]'),
+            ('brokerage account number **** **** 5678', 'brokerage account number [key]'),
+            ('investment account id xx-xx-1234567', 'investment account id [key]'),
+            ('trading account number ****67890', 'trading account number [key]'),
+            ('brokerage account number 12345678.', 'brokerage account number [key].'),
+            ('brokerage account number 12345678, demat id DM12345678, portfolio id PO12345678', 'brokerage account number [key], demat id [key], portfolio id [key]'),
+            ('brokerage account number 1234 5678 9012', 'brokerage account number [key]'),
+            ('investment account number ab12 cd34 ef56', 'investment account number [key]'),
+            ('investment account number AB12-CD34-EF56', 'investment account number [key]'),
+            ('brokerage account number 12345678?ref=abc123', 'brokerage account number [key]'),
+            ('brokerage account number 12345678&ref=abc123', 'brokerage account number [key]'),
+            ('brokerage account number https://example.com/account?id=12345678', 'brokerage account number [url]'),
+            ('brokerage account number john.doe@example.com', 'brokerage account number [address]'),
+            ('brokerage account number www.example.com/account?id=12345678', 'brokerage account number [key]'),
+            ("my brokerage account's number is 12345678", "my brokerage account's number is [key]"),
+            ("my portfolio's id is PO12345678", "my portfolio's id is [key]"),
+            ('my investment account’s number is IN12345678', 'my investment account’s number is [key]'),
+            ('brokerage fee 12345678', 'brokerage fee 12345678'),
+            ('brokerage fee is 12345678', 'brokerage fee is 12345678'),
+            ('brokerage commission 12345678', 'brokerage commission 12345678'),
+            ('investment return 12345678', 'investment return 12345678'),
+            ('investment price 12345678', 'investment price 12345678'),
+            ('investment amount 12345678', 'investment amount 12345678'),
+            ('trading profit 12345678', 'trading profit 12345678'),
+            ('trading loss 12345678', 'trading loss 12345678'),
+            ('portfolio value 12345678', 'portfolio value 12345678'),
+            ('portfolio return 12345678', 'portfolio return 12345678'),
+            ('margin call 12345678', 'margin call 12345678'),
+            ('brokerage account balance 12345678', 'brokerage account balance 12345678'),
+            ('investment account balance 12345678', 'investment account balance 12345678'),
+            ('trading account balance 12345678', 'trading account balance 12345678'),
+            ('shareholder count 12345678', 'shareholder count 12345678'),
+            ('investor count 12345678', 'investor count 12345678'),
+            ('stock price 12345678', 'stock price 12345678'),
+            ('share price 12345678', 'share price 12345678'),
+            ('my portfolio is 12345678', 'my portfolio is 12345678'),
+            ('my investment is 12345678', 'my investment is 12345678'),
+            ('brokerage is pending', 'brokerage is pending'),
+            ('brokerage account is pending', 'brokerage account is pending'),
+            ('brokerage account number 2026', 'brokerage account number 2026'),
+            ('brokerage account number 2026-01-01', 'brokerage account number 2026-01-01'),
+            ('brokerage account number 01/01/2026', 'brokerage account number 01/01/2026'),
+            ('account number AC12345678', 'account number AC12345678'),
+            ('client number CL12345678', 'client number CL12345678'),
+            ('customer number CU12345678', 'customer number CU12345678'),
+            ('brokerageaccountant number 12345678', 'brokerageaccountant number 12345678'),
+            ('investmentbanker id 12345678', 'investmentbanker id 12345678'),
+            ('the brokerage letter came today', 'the brokerage letter came today'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):

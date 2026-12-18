@@ -48,6 +48,218 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Brokerage and investment account
+#: identifiers, one table for the
+#: whole family instead of one
+#: pattern per spelling. scrub.py is
+#: frozen, and none of these shapes
+#: reaches its key-like screen: a
+#: brokerage, investment, trading,
+#: demat, margin or custody account
+#: number, a shareholder reference
+#: or a portfolio id is a short run
+#: of letters, digits, hyphens and
+#: spaces, so the number a broker's
+#: portal, a statement or a support
+#: desk asks for, and the handle one
+#: person's holdings are filed
+#: under, left my hand whole. Each
+#: row is a name, its pattern and
+#: the check its value must pass; a
+#: labelled row keeps its label
+#: ("brokerage account number
+#: [key]") and takes only the
+#: value, because the label is the
+#: context a bare shape lacks: on
+#: its own an account number is
+#: just a run of digits, so there
+#: is no bare row (a bank account
+#: is the bank family's, a loan
+#: account the loan family's, a
+#: pension the benefit family's). A
+#: brokerage fee, an investment
+#: return and a portfolio value are
+#: not identifiers and stay. A
+#: masked value ("****-****-5678")
+#: is taken too, so the visible
+#: tail does not leave standing,
+#: and a query tail glued to a
+#: value goes with it, so no tail
+#: is left.
+
+def _is_investment_identifier(value: str) -> bool:
+    # A brokerage or investment
+    # identifier carries a digit and
+    # is at least five characters of
+    # it (a masked tail counts its
+    # mask); a word after the label
+    # ("brokerage account is
+    # pending"), a bare year, a
+    # date and a clock are not one,
+    # and a URL or an address after a
+    # label is left for scrub to take
+    # whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL whole
+        # but leaves a bare www. host, so
+        # I take that one here, query
+        # tail and all.
+        return True
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
+
+
+_INVESTMENT_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|(?:(?:[*\u2022]{2,}|[xX]{2,})[- ]?){1,3}"
+              r"[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time, each
+# with a single run of spaces, so a
+# long blank after a label cannot
+# backtrack through nested repeats:
+# the word "is", a colon or equals
+# (with the quotes of a pasted JSON
+# pair), or plain spaces.
+_INVESTMENT_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label ("my
+# brokerage account's number is
+# ...") is part
+# of the label, not of the value.
+_INVESTMENT_POSS = r"(?:['\u2019]s)?"
+# The account, id or number word
+# after the name is what tells a
+# brokerage account number from a
+# brokerage fee or an investment
+# return, so every row asks for
+# one, or for the compound that
+# names the identifier itself.
+_INVESTMENT_SUFFIX = (
+    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code)(?![a-z])){0,2}")
+_INVESTMENT_SUFFIX1 = _INVESTMENT_SUFFIX.replace("{0,2}", "{1,3}")
+_INVESTMENT_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon,
+        # an equals, the word "is", or
+        # the quotes of a pasted JSON
+        # pair, and the label may be
+        # spaced, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so
+        # an email after a label still
+        # leaves whole as "[address]"
+        # with its local part intact,
+        # and a spaced or hyphenated
+        # value's groups each carry a
+        # digit, so the words after it
+        # stay. The accounts first: a
+        # brokerage, investment,
+        # trading, securities, margin,
+        # custody, clearing, futures,
+        # options, cfd, stock, demat,
+        # isa, ira, roth ira, 401k,
+        # share dealing, spread
+        # betting, client money or
+        # broker account, and a named
+        # broker's account.
+        ("brokerage or investment account",
+         r"\b((?:(?i:brokerage|investment|trading"
+         r"|securities|margin|custody|clearing"
+         r"|futures|options|cfd|stock|demat|isa"
+         r"|roth[\s_-]?ira|ira|401\(?k\)?"
+         r"|share[\s_-]?dealing"
+         r"|spread[\s_-]?betting"
+         r"|client[\s_-]?money|broker"
+         r"|fidelity|charles[\s_-]?schwab|schwab"
+         r"|vanguard|e[\s_-]?trade|robinhood"
+         r"|interactive[\s_-]?brokers|degiro"
+         r"|hargreaves[\s_-]?lansdown"
+         r"|aj[\s_-]?bell|trading212|etoro)"
+         r"[\s_-]?(?i:account)"
+         r")"
+         + _INVESTMENT_POSS + _INVESTMENT_SUFFIX
+         + _INVESTMENT_SEP + r")"
+         + _INVESTMENT_VALUE,
+         _is_investment_identifier),
+        # The compounds that name the
+        # identifier itself: a
+        # depository participant, a
+        # beneficial owner, a mutual
+        # fund folio or account, an
+        # investment portfolio, a share
+        # or stock certificate and a
+        # contract note.
+        ("investment holding",
+         r"\b((?:(?i:depository)[\s_-]?(?i:participant)"
+         r"|(?i:beneficial)[\s_-]?(?i:owner)"
+         r"|(?i:mutual)[\s_-]?(?i:fund)"
+         r"[\s_-]?(?i:folio|account)"
+         r"|(?i:investment)[\s_-]?(?i:portfolio)"
+         r"|(?:(?i:share|stock)[\s_-]?(?i:certificate))"
+         r"|(?i:contract)[\s_-]?(?i:note)"
+         r")"
+         + _INVESTMENT_POSS + _INVESTMENT_SUFFIX
+         + _INVESTMENT_SEP + r")"
+         + _INVESTMENT_VALUE,
+         _is_investment_identifier),
+        # The bare nouns need their id
+        # or number word: "my
+        # portfolio is 12345678" is a
+        # value, not an account, and a
+        # brokerage fee is not a
+        # brokerage id, so this row
+        # asks for one: a brokerage,
+        # portfolio, demat, shareholder,
+        # investor, unitholder, unit
+        # holder, margin, custody,
+        # clearing, trading, investment
+        # or broker id, number or
+        # reference.
+        ("brokerage or investment identifier",
+         r"\b((?i:brokerage|portfolio|demat"
+         r"|shareholder|investor|unitholder"
+         r"|unit[\s_-]?holder|margin|custody"
+         r"|clearing|trading|investment|broker)"
+         + _INVESTMENT_POSS + _INVESTMENT_SUFFIX1
+         + _INVESTMENT_SEP + r")"
+         + _INVESTMENT_VALUE,
+         _is_investment_identifier),
+    )
+)
+
+
+def _take_investment_identifiers(line: str) -> str:
+    """LINE with every brokerage and
+    investment account identifier in
+    _INVESTMENT_IDENTIFIERS taken
+    out, before scrub runs."""
+    for _name, pattern, check in _INVESTMENT_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +325,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_investment_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
