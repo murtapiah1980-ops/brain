@@ -108,6 +108,25 @@ def _is_school_identifier(value: str) -> bool:
         # one here, query tail and
         # all.
         return True
+    # A whole hardware address after a
+    # label is one value, letters-only
+    # pairs and all: taking only its
+    # digit-bearing prefix would split
+    # it before the MAC pass below can
+    # see it whole. A long hyphenated
+    # token is one value too, however
+    # far past the usual cap it runs:
+    # taking only its head would leave
+    # a suffix too short for scrub's
+    # key screen.
+    if re.fullmatch(
+            r"[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}",
+            head):
+        return True
+    if re.fullmatch(
+            r"[A-Za-z0-9]{2,}-[A-Za-z0-9]{20,}"
+            r"(?:-[A-Za-z0-9]+)*", head):
+        return any(ch.isdigit() for ch in head)
     compact = [ch for ch in head if ch.isalnum()]
     masked = any(ch in "*\u2022" for ch in head)
     # An uppercase letters-only first
@@ -158,17 +177,26 @@ def _is_school_identifier(value: str) -> bool:
 # leaves "-and-then" standing), but a
 # hyphen into an address or a URL is.
 # A query tail glued to the value goes
-# with it however long it runs, so a
-# long tail cannot disable the masking.
+# with it however long it runs, slash
+# in its value and all, so a tail
+# cannot disable the masking. A dot
+# before a colon is a scheme ending
+# in a dot ("abc123.://..."), not a
+# sentence ending, so the dot guard
+# refuses that too and scrub takes
+# the URL whole.
 _SCHOOL_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]*"
               r"|[*\u2022]{2,}(?:[- ][*\u2022]{2,}){0,2}"
               r"[- ][A-Za-z0-9]{3,}"
               r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
               r"[- ][A-Za-z0-9]{3,}"
               r"|[*\u2022]{2,}[A-Za-z0-9]{3,}"
+              r"|[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}"
+              r"|[A-Za-z0-9]{2,}-[A-Za-z0-9]{20,}"
+              r"(?:-[A-Za-z0-9]+)*"
               r"|(?:[A-Z]{1,6}"
               r"|(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,}){1,5}"
+              r"(?:[ -](?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,}){1,5}"
               r"|(?:[A-Z]{1,6}"
               r"|(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,})"
               r"(?:[-_/:](?=[A-Za-z0-9]*\d)"
@@ -178,11 +206,12 @@ _SCHOOL_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]*"
               r"(?:\.(?=[A-Za-z0-9]*\d)"
               r"[A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9]{2,})"
-              r"(?:[?&][A-Za-z0-9=&%._~+#-]+)?"
+              r"(?:[?&][A-Za-z0-9=&%._~+#/-]+)?"
               r"(?![A-Za-z0-9:/@_?&=%+~#])"
               r"(?!\-[\w.%+\-]*@)"
               r"(?!\-[A-Za-z0-9+.\-]*://)"
-              r"(?!\.[A-Za-z0-9@._%+\-])")
+              r"(?!\.[A-Za-z0-9@._%+\-])"
+              r"(?!\.://)")
 # One separator shape at a time, each
 # with a single run of spaces, so a
 # long blank after a label cannot
