@@ -51,11 +51,27 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
-#: A Bosnian Gauss-Kruger coordinate: a zone 5-7 easting, then a
-#: northing of roughly 4600-5099 km, at metre precision or with decimals.
-#: No URL, email, IP or key-like run matches it, so a location
-#: was left whole.
-_BOSNIAN_GK = re.compile(r"(?<![\d.])(?:[5-7][3-7]\d{5})(?:\.\d+)?(?:\s*[,，;]\s*|\s+)(?:(?:4[6-9]\d{5})|(?:50\d{5}))(?:\.\d+)?(?:@[\w.-]+\.[^\W\d_]{2,})?(?!\d|\.\d)")
+#: A Bosnian Gauss-Kruger coordinate: a zone 5-7 easting (or the
+#: six-digit form with the zone digit dropped), then a northing of
+#: roughly 4600-5099 km, at metre precision or with a dot or comma
+#: decimal. No URL, email, IP or key-like run matches it, so a location
+#: was left whole. A pair joined by bare whitespace needs a decimal on
+#: at least one side, so two in-range integer numbers in ordinary prose
+#: (an order number by an invoice number) stay; an integer pair needs
+#: an explicit separator (comma, semicolon, fullwidth comma or slash).
+#: A single letter glued to either end (an axis label, say) goes with
+#: it rather than being left behind.
+_BOSNIAN_GK = re.compile(
+    r"(?<![\w.])(?:[Ee]\s*:\s*|[Ee]\s+|[^\W\d_])?(?:"
+    r"(?:[5-7][3-7]\d{5}|[3-7]\d{5}),\d+(?:\s*[,，;/]\s*|\s+)"
+    r"(?:[Nn]\s*:\s*|[Nn]\s+|[^\W\d_])?(?:4[6-9]\d{5}|50\d{5})(?:[.,]\d+)?|"
+    r"(?:[5-7][3-7]\d{5}|[3-7]\d{5})\.\d+(?:\s*[,，;/]\s*|\s+)"
+    r"(?:[Nn]\s*:\s*|[Nn]\s+|[^\W\d_])?(?:4[6-9]\d{5}|50\d{5})(?:[.,]\d+)?|"
+    r"(?:[5-7][3-7]\d{5}|[3-7]\d{5})\s*[,，;/]\s*"
+    r"(?:[Nn]\s*:\s*|[Nn]\s+|[^\W\d_])?(?:4[6-9]\d{5}|50\d{5})(?:[.,]\d+)?|"
+    r"(?:[5-7][3-7]\d{5}|[3-7]\d{5})\s+"
+    r"(?:[Nn]\s*:\s*|[Nn]\s+|[^\W\d_])?(?:4[6-9]\d{5}|50\d{5})[.,]\d+)"
+    r"(?:@[\w.-]+\.[^\W\d_]{2,}|[^\W\d_](?!\w))?(?![\w]|\.\d|,\d)")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.

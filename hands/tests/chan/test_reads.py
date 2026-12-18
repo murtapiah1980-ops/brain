@@ -54,6 +54,60 @@ class PlainTextTest(Scratch):
             reads.plain("meet at 6543210.12 , 4854321.87 ok"),
             "meet at [address] ok")
         self.assertEqual(
+            reads.plain("meet at 543210, 4854321 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 543210.12 4854321.87 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6543210,12, 4854321,87 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6543210,12; 4854321,87 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 543210,12, 4854321,87 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6543210 / 4854321 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at E6543210, N4854321 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at E: 6543210, N: 4854321 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at x6543210, 4854321 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6543210, 4854321x ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 6543210 4854321.87 ok"),
+            "meet at [address] ok")
+        # Controls: an in-range integer pair joined only by whitespace
+        # is ordinary prose, and out-of-zone, out-of-range and reversed
+        # pairs are not this coordinate.
+        self.assertEqual(
+            reads.plain("order 6543210 4854321 paid"),
+            "order 6543210 4854321 paid")
+        self.assertEqual(
+            reads.plain("order 543210 4854321 paid"),
+            "order 543210 4854321 paid")
+        self.assertEqual(
+            reads.plain("see 4543210, 4854321 ok"),
+            "see 4543210, 4854321 ok")
+        self.assertEqual(
+            reads.plain("see 6543210, 5154321 ok"),
+            "see 6543210, 5154321 ok")
+        self.assertEqual(
+            reads.plain("see 6543210, 4554321 ok"),
+            "see 6543210, 4554321 ok")
+        self.assertEqual(
+            reads.plain("see 4854321, 6543210 ok"),
+            "see 4854321, 6543210 ok")
+        self.assertEqual(
             reads.plain("room 14 on floor 4"),
             "room 14 on floor 4")
         self.assertEqual(
