@@ -52,9 +52,11 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A New Zealand NZTM2000 (EPSG:2193) coordinate: seven-digit easting,
-#: seven-digit northing, decimals each, comma-separated. No URL, email,
-#: IP or key-like run, so it left my hand whole.
-_NZTM2000 = re.compile(r"(?<![\d.])(?:1\d{6}|20\d{5})\.\d{1,3},(\s*)(?:[45]\d{6}|6[0-2]\d{5})\.\d{1,3}(?!\d|\.\d)(?:@[\w.-]+\.[^\W\d_]{2,}\b)?")
+#: seven-digit northing, comma-separated, decimals optional on either
+#: axis (integer metres are the common quoting, and a precise fix may
+#: carry more than three decimals). No URL, email, IP or key-like run,
+#: so it left my hand whole.
+_NZTM2000 = re.compile(r"(?<![\d.])(?:1\d{6}|20\d{5})(?:\.\d+)?,(\s*)(?:[45]\d{6}|6[0-2]\d{5})(?:\.\d+)?(?!\d|\.\d)(?:@[\w.-]+\.[^\W\d_]{2,}\b)?")
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.

@@ -47,6 +47,37 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("meet at 1748000.45,<br>5428000.45 ok"),
             "meet at [address]\n ok")
+        # Integer metres are the common quoting, and a precise fix may
+        # carry more than three decimals: both are the same location.
+        self.assertEqual(
+            reads.plain("meet at 1748000, 5428000 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 1748000.4567, 5428000.4567 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 1748000, 5428000.45 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("meet at 1748000.45, 5428000 ok"),
+            "meet at [address] ok")
+        self.assertEqual(
+            reads.plain("1748000,5428000@example.com"),
+            "[address]")
+        self.assertEqual(
+            reads.plain("meet at 1748000,<br>5428000 ok"),
+            "meet at [address]\n ok")
+        # Positive controls: pairs outside the NZTM2000 ranges, and
+        # longer digit runs, are ordinary numbers and stay.
+        self.assertEqual(
+            reads.plain("counts 1748000, 3428000 ok"),
+            "counts 1748000, 3428000 ok")
+        self.assertEqual(
+            reads.plain("counts 2748000, 5428000 ok"),
+            "counts 2748000, 5428000 ok")
+        self.assertEqual(
+            reads.plain("ids 17480001, 54280001 ok"),
+            "ids 17480001, 54280001 ok")
 
     def test_a_malformed_domain_is_still_taken_out(self):
         # Everything the ASCII pattern took out must still go: a missed
