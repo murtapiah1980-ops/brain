@@ -81,7 +81,12 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: so the visible tail does not leave
 #: standing, and a query tail glued to
 #: a value, however long, goes with it,
-#: so no tail is left.
+#: so no tail is left. I screen the
+#: text as it read before this table
+#: took anything out, so taking an
+#: identifier (and any held term in
+#: its query tail) out can never
+#: change whether a post is dropped.
 
 def _is_funeral_identifier(value: str) -> bool:
     # A funeral, burial or cremation
@@ -376,13 +381,29 @@ class _Text(html.parser.HTMLParser):
 def plain(value: Any) -> str:
     """A comment as plain text: no reply links, no addresses, nothing
     key-like; lines kept, blank runs folded. "" for a non-string."""
+    return _plain(value)
+
+
+def _plain(value: Any, *, take_funeral: bool = True) -> str:
+    # take_funeral=False is the screening reading only: the guard and
+    # the slur filter must see a post as they did before a funeral
+    # value (and the query tail glued to it) was taken out for
+    # display, or taking it out would hide their only match and a
+    # post they dropped would leave instead. That reading is never
+    # returned; what leaves is always plain()'s.
     if not isinstance(value, str):
         return ""
     parser = _Text()
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_funeral_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    lines = []
+    for line in text.split("\n"):
+        line = _EMBEDDED.sub("[host]", line)
+        if take_funeral:
+            line = _take_funeral_identifiers(line)
+        lines.append(_MAC.sub("[address]", _IPV6.sub(
+            "[host]", _EMAIL.sub("[address]", scrub(line, 10_000)))))
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
@@ -454,8 +475,16 @@ def _age_hours(at: Any) -> float | None:
 
 def premise(thread: Mapping[str, Any]) -> str:
     """A thread's subject and its first post, on one line, clipped."""
-    subject = plain(thread.get("sub"))
-    body = " / ".join(line for line in plain(thread.get("com")).split("\n") if line)
+    return _premise(thread)
+
+
+def _premise(thread: Mapping[str, Any], *,
+             take_funeral: bool = True) -> str:
+    subject = _plain(thread.get("sub"), take_funeral=take_funeral)
+    body = " / ".join(
+        line for line in _plain(thread.get("com"),
+                                take_funeral=take_funeral).split("\n")
+        if line)
     text = f"{subject}: {body}" if subject and body else subject or body
     return _clip(text, PREMISE_CHARS)
 
@@ -481,11 +510,20 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
         dropped.general += 1
         return None
     text = premise(thread)
+    # I screen the premise as it read before the identifier table
+    # took anything out, so a held term in a query tail the table
+    # removes still drops the premise, exactly as it did before,
+    # even when taking the tail out leaves it under the minimum.
+    # The premise that would leave is screened too, so a held term
+    # the shorter redacted text pulls inside the clip still drops
+    # it; only the redacted premise above can leave.
+    screened = _premise(thread, take_funeral=False)
+    if ((len(screened) >= PREMISE_MIN and hateful(screened))
+            or (len(text) >= PREMISE_MIN and hateful(text))):
+        dropped.screened += 1
+        return None
     if len(text) < PREMISE_MIN:
         dropped.empty += 1
-        return None
-    if hateful(text):
-        dropped.screened += 1
         return None
     replies = thread.get("replies")
     out: Json = {"id": f"chan:{board}:{thread['no']}", "board": board, "no": thread["no"], "premise": text,
@@ -539,7 +577,16 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
         if not text and not subject:
             dropped.empty += 1
             continue
-        if not clean(f"{subject}\n{text}"):
+        # I screen the post as it read before the identifier table
+        # took anything out, clipped the same way, so a held term
+        # in a query tail the table removes still drops the post.
+        # The text that would leave is screened too, so a held
+        # term the shorter redacted text pulls inside the clip
+        # still drops it; only the redacted text above can leave.
+        screened = (
+            f"{_plain(post.get('sub'), take_funeral=False)}\n"
+            f"{_clip(_plain(post.get('com'), take_funeral=False), _TEXT_CHARS)}")
+        if not clean(screened) or not clean(f"{subject}\n{text}"):
             dropped.screened += 1
             continue
         entry: Json = {"no": post_no, "op": resto == 0}

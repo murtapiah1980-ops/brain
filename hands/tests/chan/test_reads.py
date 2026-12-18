@@ -311,6 +311,32 @@ class CatalogTest(Scratch):
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertNotIn("nazi", json.dumps(got))
 
+    def test_taking_a_funeral_identifier_out_never_unscreens_a_premise(self):
+        # I screen the premise as it read before the identifier
+        # table took anything out, so a held term in the query
+        # tail the table removes (after ? or &) still drops the
+        # premise; a funeral identifier with no held term still
+        # leaves, redacted, with its prose standing.
+        self.catalog(
+            "x",
+            op(1, com="funeral arrangement reference FU12345?note=retard "
+                      "and the moon is a hard drive tonight"),
+            op(2, com="grave plot reference FU12345&ref=retard "
+                      "and the moon is a hard drive tonight"),
+            op(3, com="funeral arrangement reference FU12345678 "
+                      "and the moon is a hard drive tonight"),
+            op(4, com="the government is hiding a second moon "
+                      "behind the first one"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [3, 4])
+        self.assertEqual(got["dropped"]["screened"], 2)
+        self.assertEqual(
+            got["threads"][0]["premise"],
+            "funeral arrangement reference [key] "
+            "and the moon is a hard drive tonight")
+        self.assertNotIn("retard", json.dumps(got))
+        self.assertNotIn("FU12345", json.dumps(got))
+
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
         # 2026-11-22: premises were screened by the whole lexicon at its
         # strictest, and the studio's sparks came through thin. Only a slur
@@ -372,6 +398,34 @@ class ThreadTest(Scratch):
         got = reads.thread("x", 7, 20)
         self.assertEqual([p["no"] for p in got["posts"]], [7, 8, 11])
         self.assertEqual(got["dropped"], {"screened": 1, "empty": 1, "pinned": 0, "general": 0})
+
+    def test_taking_a_funeral_identifier_out_never_unscreens_a_post(self):
+        # The same screen as the premise: the post as it read
+        # before the table, so its query tail (after ? or &)
+        # cannot hide a held term from the guard; a funeral
+        # identifier with no held term still leaves, redacted,
+        # with its prose standing.
+        self.thread(
+            "x", 7,
+            op(7, com="funeral arrangement reference FU12345?note=retard "
+                      "and the moon is a hard drive tonight"),
+            {"no": 8, "resto": 7, "time": int(T0),
+             "com": "coroner case reference FU12345&ref=retard "
+                    "and the moon is a hard drive tonight"},
+            {"no": 9, "resto": 7, "time": int(T0),
+             "com": "funeral arrangement reference FU12345678 "
+                    "and the moon is a hard drive tonight"},
+            {"no": 10, "resto": 7, "time": int(T0),
+             "com": "it says buy eggs"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [9, 10])
+        self.assertEqual(got["dropped"]["screened"], 2)
+        self.assertEqual(
+            got["posts"][0]["text"],
+            "funeral arrangement reference [key] "
+            "and the moon is a hard drive tonight")
+        self.assertNotIn("retard", json.dumps(got))
+        self.assertNotIn("FU12345", json.dumps(got))
 
     def test_only_this_threads_numbered_posts_leave_the_hand(self):
         # The catalog already refuses a bool or out-of-range thread number;
