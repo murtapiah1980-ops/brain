@@ -1391,8 +1391,17 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
-post is screened by the guard's lexicon at its strictest
+address and key-like string taken out (`teeny_hands/scrub.py`). A Thai
+UTM coordinate goes too: a six-digit easting and a six- or seven-digit
+northing in Thailand's range, whole metres or decimal, comma- or
+space-separated (a line break between the pair included, since the
+coordinate is taken out on the whole text before lines are scrubbed),
+with the 47P/48P zone designator in front when the poster writes it
+and an attached `@domain` taken with it. A word or key-like run glued
+to either end of the coordinate goes whole with it, so no fragment of
+that token is left under scrub's key-length threshold; ordinary
+numbers and longer digit-only runs stay. Every post
+is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
 (`dropped.screened`). A premise is dropped only for a slur

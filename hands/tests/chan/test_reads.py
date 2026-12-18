@@ -66,9 +66,29 @@ class PlainTextTest(Scratch):
         self.assertEqual(
             reads.plain("meet at 662123.45 1520123.45 ok"),
             "meet at [address] ok")
+        # A key-like token glued to either end goes whole with the
+        # coordinate: taking only the numbers out would leave the
+        # rest of the token under scrub's key-length threshold.
+        self.assertEqual(
+            reads.plain("abcdefghijklmnopqrstuvwxyz662123 1520123"),
+            "[address]")
+        self.assertEqual(
+            reads.plain("662123 1520123abcdefghijklmnopqrstuvwxyz"),
+            "[address]")
+        self.assertEqual(
+            reads.plain(
+                "abcdefghijklmnopqrstuvwxyz47P 662123 1520123"),
+            "[address]")
         self.assertEqual(
             reads.plain("room 8 on floor 8"),
             "room 8 on floor 8")
+        # A longer digit-only run is no coordinate and stays.
+        self.assertEqual(
+            reads.plain("see 1662123 1520123 ok"),
+            "see 1662123 1520123 ok")
+        self.assertEqual(
+            reads.plain("see 662123 15201234 ok"),
+            "see 662123 15201234 ok")
         self.assertEqual(
             reads.plain("see 1.662123.45, 1520123.45 ok"),
             "see 1.662123.45, 1520123.45 ok")
