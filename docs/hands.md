@@ -1398,7 +1398,9 @@ clearing, futures, options, stock, demat, isa, ira or 401k account
 number, a named broker's account number, a depository participant,
 beneficial owner, mutual fund folio, investment portfolio, share
 certificate or contract note identifier, or a portfolio, demat,
-shareholder, investor or unit holder id leaves as `[key]`, from one
+shareholder, investor or unit holder id leaves as `[key]` -- label and
+value may sit on different lines, and an email or a scheme URL after a
+label still leaves whole as `[address]` or `[url]` -- from one
 table in `chan/reads.py`; a brokerage fee, an investment return, a
 portfolio value and a number with no label are not identifiers and
 stay. Every

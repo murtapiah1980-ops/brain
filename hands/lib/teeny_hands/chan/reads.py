@@ -130,10 +130,10 @@ _INVESTMENT_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
               r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
-              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9]{2,}(?:[-_/+][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
-              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,}+)?"
+              r"(?![A-Za-z0-9:/@_?&=%+-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
 # long blank after a label cannot
@@ -169,10 +169,14 @@ _INVESTMENT_IDENTIFIERS = tuple(
         # pair, and the label may be
         # spaced, hyphenated,
         # underscored or camelCase. The
-        # lookahead refuses an "@", so
-        # an email after a label still
+        # lookahead refuses an "@" or a
+        # "+", so an email or a scheme
+        # URL after a label still
         # leaves whole as "[address]"
-        # with its local part intact,
+        # or "[url]" with its local
+        # part or host intact, while a
+        # plus-joined identifier goes
+        # whole,
         # and a spaced or hyphenated
         # value's groups each carry a
         # digit, so the words after it
@@ -252,8 +256,8 @@ _INVESTMENT_IDENTIFIERS = tuple(
 )
 
 
-def _take_investment_identifiers(line: str) -> str:
-    """LINE with every brokerage and
+def _take_investment_identifiers(text: str) -> str:
+    """TEXT with every brokerage and
     investment account identifier in
     _INVESTMENT_IDENTIFIERS taken
     out, before scrub runs."""
@@ -261,8 +265,8 @@ def _take_investment_identifiers(line: str) -> str:
         def out(match: re.Match, check=check) -> str:
             return (match.group(1) + "[key]"
                     if check(match.group(2)) else match.group(0))
-        line = pattern.sub(out, line)
-    return line
+        text = pattern.sub(out, text)
+    return text
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -337,7 +341,19 @@ def plain(value: Any) -> str:
     # ordinary spaces unchecked.
     text = re.sub(r"[^\S\n]+", " ",
                   _REPLY_LINK.sub("", "".join(parser.parts)))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_investment_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    # I screen the whole text before
+    # I split it into lines: a label
+    # and its value may sit on
+    # different lines ("brokerage
+    # account number<br>12345678"),
+    # and screening each line alone
+    # let the number leave whole.
+    # The separator is captured with
+    # the label, so the line break
+    # itself stays where it was.
+    text = _take_investment_identifiers(
+        _EMBEDDED.sub("[host]", text))
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(line, 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
