@@ -123,9 +123,8 @@ def _is_school_identifier(value: str) -> bool:
             r"[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}",
             head):
         return True
-    if re.fullmatch(
-            r"[A-Za-z0-9]{2,}-[A-Za-z0-9]{20,}"
-            r"(?:-[A-Za-z0-9]+)*", head):
+    if (len(head) >= 33 and re.fullmatch(
+            r"[A-Za-z0-9]{2,}(?:-[A-Za-z0-9]+)+", head)):
         return any(ch.isdigit() for ch in head)
     compact = [ch for ch in head if ch.isalnum()]
     masked = any(ch in "*\u2022" for ch in head)
@@ -178,7 +177,7 @@ def _is_school_identifier(value: str) -> bool:
 # hyphen into an address or a URL is.
 # A query tail glued to the value goes
 # with it however long it runs, slash
-# in its value and all, so a tail
+# and colon in its value and all, so a tail
 # cannot disable the masking. A dot
 # before a colon is a scheme ending
 # in a dot ("abc123.://..."), not a
@@ -191,9 +190,9 @@ _SCHOOL_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]*"
               r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
               r"[- ][A-Za-z0-9]{3,}"
               r"|[*\u2022]{2,}[A-Za-z0-9]{3,}"
+              r"|(?=[A-Za-z0-9-]{33,}(?![A-Za-z0-9-]))"
+              r"[A-Za-z0-9]{2,}(?:-[A-Za-z0-9]+)+"
               r"|[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}"
-              r"|[A-Za-z0-9]{2,}-[A-Za-z0-9]{20,}"
-              r"(?:-[A-Za-z0-9]+)*"
               r"|(?:[A-Z]{1,6}"
               r"|(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,})"
               r"(?:[ -](?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,}){1,5}"
@@ -206,7 +205,7 @@ _SCHOOL_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]*"
               r"(?:\.(?=[A-Za-z0-9]*\d)"
               r"[A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9]{2,})"
-              r"(?:[?&][A-Za-z0-9=&%._~+#/-]+)?"
+              r"(?:[?&][A-Za-z0-9=&%._~+#/:-]+)?"
               r"(?![A-Za-z0-9:/@_?&=%+~#])"
               r"(?!\-[\w.%+\-]*@)"
               r"(?!\-[A-Za-z0-9+.\-]*://)"
