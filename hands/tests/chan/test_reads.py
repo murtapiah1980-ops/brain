@@ -207,6 +207,24 @@ class PlainTextTest(Scratch):
              'case number 42 with 2 replies'),
             ('case number 123456 and docket number 654321 ok',
              'case number [address] and docket number [address] ok'),
+            # A spaced identifier takes every group whole:
+            # a hyphenated group after a digit prefix, a
+            # complete mixed code between digit groups and
+            # a long digit group are all part of it, never
+            # a tail left standing behind the first group.
+            ('case number 123456 2026-CR-12345 ok',
+             'case number [address] ok'),
+            ('case number 2026 AB12CD 12345 ok',
+             'case number [address] ok'),
+            ('docket number 123456 1234567890123 ok',
+             'docket number [address] ok'),
+            # Uppercase prose and the next label are not
+            # groups: the count stands, and two labelled
+            # numbers each keep their own label.
+            ('case number 42 WITH 2 replies',
+             'case number 42 WITH 2 replies'),
+            ('case number 123456 CASE ID 654321 ok',
+             'case number [address] CASE ID [address] ok'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 

@@ -97,9 +97,27 @@ def _is_legal_number(value: str) -> bool:
 # leave the identifier standing. A separator trailing
 # the value is punctuation after it, not part of it,
 # and never a reason to refuse the whole match.
-_LEGAL_GROUP = (r"(?:\d{1,12}|[A-Za-z]{1,4}\d{1,6}"
-                r"|\d{1,6}[A-Za-z]{1,4}|[A-Z]{1,4})")
-_LEGAL_VALUE = ("(" + _LEGAL_GROUP + r"(?: " + _LEGAL_GROUP + r")+"
+# A group is complete or it is not a group: a digit run of
+# any length, a mixed letter-and-digit code whole
+# ("AB12CD"), or a hyphenated, slashed or coloned token
+# whole ("2026-CR-12345" after a spaced prefix). A short
+# capital code ("CR") may sit between digit-bearing
+# groups, but an uppercase prose word or the next label
+# ("WITH", "CASE ID") never does, so the matcher stops
+# in front of either and each label takes its own.
+_LEGAL_CODE = (r"(?!(?:WITH|AND|THE|FOR|CASE|DOCKET|CAUSE"
+               r"|NUMBER|ID|REF|COURT|LEGAL|WARRANT|SUMMONS"
+               r"|INMATE|PRISONER|OFFENDER|PROBATION|PAROLE"
+               r"|CUSTODY|TRIBUNAL|CITATION|DECREE|JUDGMENT"
+               r"|JUDGEMENT|INDICTMENT|ARBITRATION|LITIGATION)"
+               r"(?![A-Za-z]))[A-Z]{1,4}")
+_LEGAL_GROUP = (r"(?:[A-Za-z0-9]+(?:[-/:][A-Za-z0-9]+)+"
+                r"|(?:[A-Za-z]+\d+|\d+[A-Za-z]+)[A-Za-z0-9]*"
+                r"|\d+)")
+_LEGAL_VALUE = ("((?:"
+                + _LEGAL_CODE + r" )?" + _LEGAL_GROUP
+                + r"(?: (?:"
+                + _LEGAL_CODE + r" )?" + _LEGAL_GROUP + r")+"
                 r"|[A-Za-z0-9][A-Za-z0-9:/-]{4,}[A-Za-z0-9])"
                 r"[:/-]*(?![A-Za-z0-9:/-])")
 # One optional space at a time: _take_legal_identifiers
