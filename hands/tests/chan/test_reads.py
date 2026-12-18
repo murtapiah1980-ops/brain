@@ -183,6 +183,7 @@ class PlainTextTest(Scratch):
             ('water connection permit number WC12345678', 'water connection permit number [key]'),
             ('building control application number BC12345678', 'building control application number [key]'),
             ('building control notice reference BC12345678', 'building control notice reference [key]'),
+            ('building control certificate number BC12345678', 'building control certificate number [key]'),
             ('building warrant number BW12345678', 'building warrant number [key]'),
             ('commencement notice reference CN12345678', 'commencement notice reference [key]'),
             ('completion certificate number CC12345678', 'completion certificate number [key]'),
@@ -208,6 +209,14 @@ class PlainTextTest(Scratch):
             ('building permit number john.doe@example.com', 'building permit number [address]'),
             ('building permit number www.example.com/permit?id=BP12345678', 'building permit number [url]'),
             ('building permit number www.council.example.gov', 'building permit number [url]'),
+            ('building permit number www.example.com/permit#record56789', 'building permit number [url]'),
+            ('building permit number www.example.com/permit?id=BP12345678#record56789 today', 'building permit number [url] today'),
+            ('building permit number 1234 5678 AB12', 'building permit number [key]'),
+            ('building permit number 1234 5678 approved today', 'building permit number [key] approved today'),
+            ('building permit number BP12&nbsp;3456', 'building permit number [key]'),
+            ('building permit number BP12  3456', 'building permit number [key]'),
+            ('building  permit  number  BP12345678', 'building permit number [key]'),
+            ('building permit number ab123+tag@example.com', 'building permit number [address]'),
             ('building permit number https://council.example.gov', 'building permit number [url]'),
             ('planning application number PA12345678&ref=abc123', 'planning application number [key]'),
             ('building price 12345678', 'building price 12345678'),
@@ -228,6 +237,11 @@ class PlainTextTest(Scratch):
             ('building permit 2026', 'building permit 2026'),
             ('building permit number 2026-01-01', 'building permit number 2026-01-01'),
             ('building permit number 01/01/2026', 'building permit number 01/01/2026'),
+            ('building permit number 2026/01/01', 'building permit number 2026/01/01'),
+            ('building permit number 2026.01.01', 'building permit number 2026.01.01'),
+            ('building permit number 2026-01-01?ref=abc123', 'building permit number 2026-01-01?ref=abc123'),
+            ('building permit number 2026-01-01&ref=abc123', 'building permit number 2026-01-01&ref=abc123'),
+            ('building permit number 2026/01/01&ref=abc123', 'building permit number 2026/01/01&ref=abc123'),
             ('permit number PM12345678', 'permit number PM12345678'),
             ('application number AP12345678', 'application number AP12345678'),
             ('certificate number CT12345678', 'certificate number CT12345678'),
@@ -250,7 +264,7 @@ class PlainTextTest(Scratch):
             'building permit number [redacted]')
         self.assertEqual(
             reads.plain('building permit number ' + '123456 ' * 100),
-            'building permit number [key]' + ' 123456' * 95)
+            'building permit number [key]' + ' 123456' * 94)
 
 
 class BoardFenceTest(Scratch):

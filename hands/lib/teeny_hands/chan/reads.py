@@ -99,7 +99,7 @@ def _is_permit_identifier(value: str) -> bool:
     # and a clock are not one, and a
     # URL or an address after a label
     # is left for scrub to take whole.
-    head = value.split("?", 1)[0]
+    head = re.split(r"[?&]", value, 1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -114,10 +114,14 @@ def _is_permit_identifier(value: str) -> bool:
         return True
     compact = [ch for ch in head if ch.isalnum()]
     masked = any(ch in "*\u2022" for ch in head)
-    return ((5 <= len(compact) <= 32
-             or (masked and 3 <= len(compact) <= 32))
+    # Six spaced groups of six run to
+    # 36 characters of identifier, so a
+    # spaced value gets that much room.
+    limit = 36 if " " in head else 32
+    return ((5 <= len(compact) <= limit
+             or (masked and 3 <= len(compact) <= limit))
             and any(ch.isdigit() for ch in compact)
-            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(r"\d{4}[-/.]\d{2}[-/.]\d{2}", head)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
@@ -126,13 +130,13 @@ def _is_permit_identifier(value: str) -> bool:
 _PERMIT_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,10000}"
               r"|(?:[*\u2022]{2,}|[xX]{2,})[- ]?[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
               r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
               r"(?:[?&][A-Za-z0-9=&%._~+-]{1,10000})?"
-              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+              r"(?:#[A-Za-z0-9=&%._~+\-/]{1,10000})?"
+              r"(?![A-Za-z0-9:/@_?&=%+-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
 # long blank after a label cannot
@@ -224,7 +228,8 @@ _PERMIT_IDENTIFIERS = tuple(
         # connection permit beside them,
         # and the certificates and notices
         # the works end with: a building
-        # control application or notice, a
+        # control application, notice or
+        # certificate, a
         # building warrant, a commencement
         # or completion notice, an
         # occupancy or completion
@@ -249,7 +254,7 @@ _PERMIT_IDENTIFIERS = tuple(
          r"|(?i:water)[\s_-]?(?i:connection)"
          r"[\s_-]?(?i:permit|approval)"
          r"|(?i:building)[\s_-]?(?i:control)"
-         r"[\s_-]?(?i:application|approval|notice)"
+         r"[\s_-]?(?i:application|approval|notice|certificate)"
          r"|(?i:building)[\s_-]?(?i:warrant|notice)"
          r"|(?:(?i:commencement|completion)"
          r"[\s_-]?(?i:notice|certificate))"
@@ -364,7 +369,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_permit_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_permit_identifiers(_EMBEDDED.sub("[host]", " ".join(line.split()))), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
