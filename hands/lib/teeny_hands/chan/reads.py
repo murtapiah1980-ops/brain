@@ -128,7 +128,7 @@ _LICENSING_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
               r"|\d{3,6}(?: \d{3,6}){1,4}"
-              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"|[A-Za-z0-9]{2,6}"
               r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
@@ -140,10 +140,12 @@ _LICENSING_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
 # backtrack through nested repeats:
 # the word "is", a colon or equals
 # (with the quotes of a pasted JSON
-# pair), or plain spaces.
-_LICENSING_SEP = (r'(?:\s+(?i:is)\s+["\']?'
-              r'|["\']?\s*[:=]\s*["\']?'
-              r'|\s+["\']?)')
+# pair), or plain spaces, each with an
+# optional opening parenthesis before
+# a parenthesised value.
+_LICENSING_SEP = (r'(?:\s+(?i:is)\s+["\']?\(?'
+              r'|["\']?\s*[:=]\s*["\']?\(?'
+              r'|\s+["\']?\(?)')
 # A possessive on the label is part of
 # the label, not of the value.
 _LICENSING_POSS = r"(?:['\u2019]s)?"
@@ -169,8 +171,10 @@ _LICENSING_IDENTIFIERS = tuple(
         # email after a label still leaves
         # whole as "[address]" with its local
         # part intact, and a spaced or
-        # hyphenated value's groups each carry
-        # a digit, so the words after it stay.
+        # hyphenated value's later groups each
+        # carry a digit (its opening group may
+        # be a letters-only prefix, "LN 123456"),
+        # so the words after it stay.
         # A named scheme or route first: the
         # Licensing Act, a temporary event
         # notice, the late night levy, a house
@@ -243,6 +247,7 @@ _LICENSING_IDENTIFIERS = tuple(
          r"|(?i:market)[\s_-]?(?i:trader)"
          r"(?:[\s_-]?(?i:licence|license|permit))?"
          r"|(?i:scrap)[\s_-]?(?i:metal)"
+         r"(?:[\s_-]?(?i:dealer))?"
          r"[\s_-]?(?i:licence|license)"
          r"|(?i:motor)[\s_-]?(?i:salvage)"
          r"[\s_-]?(?i:licence|license)"
