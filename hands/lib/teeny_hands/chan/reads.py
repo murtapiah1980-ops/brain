@@ -96,7 +96,7 @@ def _is_research_identifier(value: str) -> bool:
     # and a clock are not one, and a
     # URL or an address after a label
     # is left for scrub to take whole.
-    head = value.split("?", 1)[0]
+    head = re.split(r"[?&]", value, 1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -107,13 +107,31 @@ def _is_research_identifier(value: str) -> bool:
         return True
     compact = [ch for ch in head if ch.isalnum()]
     masked = any(ch in "*\u2022" for ch in head)
-    return ((5 <= len(compact) <= 32
-             or (masked and 3 <= len(compact) <= 32))
+    # No upper bound: the label is
+    # the context, and a cap would
+    # leave a long spaced value
+    # standing whole.
+    return ((5 <= len(compact)
+             or (masked and 3 <= len(compact)))
             and any(ch.isdigit() for ch in compact)
             and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
+
+
+def _is_named_research_identifier(value: str) -> bool:
+    # An award label with no number
+    # word ("research grant
+    # RG12345678") names an
+    # identifier only when the value
+    # carries a letter as well as a
+    # digit: a bare run of digits
+    # after it is an amount
+    # ("research grant is 100000
+    # dollars") and stays.
+    return (_is_research_identifier(value)
+            and any(ch.isalpha() for ch in value))
 
 
 # A masked value names each of its
@@ -123,6 +141,21 @@ def _is_research_identifier(value: str) -> bool:
 # stars or blanks cannot backtrack
 # through an optional-separator
 # group.
+# A spaced or hyphenated value's
+# groups each carry a digit, so
+# the words after it stay; the
+# separators may mix ("AB12
+# CD34-EF56", "abc123+def456")
+# and a group may run long
+# ("1234567 8901234"), or the
+# trailing groups would be the
+# part that survives. The end
+# check refuses a "+", so an
+# address ("12345678+@example.com")
+# is never cut in two and scrub
+# takes it whole. A query tail
+# glued to a value, slash and
+# all, goes with it.
 _RESEARCH_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
               r"[- ][A-Za-z0-9]{3,}"
@@ -130,13 +163,13 @@ _RESEARCH_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"[- ][A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
-              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,16})"
+              r"(?:[ +\-](?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{2,16}){1,63}"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
-              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+              r"(?:[?&][A-Za-z0-9=&%._~+/-]++)?"
+              r"(?![A-Za-z0-9:/@_+?&=%-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
 # long blank after a label cannot
@@ -144,9 +177,16 @@ _RESEARCH_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
 # the word "is", a colon or equals
 # (with the quotes of a pasted JSON
 # pair), or plain spaces.
-_RESEARCH_SEP = (r'(?:\s+(?i:is)\s+["\']?'
-              r'|["\']?\s*[:=]\s*["\']?'
-              r'|\s+["\']?)')
+# A "#" glued to the value
+# ("grant #12345678"), an
+# opening bracket ("grant number
+# (12345678)") and a value glued
+# to its suffix word are
+# separators too.
+_RESEARCH_SEP = (r'(?:\s+(?i:is)\s+'
+              r'|["\']?\s*[:=]\s*'
+              r'|\s*#\s*|\s+|)'
+              r'["\']?[\(\[]?\s*')
 # A possessive on the label ("my
 # grant's number is ...") is part
 # of the label, not of the value.
@@ -159,8 +199,27 @@ _RESEARCH_POSS = r"(?:['\u2019]s)?"
 # that names the identifier itself.
 _RESEARCH_SUFFIX = (
     r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
-    r"|ref\.?|code|registration)(?![a-z])){0,2}")
+    r"|ref\.?|code|registration|registry)(?![a-z])){0,2}")
 _RESEARCH_SUFFIX1 = _RESEARCH_SUFFIX.replace("{0,2}", "{1,3}")
+_RESEARCH_AWARD_LABEL = (
+    r"\b((?:(?:(?i:research|travel|equipment"
+    r"|doctoral|postdoctoral|conference"
+    r"|infrastructure)[\s_-]?"
+    r"(?i:grant|fellowship))"
+    r"|(?:(?i:fellowship|studentship"
+    r"|scholarship|bursary)[\s_-]?"
+    r"(?i:award|grant))"
+    r"|(?:(?i:grant|funding)[\s_-]?"
+    r"(?i:award|application|agreement))"
+    r"|(?:(?i:nih|nsf|ukri|erc|epsrc|bbsrc"
+    r"|esrc|nerc|ahrc|stfc"
+    r"|innovate[\s_-]?uk"
+    r"|wellcome(?:[\s_-]?trust)?"
+    r"|horizon[\s_-]?europe"
+    r"|medical[\s_-]?research[\s_-]?council)"
+    r"(?:[\s_-]?(?i:grant|award|funding"
+    r"|project|fellowship))?)"
+    r")")
 _RESEARCH_IDENTIFIERS = tuple(
     (name, re.compile(pattern), check)
     for name, pattern, check in (
@@ -187,28 +246,23 @@ _RESEARCH_IDENTIFIERS = tuple(
         # agreement, and a named
         # funder's grant.
         ("research grant or funding award",
-         r"\b((?:(?:(?i:research|travel|equipment"
-         r"|doctoral|postdoctoral|conference"
-         r"|infrastructure)[\s_-]?"
-         r"(?i:grant|fellowship))"
-         r"|(?:(?i:fellowship|studentship"
-         r"|scholarship|bursary)[\s_-]?"
-         r"(?i:award|grant))"
-         r"|(?:(?i:grant|funding)[\s_-]?"
-         r"(?i:award|application|agreement))"
-         r"|(?:(?i:nih|nsf|ukri|erc|epsrc|bbsrc"
-         r"|esrc|nerc|ahrc|stfc"
-         r"|innovate[\s_-]?uk"
-         r"|wellcome(?:[\s_-]?trust)?"
-         r"|horizon[\s_-]?europe"
-         r"|medical[\s_-]?research[\s_-]?council)"
-         r"(?:[\s_-]?(?i:grant|award|funding"
-         r"|project|fellowship))?)"
-         r")"
-         + _RESEARCH_POSS + _RESEARCH_SUFFIX
+         _RESEARCH_AWARD_LABEL
+         + _RESEARCH_POSS + _RESEARCH_SUFFIX1
          + _RESEARCH_SEP + r")"
          + _RESEARCH_VALUE,
          _is_research_identifier),
+        # The same award label with no
+        # number word names an
+        # identifier only when the
+        # value carries a letter: a
+        # bare run of digits after it
+        # is an amount and stays.
+        ("research grant or funding award named",
+         _RESEARCH_AWARD_LABEL
+         + _RESEARCH_POSS
+         + _RESEARCH_SEP + r")"
+         + _RESEARCH_VALUE,
+         _is_named_research_identifier),
         # The compounds that name the
         # identifier itself: a clinical
         # trial, a trial or study
@@ -225,15 +279,15 @@ _RESEARCH_IDENTIFIERS = tuple(
         ("research study or submission",
          r"\b((?:(?i:clinical)[\s_-]?(?i:trial)"
          r"|(?:(?i:trial|study)[\s_-]?"
-         r"(?i:registration|protocol))"
+         r"(?i:registration|registry|protocol))"
          r"|(?i:research)[\s_-]?"
          r"(?i:protocol|project|study|participant)"
          r"|(?i:study)[\s_-]?(?i:participant)"
          r"|(?i:trial)[\s_-]?(?i:participant)"
          r"|(?:(?i:research)[\s_-]?)?"
          r"(?i:ethics)[\s_-]?"
-         r"(?:(?i:committee)[\s_-]?)?"
-         r"(?i:approval)"
+         r"(?:(?:(?i:committee)[\s_-]?)?"
+         r"(?i:approval)|(?i:committee))"
          r"|(?i:institutional)[\s_-]?"
          r"(?i:review)[\s_-]?(?i:board)"
          r"|(?i:irb)[\s_-]?(?i:approval|protocol)"
@@ -260,7 +314,7 @@ _RESEARCH_IDENTIFIERS = tuple(
         # id, number or reference.
         ("research or funding identifier",
          r"\b((?i:grant|fellowship|studentship"
-         r"|scholarship|bursary|manuscript"
+         r"|scholarship|bursary|manuscript|award|irb"
          r"|researcher|investigator|participant"
          r"|protocol|funder|funding)"
          + _RESEARCH_POSS + _RESEARCH_SUFFIX1
@@ -347,7 +401,14 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_research_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    # Horizontal whitespace folds to
+    # one space first (scrub folds
+    # it too, but only after this
+    # pass), so a spaced identifier
+    # joined by a no-break space or
+    # a tab is taken whole, not
+    # group by group.
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_research_identifiers(_EMBEDDED.sub("[host]", re.sub(r"[^\S\n]+", " ", line))), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

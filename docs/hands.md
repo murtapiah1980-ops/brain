@@ -1395,11 +1395,12 @@ address and key-like string taken out (`teeny_hands/scrub.py`), a
 research or funding identifier among them: a labelled research
 grant, grant or funding award, fellowship, studentship,
 scholarship or bursary award, or a named funder's grant number, a
-clinical trial, trial registration, study protocol, ethics
-approval, institutional review board, research project,
-participant, principal investigator or manuscript submission
-identifier, or a grant, fellowship, manuscript, researcher,
-participant or protocol id leaves as `[key]`, from one table in
+clinical trial, trial registration or registry, study protocol,
+ethics approval or committee, institutional review board or
+irb, research project, participant, principal investigator or
+manuscript submission identifier, or a grant, fellowship,
+manuscript, researcher, participant, award or protocol id
+leaves as `[key]`, from one table in
 `chan/reads.py`; a grant amount, a trial result, a manuscript word
 count and a number with no label are not identifiers and stay.
 Every
