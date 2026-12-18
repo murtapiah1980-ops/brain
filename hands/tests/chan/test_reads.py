@@ -292,6 +292,46 @@ class PlainTextTest(Scratch):
             ('safeguardings reference 12345678', 'safeguardings reference 12345678'),
             ('the care plan came today', 'the care plan came today'),
             ('12345678', '12345678'),
+            # A bare direct payment or
+            # personal budget is an amount
+            # until its marker names it an
+            # account; a bracketed value, a
+            # value on the next line and a
+            # non-breaking space inside a
+            # grouped value are still the
+            # labelled identifier, a mixed
+            # or multiply-masked value goes
+            # whole, a slash-separated
+            # year-first date stays, an
+            # ampersand query tail goes
+            # with its value, and an
+            # address with a plus in it
+            # still leaves whole.
+            ('personal budget: 12500', 'personal budget: 12500'),
+            ('direct payment: 12500', 'direct payment: 12500'),
+            ('personal health budget: 12500', 'personal health budget: 12500'),
+            ('personal budget reference: 12500', 'personal budget reference: [key]'),
+            ('direct payment account number: 12500', 'direct payment account number: [key]'),
+            ('direct payment account: 12500', 'direct payment account: [key]'),
+            ('safeguarding reference (SG12345678)', 'safeguarding reference ([key])'),
+            ('care plan reference (12345678)', 'care plan reference ([key])'),
+            ('safeguarding reference [SG12345678]', 'safeguarding reference [[key]]'),
+            ('safeguarding reference: (SG12345678)', 'safeguarding reference: ([key])'),
+            ('care plan ref:<br>123456789', 'care plan ref:\n[key]'),
+            ('safeguarding reference\nSG12345678', 'safeguarding reference\n[key]'),
+            ('my safeguarding is\npending', 'my safeguarding is\npending'),
+            ('care plan reference 1234\u00a05678', 'care plan reference [key]'),
+            ('care plan reference 1234&nbsp;5678', 'care plan reference [key]'),
+            ('care assessment reference 1234 5678 AB90', 'care assessment reference [key]'),
+            ('care assessment reference 1234 5678 AB90 today', 'care assessment reference [key] today'),
+            ('safeguarding reference ****-1234-5678', 'safeguarding reference [key]'),
+            ('safeguarding reference ****-****-1234-5678', 'safeguarding reference [key]'),
+            ('social care id xx-1234-5678', 'social care id [key]'),
+            ('safeguarding reference 2026/01/01', 'safeguarding reference 2026/01/01'),
+            ('safeguarding reference 1234/5678', 'safeguarding reference [key]'),
+            ('safeguarding reference AB123&ref=abcdefghijklmnopqrstuvwxyz', 'safeguarding reference [key]'),
+            ('care plan reference CP12345+@example.org', 'care plan reference [address]'),
+            ('care plan reference CP12345+tag@example.org', 'care plan reference [address]'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 

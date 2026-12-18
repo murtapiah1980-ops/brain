@@ -1404,7 +1404,8 @@ supported living, telecare or reablement reference, or a
 safeguarding, carer, social care, child protection, early help,
 respite, telecare, reablement or fostering id leaves as `[key]`,
 from one table in `chan/reads.py`; a care amount, a safeguarding
-training count, a social care budget and a number with no label are
+training count, a social care budget, a bare direct payment or
+personal budget amount and a number with no label are
 not identifiers and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one

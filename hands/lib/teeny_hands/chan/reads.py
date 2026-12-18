@@ -109,7 +109,12 @@ def _is_social_care_identifier(value: str) -> bool:
     # one, and a URL or an address
     # after a label is left for
     # scrub to take whole.
-    head = value.split("?", 1)[0]
+    # A query tail on either separator
+    # ("?ref=..." or "&ref=...") goes
+    # with the value but does not count
+    # against its length: I validate
+    # only the identifier head.
+    head = re.split(r"[?&]", value, maxsplit=1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -124,7 +129,8 @@ def _is_social_care_identifier(value: str) -> bool:
     return ((5 <= len(compact) <= 32
              or (masked and 3 <= len(compact) <= 32))
             and any(ch.isdigit() for ch in compact)
-            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(
+                r"\d{4}[./-]\d{1,2}[./-]\d{1,2}", head)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
@@ -138,16 +144,34 @@ def _is_social_care_identifier(value: str) -> bool:
 # blanks cannot backtrack
 # through an optional-separator
 # group.
+# A masked value may show more than
+# one visible group ("****-1234-5678"):
+# every group after the mask that
+# carries a digit goes with it, so no
+# visible group is left standing, and
+# the end guard still refuses a
+# partial take. A spaced value is
+# tried as digit-bearing groups
+# before any plainer shape, so a
+# mixed reference ("1234 5678 AB90")
+# is taken whole instead of stopping
+# at its numeric prefix, while an
+# ordinary word after it (no digit)
+# stays.
 _SOCIAL_CARE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
-              r"[- ][A-Za-z0-9]{3,}"
+              r"(?:[- ](?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{3,32}){1,6}"
               r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
-              r"[- ][A-Za-z0-9]{3,}"
-              r"|[*•]{2,}[A-Za-z0-9]{3,}"
-              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"(?:[- ](?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{3,32}){1,6}"
+              r"|[*•]{2,}(?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{3,32}"
+              r"(?:[- ](?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{3,32}){0,5}"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
               r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
               r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
@@ -160,9 +184,23 @@ _SOCIAL_CARE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
 # word "is", a colon or equals
 # (with the quotes of a pasted
 # JSON pair), or plain spaces.
-_SOCIAL_CARE_SEP = (r'(?:\s+(?i:is)\s+["\']?'
-              r'|["\']?\s*[:=]\s*["\']?'
-              r'|\s+["\']?)')
+# The value may sit on the next line
+# ("care plan ref:<br>123456789") or
+# in brackets ("safeguarding
+# reference (SG12345678)"): one
+# newline, never a blank line, and
+# one opening bracket kept with the
+# label, so only the value goes.
+# Horizontal whitespace is already
+# normalized to plain spaces by the
+# take below.
+_SOCIAL_CARE_SEP = (
+    r'(?:(?:[ ]+|[ ]*\n[ ]*)(?i:is)'
+    r'(?:[ ]+|[ ]*\n[ ]*)["\']?[\(\[\{]?'
+    r'|["\']?[ ]*[:=](?:[ ]*|[ ]*\n[ ]*)'
+    r'["\']?[\(\[\{]?'
+    r'|(?:[ ]+|[ ]*\n[ ]*)["\']?[\(\[\{]?'
+    r'|[ ]*[\(\[\{])')
 # A possessive on the label ("my
 # care plan's reference is ...")
 # is part of the label, not of
@@ -230,10 +268,25 @@ _SOCIAL_CARE_IDENTIFIERS = tuple(
          r"[\s_-]?(?:42|47|17)(?:[\s_-]?"
          r"(?i:enquiry|inquiry|assessment"
          r"|investigation))?"
+         # A bare direct payment or
+         # personal budget is as often
+         # an amount as an account
+         # ("personal budget: 12500"
+         # stays), so those two ask for
+         # their identifier marker: an
+         # account, or the reference,
+         # number or id word itself.
          r"|(?i:direct)[\s_-]?(?i:payments?)"
-         r"(?:[\s_-]?(?i:account))?"
-         r"|(?i:personal)(?:[\s_-]?(?i:health))?"
+         + _SOCIAL_CARE_POSS
+         + r"(?:[\s_-]?(?i:account)"
+         + _SOCIAL_CARE_POSS + _SOCIAL_CARE_SUFFIX
+         + r"|" + _SOCIAL_CARE_SUFFIX1 + r")"
+         + r"|(?i:personal)(?:[\s_-]?(?i:health))?"
          r"[\s_-]?(?i:budget)"
+         + _SOCIAL_CARE_POSS
+         + r"(?:[\s_-]?(?i:account)"
+         + _SOCIAL_CARE_POSS + _SOCIAL_CARE_SUFFIX
+         + r"|" + _SOCIAL_CARE_SUFFIX1 + r")"
          r"|(?i:individual)[\s_-]?(?i:service)"
          r"[\s_-]?(?i:fund)"
          r"|(?i:care)[\s_-]?(?i:act)"
@@ -471,17 +524,46 @@ _SOCIAL_CARE_IDENTIFIERS = tuple(
 )
 
 
-def _take_social_care_identifiers(line: str) -> str:
-    """LINE with every social care
+def _take_social_care_identifiers(text: str) -> str:
+    """TEXT with every social care
     and safeguarding identifier in
     _SOCIAL_CARE_IDENTIFIERS taken
-    out, before scrub runs."""
+    out, before scrub runs. I run
+    this on the joined text, before
+    plain() splits it into lines, so
+    a label at the end of one line
+    and its value at the start of
+    the next are still tested
+    together."""
+    # A non-breaking space (or a tab)
+    # inside a grouped value is the
+    # same separator as a plain space
+    # once scrub has run, so I
+    # normalize horizontal whitespace
+    # before matching, keeping the
+    # line breaks themselves.
+    text = re.sub(r"[^\S\n]+", " ", text)
     for _name, pattern, check in _SOCIAL_CARE_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
+            # An address after a label
+            # leaves whole for scrub and
+            # _EMAIL to take as
+            # "[address]": if what follows
+            # the value completes an email
+            # ("CP12345+@example.org",
+            # "CP12345+tag@example.org"),
+            # taking only the prefix would
+            # strand the rest where no
+            # later pattern reaches it, so
+            # I leave the whole address
+            # standing for them.
+            if re.match(r"\+[\w.%+-]*@",
+                        match.string[match.end():]):
+                return match.group(0)
             return (match.group(1) + "[key]"
                     if check(match.group(2)) else match.group(0))
-        line = pattern.sub(out, line)
-    return line
+        text = pattern.sub(out, text)
+    return text
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -546,8 +628,10 @@ def plain(value: Any) -> str:
     parser = _Text()
     parser.feed(value)
     parser.close()
-    text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_social_care_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    text = _take_social_care_identifiers(
+        _EMBEDDED.sub("[host]",
+                      _REPLY_LINK.sub("", "".join(parser.parts))))
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(line, 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
