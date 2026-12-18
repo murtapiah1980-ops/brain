@@ -185,6 +185,18 @@ class PlainTextTest(Scratch):
             # many separators sit between them.
             ('case number AB-123456-CD-123456-EF-123456 ok',
              'case number [address] ok'),
+            # Past that cap a labelled value still goes
+            # whole, a single token included: the label
+            # has matched, so refusing it for length
+            # alone would leave the identifier standing.
+            # The slash spelling runs past the old
+            # single-token matcher ceiling as well.
+            ('case number AB123456CD123456EF123456G ok',
+             'case number [address] ok'),
+            ('case number AB/123456/CD/123456/EF/123456/GH/123456/IJ/123456 ok',
+             'case number [address] ok'),
+            ('case number 2026-CR-12345/ ok',
+             'case number [address] ok'),
             ('case number 12 34 ok', 'case number 12 34 ok'),
             # An ordinary word is never a group, and the
             # matcher stops before the next label: prose

@@ -88,16 +88,20 @@ def _is_legal_number(value: str) -> bool:
 # not an identifier, and the matcher stops before the
 # next label instead of swallowing it ("case number
 # 123456 and docket number 654321" is two numbers, and
-# each label takes its own). The single-token form is
-# measured on the same basis as _is_legal_number: up to
-# 24 alphanumeric characters, however many separators
-# sit between them, so the matcher can produce every
-# value the check accepts.
+# each label takes its own). The single-token form has
+# no length ceiling of its own either: a labelled value
+# past the check's cap is taken whole in
+# _take_legal_identifiers, so the matcher must be able
+# to produce it whole, however many separators sit
+# between its characters, rather than refuse it and
+# leave the identifier standing. A separator trailing
+# the value is punctuation after it, not part of it,
+# and never a reason to refuse the whole match.
 _LEGAL_GROUP = (r"(?:\d{1,12}|[A-Za-z]{1,4}\d{1,6}"
                 r"|\d{1,6}[A-Za-z]{1,4}|[A-Z]{1,4})")
 _LEGAL_VALUE = ("(" + _LEGAL_GROUP + r"(?: " + _LEGAL_GROUP + r")+"
-                r"|[A-Za-z0-9][A-Za-z0-9:/-]{4,46}[A-Za-z0-9])"
-                r"(?![A-Za-z0-9:/-])")
+                r"|[A-Za-z0-9][A-Za-z0-9:/-]{4,}[A-Za-z0-9])"
+                r"[:/-]*(?![A-Za-z0-9:/-])")
 # One optional space at a time: _take_legal_identifiers
 # folds each line's whitespace first, so no long run ever
 # reaches this separator to be split among quantifiers.
@@ -179,13 +183,18 @@ def _take_legal_identifiers(line: str) -> str:
                 value = " ".join(groups)
             if not value:
                 return match.group(0)
-            # A grouped number is taken whole however many
-            # groups it runs to: stopping at the check's
-            # length cap would leave its tail standing.
-            grouped = (" " in value and any(ch.isdigit() for ch in value)
-                       and sum(ch.isalnum() for ch in value) > 24)
+            # A labelled number past the check's length
+            # cap is taken whole, grouped or a single
+            # token: the label has already matched, so
+            # refusing it for length alone would leave
+            # the whole identifier standing, and stopping
+            # at the cap would leave its tail. A long
+            # word with no digit in it is still prose
+            # and stays, as "pending" does.
+            overlong = (any(ch.isdigit() for ch in value)
+                        and sum(ch.isalnum() for ch in value) > 24)
             return (match.group(1) + "[address]" + tail
-                    if check(value) or grouped else match.group(0))
+                    if check(value) or overlong else match.group(0))
         line = pattern.sub(out, line)
     return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
