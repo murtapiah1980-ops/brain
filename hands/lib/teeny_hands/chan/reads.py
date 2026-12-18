@@ -138,8 +138,8 @@ _CUSTOMS_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"(?: +(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,18}){0,5}"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]+)?"
-              r"(?![A-Za-z0-9:/@_?&=%+-])(?!\.[A-Za-z0-9])")
+              r"(?:[?&][A-Za-z0-9=&%._~+/#?:;@\[\]-]+)?"
+              r"(?![A-Za-z0-9:/@_?&=%+#-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
 # long blank after a label cannot
@@ -328,6 +328,12 @@ _CUSTOMS_IDENTIFIERS = tuple(
 def _take_customs_identifiers(line: str) -> str:
     """LINE with every customs, trade and excise identifier in
     _CUSTOMS_IDENTIFIERS taken out, before scrub runs."""
+    # A nonbreaking space (an HTML entity decoded) or a tab
+    # between a label's words or a value's groups is the space
+    # it stands for: scrub folds it to one only after my table
+    # has read the line, so I read it as one first. Runs keep
+    # their length; only the character changes.
+    line = re.sub(r"[^\S ]", " ", line)
     for _name, pattern, check in _CUSTOMS_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
             return (match.group(1) + "[key]"
