@@ -1397,8 +1397,9 @@ and an order, invoice, receipt, transaction, booking, reservation,
 confirmation, PNR or record-locator, ticket, itinerary, rental-agreement
 or generic reference number behind its label, all leave as `[address]`,
 from one table in `chan/reads.py`; a travel reference of letters alone
-(a six-letter confirmation code) goes too, and the same words with no
-number after them are prose and stay. Masking runs before any clip, so
+(a confirmation code of six to eight letters) or a purely numeric PNR
+goes too, and the same words with no number after them are prose and
+stay. Masking runs before any clip, so
 text a clip admits only because a reference shortened has passed the
 same table; the screens below decide on the text before reference
 masking, so a masked value never hides what it carried from them. Every

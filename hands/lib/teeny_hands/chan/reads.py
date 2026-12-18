@@ -102,11 +102,12 @@ _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral(?:\s+thread)?\s*(?:#\d+)?\s*$|\bth
 _REFERENCE_PROSE = frozenset({
     "unknown", "pending", "missing", "delayed", "cancelled",
     "canceled", "confirmed", "expired", "invalid", "changed",
+    "approved", "accepted", "rejected", "received",
+    "complete", "awaiting", "verified", "assigned",
 })
 
 
 def _reference_value(shortest: int, longest: int = 32,
-                     mixed: bool = False,
                      letters_only: bool = False) -> Any:
     def check(value: str, label: str = "") -> bool:
         compact = [ch for ch in value if ch.isalnum()]
@@ -117,17 +118,23 @@ def _reference_value(shortest: int, longest: int = 32,
                                      value)):
             return False
         if any(ch.isdigit() for ch in compact):
-            return (not mixed
-                    or any(ch.isalpha() for ch in compact))
-        # A travel reference can be letters alone (an airline
-        # confirmation code is six letters), so the digit
-        # requirement cannot stand for those rows. Printed
-        # uppercase is a code whatever separator carried it;
-        # lowercase is a code only behind a label that is not
-        # the word "is", because "booking reference is
-        # pending" and "PNR is unknown" are prose, and a
-        # prose word stays prose behind any label.
-        if not letters_only or not 5 <= len(compact) <= 7:
+            # A digit-bearing value behind its label is the
+            # reference, purely numeric included: a numeric
+            # PNR ("PNR 123456") is no less an address for
+            # holding no letter, and no later row matches
+            # that label to catch it.
+            return True
+        # A travel reference can be letters alone (a
+        # confirmation code of six to eight letters), so the
+        # digit requirement cannot stand for those rows; the
+        # row's own bounds still hold, so a PNR stays five
+        # to seven characters. Printed uppercase is a code
+        # whatever separator carried it; lowercase is a code
+        # only behind a label that is not the word "is",
+        # because "booking reference is pending" and "PNR
+        # is unknown" are prose, and a prose word stays
+        # prose behind any label.
+        if not letters_only or not 5 <= len(compact) <= 8:
             return False
         word = "".join(compact)
         if word.lower() in _REFERENCE_PROSE:
@@ -207,8 +214,7 @@ _REFERENCE_IDENTIFIERS = tuple(
          _reference_label(
              r"pnr|record[\s_-]locator|locator[\s_-]code",
              bare_space=True) + _REFERENCE_VALUE,
-         _reference_value(5, 7, mixed=True,
-                          letters_only=True)),
+         _reference_value(5, 7, letters_only=True)),
         ("confirmation",
          _reference_label(r"confirmation") + _REFERENCE_VALUE,
          _reference_value(6, letters_only=True)),

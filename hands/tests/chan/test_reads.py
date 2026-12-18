@@ -229,6 +229,32 @@ class PlainTextTest(Scratch):
             reads.plain('reservation code ABCDEF ok'), 'reservation code [address] ok')
         self.assertEqual(
             reads.plain('booking reference pending ok'), 'booking reference pending ok')
+        # A purely numeric PNR is still the reference, and a
+        # confirmation code can run to eight letters: neither
+        # shape may stand for holding no letter, or one letter
+        # too many. The letters-only window ends at eight, so
+        # a nine-letter word behind a label is prose, as is an
+        # eight-letter status word.
+        self.assertEqual(
+            reads.plain('PNR 123456 ok'), 'PNR [address] ok')
+        self.assertEqual(
+            reads.plain('pnr: 123456 ok'), 'pnr: [address] ok')
+        self.assertEqual(
+            reads.plain('record locator 123456 ok'), 'record locator [address] ok')
+        self.assertEqual(
+            reads.plain('confirmation code ABCDEFGH ok'), 'confirmation code [address] ok')
+        self.assertEqual(
+            reads.plain('confirmation code abcdefgh ok'), 'confirmation code [address] ok')
+        self.assertEqual(
+            reads.plain('booking reference ABCDEFGH ok'), 'booking reference [address] ok')
+        self.assertEqual(
+            reads.plain('reservation code ABCDEFGH ok'), 'reservation code [address] ok')
+        self.assertEqual(
+            reads.plain('booking reference approved ok'), 'booking reference approved ok')
+        self.assertEqual(
+            reads.plain('confirmation code ABCDEFGHI ok'), 'confirmation code ABCDEFGHI ok')
+        self.assertEqual(
+            reads.plain('PNR 1234 ok'), 'PNR 1234 ok')
         # A slash-delimited reference goes whole, single
         # character components included; a date still stays.
         self.assertEqual(
