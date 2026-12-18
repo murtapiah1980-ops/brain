@@ -157,7 +157,11 @@ def _is_social_care_identifier(value: str) -> bool:
 # is taken whole instead of stopping
 # at its numeric prefix, while an
 # ordinary word after it (no digit)
-# stays.
+# stays. One newline may join the
+# digit-bearing groups of a wrapped
+# value ("SG1234\n5678"), never a
+# blank line, so its visible tail
+# does not stand either.
 _SOCIAL_CARE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
               r"(?:[- ](?=[A-Za-z0-9]*\d)"
@@ -170,7 +174,16 @@ _SOCIAL_CARE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"(?:[- ](?=[A-Za-z0-9]*\d)"
               r"[A-Za-z0-9]{3,32}){0,5}"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"(?:(?: (?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{2,6}){0,3}"
+              r"(?: ?\n ?(?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{2,6}"
+              r"(?: (?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{2,6}){0,2})?"
+              r"| ?\n ?(?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{2,6}"
+              r"(?: (?=[A-Za-z0-9]*\d)"
+              r"[A-Za-z0-9]{2,6}){0,3})"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
@@ -190,7 +203,12 @@ _SOCIAL_CARE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
 # reference (SG12345678)"): one
 # newline, never a blank line, and
 # one opening bracket kept with the
-# label, so only the value goes.
+# label, so only the value goes. A
+# hash ("ref #SG12345678") or a
+# dash ("reference - SG12345678",
+# em dash too) between label and
+# value is kept with the label the
+# same way.
 # Horizontal whitespace is already
 # normalized to plain spaces by the
 # take below.
@@ -199,6 +217,9 @@ _SOCIAL_CARE_SEP = (
     r'(?:[ ]+|[ ]*\n[ ]*)["\']?[\(\[\{]?'
     r'|["\']?[ ]*[:=](?:[ ]*|[ ]*\n[ ]*)'
     r'["\']?[\(\[\{]?'
+    r'|[ ]*#[ ]*["\']?[\(\[\{]?'
+    r'|[ ]+[-\u2014\u2013][ ]*["\']?[\(\[\{]?'
+    r'|[ ]*[-\u2014\u2013][ ]+["\']?[\(\[\{]?'
     r'|(?:[ ]+|[ ]*\n[ ]*)["\']?[\(\[\{]?'
     r'|[ ]*[\(\[\{])')
 # A possessive on the label ("my
