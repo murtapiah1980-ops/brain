@@ -103,6 +103,129 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_domestic_abuse_identifiers_are_taken_out_from_one_table(self):
+        # A domestic abuse referral, a MARAC
+        # case or a refuge placement number
+        # is a short run of letters, digits,
+        # hyphens and spaces, so none of the
+        # family reaches scrub's key-like
+        # screen and the number a domestic
+        # abuse, refuge or IDVA team asks
+        # for first, and the handle one
+        # referral, case or placement is
+        # filed under, left whole. I take
+        # every spelling out from one table;
+        # the label is what tells a real one
+        # from a lookalike -- a domestic
+        # abuse count, a refuge count, the
+        # year of an Act -- which stays
+        # standing. The examples are built,
+        # not anyone's real numbers.
+        for text, expected in (
+            ('domestic abuse act reference DA12345678', 'domestic abuse act reference [key]'),
+            ('domestic abuse protection order reference 12345678', 'domestic abuse protection order reference [key]'),
+            ('domestic abuse protection notice reference DA12345678', 'domestic abuse protection notice reference [key]'),
+            ('non molestation order reference 12345678', 'non molestation order reference [key]'),
+            ('occupation order reference DA12345678', 'occupation order reference [key]'),
+            ('stalking protection order reference 12345678', 'stalking protection order reference [key]'),
+            ('multi agency risk assessment conference reference DA12345678', 'multi agency risk assessment conference reference [key]'),
+            ('marac reference 12345678', 'marac reference [key]'),
+            ('independent domestic violence advocate reference DA12345678', 'independent domestic violence advocate reference [key]'),
+            ('independent domestic violence advisor reference 12345678', 'independent domestic violence advisor reference [key]'),
+            ('idva reference DA12345678', 'idva reference [key]'),
+            ('clare law reference 12345678', 'clare law reference [key]'),
+            ('sanctuary scheme reference DA12345678', 'sanctuary scheme reference [key]'),
+            ('safe accommodation reference 12345678', 'safe accommodation reference [key]'),
+            ('perpetrator programme reference DA12345678', 'perpetrator programme reference [key]'),
+            ('dash risk assessment reference 12345678', 'dash risk assessment reference [key]'),
+            ('domestic abuse referral reference DA12345678', 'domestic abuse referral reference [key]'),
+            ('domestic violence referral reference 12345678', 'domestic violence referral reference [key]'),
+            ('domestic abuse case reference DA12345678', 'domestic abuse case reference [key]'),
+            ('domestic violence case reference 12345678', 'domestic violence case reference [key]'),
+            ('domestic abuse incident reference DA12345678', 'domestic abuse incident reference [key]'),
+            ('domestic incident reference 12345678', 'domestic incident reference [key]'),
+            ('domestic abuse report reference DA12345678', 'domestic abuse report reference [key]'),
+            ('refuge referral reference 12345678', 'refuge referral reference [key]'),
+            ('refuge placement reference DA12345678', 'refuge placement reference [key]'),
+            ('marac referral reference 12345678', 'marac referral reference [key]'),
+            ('marac case reference DA12345678', 'marac case reference [key]'),
+            ('idva referral reference 12345678', 'idva referral reference [key]'),
+            ('idva case reference DA12345678', 'idva case reference [key]'),
+            ('coercive control case reference 12345678', 'coercive control case reference [key]'),
+            ('stalking case reference DA12345678', 'stalking case reference [key]'),
+            ('harassment case reference 12345678', 'harassment case reference [key]'),
+            ('economic abuse case reference DA12345678', 'economic abuse case reference [key]'),
+            ('financial abuse case reference 12345678', 'financial abuse case reference [key]'),
+            ('forced marriage case reference DA12345678', 'forced marriage case reference [key]'),
+            ('honour based abuse case reference 12345678', 'honour based abuse case reference [key]'),
+            ('honor based abuse case reference DA12345678', 'honor based abuse case reference [key]'),
+            ('female genital mutilation case reference 12345678', 'female genital mutilation case reference [key]'),
+            ('intimate partner violence case reference DA12345678', 'intimate partner violence case reference [key]'),
+            ('domestic homicide review reference 12345678', 'domestic homicide review reference [key]'),
+            ('safety plan reference DA12345678', 'safety plan reference [key]'),
+            ('safe house placement reference 12345678', 'safe house placement reference [key]'),
+            ('domestic abuse reference DA12345678', 'domestic abuse reference [key]'),
+            ('domestic violence reference 12345678', 'domestic violence reference [key]'),
+            ('refuge reference DA12345678', 'refuge reference [key]'),
+            ('coercive control reference 12345678', 'coercive control reference [key]'),
+            ('stalking reference DA12345678', 'stalking reference [key]'),
+            ('harassment reference 12345678', 'harassment reference [key]'),
+            ('perpetrator reference DA12345678', 'perpetrator reference [key]'),
+            ('survivor reference 12345678', 'survivor reference [key]'),
+            ('safe house reference DA12345678', 'safe house reference [key]'),
+            ('domestic homicide reference 12345678', 'domestic homicide reference [key]'),
+            ('marac case reference: DA12345678', 'marac case reference: [key]'),
+            ('marac case reference=DA12345678', 'marac case reference=[key]'),
+            ('the marac case reference is DA12345678', 'the marac case reference is [key]'),
+            ('"maracCaseReference": "DA12345678"', '"maracCaseReference": "[key]"'),
+            ('marac_case_reference DA12345678', 'marac_case_reference [key]'),
+            ('marac-case-reference DA12345678', 'marac-case-reference [key]'),
+            ('Marac Case Reference DA12345678', 'Marac Case Reference [key]'),
+            ('marac\tcase\treference DA12345678', 'marac case reference [key]'),
+            ('marac  case  reference   DA12345678', 'marac case reference [key]'),
+            ('marac\xa0case\xa0reference DA12345678', 'marac case reference [key]'),
+            ('marac case reference 1234 5678 9012', 'marac case reference [key]'),
+            ('marac case reference ab12 cd34 ef56', 'marac case reference [key]'),
+            ('marac case reference AB CD1234 EF56', 'marac case reference [key]'),
+            ('marac case reference AB 1234 5678', 'marac case reference [key]'),
+            ('marac case reference DA-1234-5678', 'marac case reference [key]'),
+            ('marac case reference (DA12345678)', 'marac case reference [key]'),
+            ('marac case reference [DA12345678]', 'marac case reference [key]'),
+            ('marac case reference ****-****-5678', 'marac case reference [key]'),
+            ('marac case reference **** **** 5678', 'marac case reference [key]'),
+            ('marac case reference xxxx-xxxx-5678', 'marac case reference [key]'),
+            ('marac case reference DA12345678?ref=abc123', 'marac case reference [key]'),
+            ('marac case reference DA12345678&ref=abc123', 'marac case reference [key]'),
+            ('marac case reference DA12345678?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'marac case reference [key]'),
+            ('marac case reference https://example.com/case?id=12345678', 'marac case reference [url]'),
+            ('marac case reference john.doe@example.com', 'marac case reference [address]'),
+            ('marac case reference www.example.com/case?id=12345678', 'marac case reference [key]'),
+            ('marac case reference www.example.com/case?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'marac case reference [key]'),
+            ("my marac case's reference is DA12345678", "my marac case's reference is [key]"),
+            ('domestic abuse count 12345678', 'domestic abuse count 12345678'),
+            ('refuge count 12345678', 'refuge count 12345678'),
+            ('marac total 123456', 'marac total 123456'),
+            ('domestic abuse act 2021', 'domestic abuse act 2021'),
+            ('domestic violence count 123456', 'domestic violence count 123456'),
+            ('idva total 123456', 'idva total 123456'),
+            ('my refuge is 12345678', 'my refuge is 12345678'),
+            ('domestic abuse is pending', 'domestic abuse is pending'),
+            ('domestic abuse referral is pending', 'domestic abuse referral is pending'),
+            ('domestic abuse referral 2026', 'domestic abuse referral 2026'),
+            ('domestic abuse referral 2026-01-01', 'domestic abuse referral 2026-01-01'),
+            ('domestic abuse referral 2026/01/01', 'domestic abuse referral 2026/01/01'),
+            ('domestic abuse referral 01/01/2026', 'domestic abuse referral 01/01/2026'),
+            ('domestic abuse referral (2026/01/01)', 'domestic abuse referral (2026/01/01)'),
+            ('case number 12345678', 'case number 12345678'),
+            ('safeguarding referral reference 12345678', 'safeguarding referral reference 12345678'),
+            ('victim case reference 12345678', 'victim case reference 12345678'),
+            ('hospital appointment reference 12345678', 'hospital appointment reference 12345678'),
+            ('the idva came today', 'the idva came today'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):

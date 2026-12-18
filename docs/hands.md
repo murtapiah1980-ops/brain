@@ -1391,7 +1391,23 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), a
+domestic abuse identifier among them: a labelled Domestic Abuse
+Act, domestic abuse protection order or notice, non molestation
+order, occupation order, stalking protection order, MARAC, IDVA,
+Clare law, sanctuary scheme, safe accommodation, perpetrator
+programme or DASH risk assessment reference, a domestic abuse or
+domestic violence referral, case, incident or report, a refuge
+referral or placement, a MARAC or IDVA referral or case, a coercive
+control, stalking, harassment, economic abuse, financial abuse,
+forced marriage, honour based abuse, female genital mutilation or
+intimate partner violence case, a domestic homicide review, a safety
+plan, or a domestic abuse, domestic violence, refuge, MARAC, IDVA,
+coercive control, stalking, harassment, perpetrator, survivor, safe
+house, sanctuary scheme or domestic homicide id leaves as `[key]`,
+from one table in `chan/reads.py`; a domestic abuse count, a refuge
+count, the year of an Act and a number with no label are not
+identifiers and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
