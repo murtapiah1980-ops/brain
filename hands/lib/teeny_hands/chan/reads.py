@@ -95,7 +95,7 @@ def _is_agriculture_identifier(value: str, label: str = "",
     # and a clock are not one, and a URL
     # or an address after a label is left
     # for scrub to take whole.
-    head = value.split("?", 1)[0]
+    head = re.split(r"[?&]", value, maxsplit=1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -113,6 +113,16 @@ def _is_agriculture_identifier(value: str, label: str = "",
     # "Countryside" holds no "id" cue.
     cues = {word.lower() for word in re.findall(
         r"[A-Z]+(?![a-z])|[A-Z][a-z]+|[a-z]+", label)}
+    # A compact label glues its suffix to
+    # the name ("farmid", "SFIREFERENCE"),
+    # so a cue the label ends with counts
+    # too; a scheme name merely holding
+    # one inside ("Countryside") does not.
+    compact_label = re.sub(r"[^a-z0-9]", "", label.lower())
+    cues |= {cue for cue in (
+        "number", "no", "id", "reference", "ref", "code",
+        "registration", "agreement", "claim", "customer",
+        "identifier") if compact_label.endswith(cue)}
     if compact and all(ch.isdigit() for ch in compact) and not entry \
             and "#" not in label and not cues & {
                 "number", "no", "id", "reference", "ref", "code",
@@ -153,14 +163,14 @@ _AGRICULTURE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"[- ][A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,12}(?: \d{3,12}){1,}"
-              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12}){1,}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,}){1,}"
+              r"|\d{3,}(?: \d{3,}){1,}"
               r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
               r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
-              r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,12}"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12}){0,}"
-              r"|(?: \d{2,6}){2,})"
+              r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,}"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,}){0,}"
+              r"|(?: \d{2,}){2,})"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
               r"(?:[?&][A-Za-z0-9=&%._~+-]++)?"

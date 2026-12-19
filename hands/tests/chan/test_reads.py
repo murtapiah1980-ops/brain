@@ -457,6 +457,13 @@ class PlainTextTest(Scratch):
             ('sfi agreement reference AG12345 CD67890 EF12345 GH67890 IJ12345 KL67890 ok', 'sfi agreement reference [key] ok'),
             ('sfi agreement reference AG12345678 CD12345678 EF123456789 500 kg', 'sfi agreement reference [key] 500 kg'),
             ('sfi reference 12000', 'sfi reference [key]'),
+            ('farm reference 123456 987654 AB12345', 'farm reference [key]'),
+            ('farm reference 123456 987654 AB12345 500 kg', 'farm reference [key] 500 kg'),
+            ('sfi agreement reference AG1234567890123 CD1234567890123', 'sfi agreement reference [key]'),
+            ('sfi agreement reference AB CD1234567890123', 'sfi agreement reference [key]'),
+            ('farmid 12345678', 'farmid [key]'),
+            ('SFIREFERENCE 12000', 'SFIREFERENCE [key]'),
+            ('sfi agreement AG12345678&ref=' + 'a' * 497, 'sfi agreement [key]'),
             ('licence key ABCD-1234-EFGH-5678?ref=secret123', 'licence key [key]'),
             ('12345678', '12345678'),
         ):
