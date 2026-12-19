@@ -1402,8 +1402,12 @@ special consideration or a review of marking reference, or an
 exam, candidate, assessment, qualification, examiner or
 invigilator id leaves as `[key]`, from one table in
 `chan/reads.py`; an exam score, a candidate count, a
-qualification level and a number with no label are not
-identifiers and stay. address and key-like string taken out (`teeny_hands/scrub.py`), a
+qualification level, a slash score after a bare exam
+result and a number with no label are not identifiers
+and stay; an AQA candidate number, four digits, leaves
+too, and a label inside one uninterrupted token of
+scrub's key-like length leaves with the whole token as
+`[redacted]`, never split. address and key-like string taken out (`teeny_hands/scrub.py`), a
 software licence key among them: a licence, product, activation,
 registration, subscription, CD, game or redeem key or code, behind
 the name it goes by, named after itself or bare in its grouped

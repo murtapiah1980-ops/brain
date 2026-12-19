@@ -86,7 +86,7 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: query tail glued to a value goes
 #: with it, so no tail is left.
 
-def _is_exam_identifier(value: str) -> bool:
+def _is_exam_identifier(value: str, label: str = "") -> bool:
     # An examination or assessment
     # identifier carries a digit and
     # is at least five characters of
@@ -97,7 +97,7 @@ def _is_exam_identifier(value: str) -> bool:
     # not one, and a URL or an
     # address after a label is left
     # for scrub to take whole.
-    head = value.split("?", 1)[0]
+    head = re.split(r"[?&]", value, 1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -106,15 +106,39 @@ def _is_exam_identifier(value: str) -> bool:
         # host, so I take that one
         # here, query tail and all.
         return True
+    if re.fullmatch(r"\d{1,3}/\d{1,3}", head) and not re.search(
+            r"(?i)(?:number|reference|registration|code|id|ref|#)"
+            r"(?![a-z])", label):
+        # A slash fraction after a bare
+        # "exam result" is a score
+        # ("87/100"), not an identifier;
+        # an explicit number, id or
+        # reference word in the label is
+        # what makes that shape one.
+        return False
     compact = [ch for ch in head if ch.isalnum()]
     masked = any(ch in "*\u2022" for ch in head)
     return ((5 <= len(compact) <= 32
              or (masked and 3 <= len(compact) <= 32))
             and any(ch.isdigit() for ch in compact)
-            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", head)
+            and not re.fullmatch(
+                r"\d{4}(?:-\d{2}-\d{2}|/\d{2}/\d{2})", head)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", head)
             and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", head))
+
+
+def _is_aqa_candidate_number(value: str, label: str = "") -> bool:
+    # AQA candidate numbers are four
+    # digits, below the generic
+    # five-character floor; only the
+    # explicit AQA candidate-number
+    # label earns the shorter check,
+    # so a generic four-digit year
+    # after a bare candidate number
+    # still stays standing.
+    return bool(re.fullmatch(
+        r"\d{4}", re.split(r"[?&]", value, 1)[0]))
 
 
 # A masked value names each of its
@@ -131,13 +155,15 @@ _EXAM_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"[- ][A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|\d{3,6}(?: \d{3,6}){1,5}"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
               r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
               r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
-              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+              r"(?![A-Za-z0-9:/@_=%-])"
+              r"(?![?&][A-Za-z0-9=&%._~+-])"
+              r"(?!\.[A-Za-z0-9])")
 # One separator shape at a time,
 # each with a single run of
 # spaces, so a long blank after a
@@ -170,13 +196,30 @@ _EXAM_POSS = r"(?:['\u2019]s)?"
 # every row asks for one, or for
 # the compound that names the
 # identifier itself.
-_EXAM_SUFFIX = (
-    r"(?:[\s_-]?(?i:number|no\.?|#|id|reference"
-    r"|ref\.?|code|registration)(?![a-z])){0,2}")
-_EXAM_SUFFIX1 = _EXAM_SUFFIX.replace("{0,2}", "{1,3}")
+# Only the first suffix word may be
+# glued to the value ("candidate
+# id12345678"); a later one may not,
+# so in "candidate number ID1234"
+# the ID is the start of the value,
+# not another label word leaving a
+# four-digit tail the check refuses.
+_EXAM_SUFFIX_WORD = (r"(?i:number|no\.?|#|id|reference"
+                     r"|ref\.?|code|registration)")
+_EXAM_SUFFIX = (r"(?:[\s_-]?" + _EXAM_SUFFIX_WORD + r"(?![a-z]))?"
+                r"(?:[\s_-]?" + _EXAM_SUFFIX_WORD
+                + r"(?![a-z0-9])){0,1}")
+_EXAM_SUFFIX1 = (r"(?:[\s_-]?" + _EXAM_SUFFIX_WORD + r"(?![a-z]))"
+                 r"(?:[\s_-]?" + _EXAM_SUFFIX_WORD
+                 + r"(?![a-z0-9])){0,2}")
 _EXAM_IDENTIFIERS = tuple(
     (name, re.compile(pattern), check)
     for name, pattern, check in (
+        ("aqa candidate number",
+         r"\b((?i:aqa)[\s_-]?(?i:candidate)"
+         r"(?:[\s_-]?(?i:number|no\.?|#))"
+         + _EXAM_SEP + r")"
+         + _EXAM_VALUE,
+         _is_aqa_candidate_number),
         # The separator may be a colon,
         # an equals, the word "is", or
         # the quotes of a pasted JSON
@@ -280,9 +323,38 @@ def _take_exam_identifiers(line: str) -> str:
     _EXAM_IDENTIFIERS taken out,
     before scrub runs."""
     for _name, pattern, check in _EXAM_IDENTIFIERS:
-        def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
+        # A label inside one uninterrupted
+        # token of scrub's key-like length
+        # is part of that token, not a
+        # labelled identifier standing on
+        # its own: I leave the whole token
+        # for the long-token pass, so
+        # masking only the digits cannot
+        # split it and leave its prefix
+        # standing.
+        spans = [match.span()
+                 for match in _LONG_TOKEN.finditer(line)]
+
+        def out(match: re.Match, check=check, spans=spans) -> str:
+            if any(match.start() < end and start < match.end()
+                   for start, end in spans):
+                return match.group(0)
+            label, value = match.group(1), match.group(2)
+            if check(value, label):
+                return label + "[key]"
+            # A short suffix word glued to a
+            # short tail is the value itself
+            # ("candidate ID1234"), not a
+            # label word: the whole run
+            # passes the check the tail alone
+            # refused, so I take it whole and
+            # keep only the label before it.
+            glued = re.search(r"(?i)(id|ref|code)$", label)
+            if glued and check(glued.group(1) + value, label):
+                return (label[:glued.start()].rstrip(" \t_-")
+                        + " [key]")
+            return match.group(0)
+
         line = pattern.sub(out, line)
     return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
