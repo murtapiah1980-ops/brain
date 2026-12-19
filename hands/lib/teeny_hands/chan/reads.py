@@ -140,7 +140,7 @@ _FORESTRY_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
               r"|\d{3,6}(?: \d{3,6}){1,4}"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,15}"
               r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
               r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
               r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
@@ -579,11 +579,15 @@ def _forestry_quantity(label: str, value: str,
     if re.fullmatch(r"\d+(?:\.\d+)?(?: \d+(?:\.\d+)?)*",
                     value):
         return bool(_FORESTRY_UNIT.match(following))
-    if re.fullmatch(r"\d+(?:\.\d+)?(?:m3|m2|ha|kg|km|cm|mm)",
-                    value, re.IGNORECASE):
-        return True
-    return bool(re.fullmatch(r"\d+m", value)
-                and following[:1] in "\u00b3\u00b2")
+    # A glued unit reads the same as its spaced form
+    # ("12000ft" like "12000 ft", "12000m" anywhere,
+    # not only at the end of the line); the full
+    # match is the trailing boundary, so a longer
+    # identifier tail still masks.
+    return bool(re.fullmatch(
+        r"\d+(?:\.\d+)?(?:m3|m2|ha|kg|km|cm|mm"
+        r"|metres?|meters?|foot|feet|ft|m)",
+        value, re.IGNORECASE))
 
 
 def _forestry_address(value: str) -> bool:
@@ -637,7 +641,13 @@ def _take_forestry_identifiers(line: str) -> str:
                     core = head
                 else:
                     break
-            compact = [ch for ch in core if ch.isalnum()]
+            # Only the identifier head counts towards
+            # the limit: a query tail after "?" or "&"
+            # is replaced with a valid head, but its
+            # letters cannot push a date or a clock
+            # over the limit into [key].
+            head = re.split(r"[?&]", core, maxsplit=1)[0]
+            compact = [ch for ch in head if ch.isalnum()]
             if len(compact) > 32 and any(
                     ch.isdigit() for ch in compact):
                 return label + "[key]" + rest
