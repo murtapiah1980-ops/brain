@@ -449,6 +449,10 @@ class PlainTextTest(Scratch):
             # same number behind an explicit reference word
             # is taken out.
             ('timber sale 12000 m\u00b3', 'timber sale 12000 m\u00b3'),
+            ('timber sale 12000 metres', 'timber sale 12000 metres'),
+            ('timber sale 12000 meter', 'timber sale 12000 meter'),
+            ('tree survey 12000 feet', 'tree survey 12000 feet'),
+            ('tree survey 12000 ft', 'tree survey 12000 ft'),
             ('tree survey 12000 trees', 'tree survey 12000 trees'),
             ('timber sale reference 12000', 'timber sale reference [key]'),
             ('timber sale reference 12000 trees', 'timber sale reference [key] trees'),
@@ -474,6 +478,13 @@ class PlainTextTest(Scratch):
             # its trailing group back and masks the rest.
             ('felling licence reference AAAA11 BBBB22 CCCC33 DDDD44 EEEE55 2026 ok',
              'felling licence reference [key] 2026 ok'),
+            # An overlong identifier run masks whole;
+            # no identifier group is restored.
+            ('felling licence reference AAAA11 BBBB22 CCCC33 DDDD44 EEEE55 FFFF66 ok',
+             'felling licence reference [key] ok'),
+            # A complete labelled software-key span is
+            # not split at a forestry scheme word.
+            ('license key FSC ABC12 DEF34', 'license key [key]'),
             ('tree count 12345678', 'tree count 12345678'),
             ('woodland area 12345678', 'woodland area 12345678'),
             ('timber volume 12345678', 'timber volume 12345678'),

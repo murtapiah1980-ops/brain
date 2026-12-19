@@ -557,7 +557,8 @@ _FORESTRY_UNIT = re.compile(
     r"|cubic\s+(?:metres?|meters?)"
     r"|hectares?|acres?|trees?|saplings?"
     r"|seedlings?|plants?|logs?|stems?"
-    r"|tonnes?|tons?|percent|ha|kg|km|cm|mm|m|%)"
+    r"|tonnes?|tons?|percent|metres?|meters?"
+    r"|foot|feet|ft|ha|kg|km|cm|mm|m|%)"
     r"(?![A-Za-z])", re.IGNORECASE)
 _FORESTRY_EXPLICIT = re.compile(
     r"(?i)(?:number|no\.?|#|id|reference|ref\.?"
@@ -603,10 +604,10 @@ def _take_forestry_identifiers(line: str) -> str:
     _FORESTRY_IDENTIFIERS taken out, before scrub runs. A bare
     www. host after a label leaves as [url], an address after a
     label is left for the address rules and their placeholders,
-    a quantity after a compound label stays, and a spaced value
-    too long for its check gives trailing groups back until the
-    rest passes, so the valid prefix is masked instead of the
-    whole match standing. A query tail glued to the value goes
+    a quantity after a compound label stays, and a spaced
+    identifier run over the length limit is masked whole
+    instead of restoring its last groups; only trailing
+    prose or a year is given back. A query tail glued to the value goes
     with it in every case."""
     for _name, pattern, check in _FORESTRY_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
@@ -622,6 +623,24 @@ def _take_forestry_identifiers(line: str) -> str:
                 return label + value
             if check(value):
                 return label + "[key]"
+            # An identifier-like run over the length
+            # limit is masked whole: trimming it to a
+            # valid prefix would restore its last
+            # identifier groups. Only genuine trailing
+            # prose or a year is given back first.
+            core, rest = value, ""
+            while " " in core:
+                head, _, tail = core.rpartition(" ")
+                if tail.isalpha() or re.fullmatch(
+                        r"(?:19|20)\d{2}", tail):
+                    rest = " " + tail + rest
+                    core = head
+                else:
+                    break
+            compact = [ch for ch in core if ch.isalnum()]
+            if len(compact) > 32 and any(
+                    ch.isdigit() for ch in compact):
+                return label + "[key]" + rest
             rest = ""
             while " " in value and not check(value):
                 cut = value.rfind(" ")
@@ -955,7 +974,8 @@ _LICENCE_KEYS = (
 )
 
 
-def _take_licence_keys(line: str) -> str:
+def _take_licence_keys(line: str,
+                       rows: tuple | None = None) -> str:
     """LINE with every software licence key in it taken
     out, from the one table. I run it before scrub, so a
     grouped key leaves as [key] instead of leaking group
@@ -988,6 +1008,8 @@ def _take_licence_keys(line: str) -> str:
     inside that run does not restart the scan over the
     suffix the first match already covered."""
     for name, pattern, check in _LICENCE_KEYS:
+        if rows is not None and name not in rows:
+            continue
         pieces: list[str] = []
         pos = 0
         for match in pattern.finditer(line):
@@ -1191,18 +1213,23 @@ def _plain(value: Any, screening: bool = False,
                          3 * len(line) + 10)
         else:
             line = _take_emails(_take_urls(line))
-            # The labelled forestry table runs
-            # before the bare software-key
-            # shape, so a reference that also
-            # reads as a grouped key takes its
-            # glued query tail with it; URL
-            # and email masking stay ahead of
-            # both, and a grouped key with no
-            # forestry label still falls to
-            # the licence-key table.
+            # Complete labelled, key-first and
+            # redeem-it software-key spans keep
+            # priority, so forestry cannot split
+            # one at a scheme word inside it; the
+            # labelled forestry table then runs
+            # before the bare software-key shape,
+            # so a reference that also reads as a
+            # grouped key takes its glued query
+            # tail with it. URL and email masking
+            # stay ahead of both.
+            line = _take_licence_keys(
+                line, rows=("labelled", "key-first",
+                            "redeem-it"))
             if forestry:
                 line = _take_forestry_identifiers(line)
-            line = _take_licence_keys(line)
+            line = _take_licence_keys(
+                line, rows=("bare-grouped",))
             line = _take_emails(line, scrub_shape=True)
             line = scrub(_LONG_TOKEN.sub("[redacted]", line),
                          10_000)
