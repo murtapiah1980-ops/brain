@@ -149,13 +149,18 @@ def _is_aqa_candidate_number(value: str, label: str = "") -> bool:
 # stars or blanks cannot backtrack
 # through an optional-separator
 # group. A grouped value is taken
-# whole, however many groups it
-# holds and however wide they are
-# ("1234567 8901234", seven
-# four-digit groups spaced or
-# hyphenated), so the check judges
-# the whole run instead of a
-# prefix whose tail would stand.
+# whole -- eight four-digit groups
+# spaced or hyphenated, a longer
+# underscore group
+# ("AB12345678_CD12345678") -- so
+# the check judges the whole run
+# instead of a prefix whose tail
+# would stand; its thirty-two
+# letter-and-digit limit is what
+# bounds the value, so nine
+# four-digit groups stay standing
+# whole rather than leaving a
+# masked prefix and a tail.
 _EXAM_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"|[*•]{2,}(?:[- ][*•]{2,}){0,7}"
               r"[- ][A-Za-z0-9]{3,}"
@@ -167,8 +172,8 @@ _EXAM_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"|\d{2,8}(?: \d{2,8}){1,15}"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,8})"
               r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,8}){1,15}"
-              r"|[A-Za-z0-9]{2,8}"
-              r"(?:[-_/][A-Za-z0-9]{2,8}){1,15}"
+              r"|[A-Za-z0-9]{2,30}"
+              r"(?:[-_/][A-Za-z0-9]{2,30}){1,15}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
               r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
               r"(?![A-Za-z0-9:/@_=%-])"
@@ -372,6 +377,30 @@ def _take_exam_identifiers(line: str) -> str:
                    for start, end in spans):
                 return match.group(0)
             label, value = match.group(1), match.group(2)
+            glued = re.search(
+                r"(?i)(reference|registration|number"
+                r"|code|ref|id|no\.?)$", label)
+            head = re.split(r"[?&]", value, 1)[0]
+            if (glued and head[:1].isalpha()
+                    and check(glued.group(1) + value, label)):
+                # A suffix word glued straight
+                # to a letter is the start of
+                # the value, not a label word
+                # ("candidate IDAB1234"): the
+                # suffix lookaheads only refuse
+                # a lowercase letter or a digit
+                # after the word, so an
+                # uppercase identifier would
+                # leave its first letters
+                # standing as a label. I take
+                # the whole run and keep only
+                # the label before it. A digit
+                # after the word is the clear
+                # label-and-value spelling
+                # ("candidate id12345678"), so
+                # that label stays.
+                return (label[:glued.start()].rstrip(" \t_-")
+                        + " [key]")
             if check(value, label):
                 return label + "[key]"
             # A short suffix word glued to a
@@ -381,8 +410,20 @@ def _take_exam_identifiers(line: str) -> str:
             # passes the check the tail alone
             # refused, so I take it whole and
             # keep only the label before it.
-            glued = re.search(r"(?i)(id|ref|code)$", label)
-            if glued and check(glued.group(1) + value, label):
+            # Only a short letter-and-digit
+            # tail earns that retry: a date
+            # or a clock after the word
+            # ("candidate id2026-01-01",
+            # "candidate code12:30") was
+            # refused as a date or a clock,
+            # and gluing the word to it must
+            # not talk the check out of that
+            # refusal.
+            if (glued
+                    and glued.group(1).lower()
+                    in ("id", "ref", "code")
+                    and re.fullmatch(r"[A-Za-z0-9]{1,4}", head)
+                    and check(glued.group(1) + value, label)):
                 return (label[:glued.start()].rstrip(" \t_-")
                         + " [key]")
             return match.group(0)
