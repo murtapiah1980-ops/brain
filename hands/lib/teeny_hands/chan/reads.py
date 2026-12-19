@@ -95,7 +95,14 @@ def _is_intellectual_identifier(value: str) -> bool:
     # clock are not one, and a URL or an
     # address after a label is left for
     # scrub to take whole.
-    head = value.split("?", 1)[0]
+    # Either tail form is glued on after
+    # the identifier itself, so the checks
+    # below read the head alone: a long
+    # "&ref=" tail does not push a short
+    # identifier past the length limit,
+    # and a tail after a date does not
+    # hide the date.
+    head = re.split(r"[?&]", value, maxsplit=1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -105,6 +112,29 @@ def _is_intellectual_identifier(value: str) -> bool:
         # one here, query tail and
         # all.
         return True
+    # A complete token scrub (or the
+    # address patterns after it) already
+    # takes whole keeps that marker, not
+    # "[key]": a key-like token, a long
+    # run, a dotted-quad host, a coloned
+    # address or a MAC address. Only a
+    # value none of those reaches is mine
+    # to take here.
+    if (re.fullmatch(
+            r"(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)"
+            r"[-_A-Za-z0-9]{6,}", head)
+            or re.fullmatch(r"[A-Za-z0-9_-]{32,}", head)
+            or re.fullmatch(
+                r"\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?", head)
+            or re.fullmatch(
+                r"[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){7}",
+                head)
+            or re.fullmatch(r"[0-9A-Fa-f:]*::[0-9A-Fa-f:]*",
+                            head)
+            or re.fullmatch(
+                r"[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}",
+                head)):
+        return False
     core = head.strip("()[]")
     compact = [ch for ch in head if ch.isalnum()]
     masked = any(ch in "*\u2022" for ch in head)
@@ -130,17 +160,28 @@ _INTELLECTUAL_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"[- ][A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              # The mixed grouped shape first,
+              # so "1234 5678 AB90" is taken
+              # whole instead of stopping at
+              # its numeric prefix; every group
+              # still carries a digit, so a
+              # word after the groups stays.
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
               r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
-              r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|[\(\[][A-Za-z0-9*•][A-Za-z0-9*•:/.-]{3,30}"
+              r"[A-Za-z0-9*•][\)\]]"
               r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
               r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
               r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
               r"|(?: \d{2,6}){2,5})"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
+              # A glued query tail goes whole,
+              # however long and slashes and
+              # all, to its token boundary; the
+              # prose after a space stays.
+              r"(?:[?&][A-Za-z0-9=&%._~+\-/:@#]*)?"
               r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
@@ -232,7 +273,7 @@ _INTELLECTUAL_IDENTIFIERS = tuple(
          r"(?:[ \t\u00a0_-]+)?(?i:design)"
          r"(?:[ \t\u00a0_-]+)?(?i:right)"
          r"|(?i:plant)(?:[ \t\u00a0_-]+)?(?i:breeders)"
-         r"(?:[ \t\u00a0_-]+)?(?i:rights)"
+         r"(?:['\u2019])?(?:[ \t\u00a0_-]+)?(?i:rights)"
          r"|(?i:plant)(?:[ \t\u00a0_-]+)?(?i:variety)"
          r"(?:[ \t\u00a0_-]+)?(?i:rights)"
          r"|(?i:trade)(?:[ \t\u00a0_-]+)?(?i:mark)"
@@ -416,18 +457,42 @@ _INTELLECTUAL_IDENTIFIERS = tuple(
 )
 
 
-def _take_intellectual_identifiers(line: str) -> str:
+def _take_intellectual_identifiers(
+        line: str) -> tuple[str, list[str], str]:
     """LINE with every intellectual property identifier in
-    _INTELLECTUAL_IDENTIFIERS taken out, before scrub runs."""
+    _INTELLECTUAL_IDENTIFIERS taken out, before scrub runs, and the
+    recognized label runs scrub would otherwise take for a key
+    ("europeanPatentApplicationReference" is 34 characters), held
+    aside under a sentinel the line does not contain so the caller
+    can put them back after scrub. Only a run inside a label the
+    table recognized is held; an unrelated long token still faces
+    scrub whole."""
+    sentinel = "\ue000"
+    while sentinel in line:
+        sentinel += "\ue000"
+    labels: list[str] = []
+
+    def hold(label: str) -> str:
+        def keep(match: re.Match) -> str:
+            labels.append(match.group(0))
+            return f"{sentinel}{len(labels) - 1}\ue001"
+        return re.sub(r"[A-Za-z0-9_-]{32,}", keep, label)
+
     for _name, pattern, check in _INTELLECTUAL_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
+            if check(match.group(2)):
+                return hold(match.group(1)) + "[key]"
+            return hold(match.group(1)) + match.group(2)
         line = pattern.sub(out, line)
-    return line
+    return line, labels, sentinel
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
+#: A scheme URL, scrub's own shape: taken out before the identifier
+#: table runs, with the email above, so a value that is really one
+#: whole address ("12345678+@example.com", "abc12+ssh://...") is
+#: never split at its "+" by a label in front of it.
+_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -481,6 +546,25 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(data)
 
 
+def _plain_line(line: str) -> str:
+    """One line through every screen, in the order that keeps each
+    marker whole: an embedded address, a URL and an email first (so
+    the identifier table never splits one at its "+"), whitespace
+    folded before the table matches (so a grouped identifier spaced
+    with a tab, a non-breaking space or a double space is the same
+    grouped identifier scrub's folding would have left), the table,
+    then scrub, with the recognized labels put back, and the
+    coloned and hardware addresses last."""
+    line = _EMBEDDED.sub("[host]", line)
+    line = _EMAIL.sub("[address]", _URL.sub("[url]", line))
+    line = re.sub(r"\s+", " ", line)
+    line, labels, sentinel = _take_intellectual_identifiers(line)
+    line = scrub(line, 10_000)
+    for index, label in enumerate(labels):
+        line = line.replace(f"{sentinel}{index}\ue001", label)
+    return _MAC.sub("[address]", _IPV6.sub("[host]", line))
+
+
 def plain(value: Any) -> str:
     """A comment as plain text: no reply links, no addresses, nothing
     key-like; lines kept, blank runs folded. "" for a non-string."""
@@ -490,7 +574,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_intellectual_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
+    lines = [_plain_line(line) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

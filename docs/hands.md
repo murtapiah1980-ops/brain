@@ -1415,7 +1415,9 @@ design right, trade secret, trade mark, trademark, copyright,
 inventor or patent id leaves as `[key]`, from one table in
 `chan/reads.py`; a patent count, a trademark count, a copyright
 year, an inventor count and a number with no label are not
-identifiers and stay. Every
+identifiers and stay; a complete key-like token or address after a
+label keeps scrub's own marker instead of `[key]`, and a recognized
+compact label is kept whole. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted
