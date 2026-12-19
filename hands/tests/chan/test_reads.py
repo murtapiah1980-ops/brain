@@ -102,6 +102,165 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
                          "aa:bb-cc:dd-ee:ff")
 
+    def test_licence_keys_are_taken_out_from_one_table(self):
+        # I take a software licence key out whole from one table:
+        # behind its name, grouped or ungrouped, named after
+        # itself, in the redeem-it phrasing, or bare in its
+        # grouped spelling. A lookalike -- the same words with
+        # no key after them, a hyphenated phrase, a date, a
+        # part number -- stays standing. The examples are
+        # built, not anyone's real keys.
+        for text, expected in (
+            ('my licence key is VK7JG-NPHTM-C97JM-9MPGT-3V66T ok', 'my licence key is [key] ok'),
+            ('license key: AAAA1-BBBB2-CCCC3', 'license key: [key]'),
+            ('product key AAAA1-BBBB2-CCCC3-DDDD4 please', 'product key [key] please'),
+            ('activation code: ABC123-DEF456-GHI789', 'activation code: [key]'),
+            ('registration key = AB12-CDE345-FG678', 'registration key = [key]'),
+            ('subscription key AAAA1 BBBB2 CCCC3 done', 'subscription key [key] done'),
+            ('cd key: AAAA1-BBBB2-CCCC3', 'cd key: [key]'),
+            ('game key AAAA1-BBBB2-CCCC3', 'game key [key]'),
+            ('software key: AAAA1-BBBB2-CCCC3', 'software key: [key]'),
+            ('redeem code AAAA1-BBBB2-CCCC3', 'redeem code [key]'),
+            ('redemption code: AAAA1-BBBB2-CCCC3', 'redemption code: [key]'),
+            ('licence code AAAA1-BBBB2-CCCC3', 'licence code [key]'),
+            ('license key ABC123XYZ9 ok', 'license key [key] ok'),
+            ('"license_key": "AAAA1BBBB2CCCC3"', '"license_key": "[key]"'),
+            ('licenseKey=AAAA1BBBB2CCCC3', 'licenseKey=[key]'),
+            ('"product_key": "AAAA1-BBBB2-CCCC3"', '"product_key": "[key]"'),
+            ('activation key 1234-5678-9012', 'activation key [key]'),
+            ('product key is AAAA1BBBB2CCCC3DDDD4', 'product key is [key]'),
+            ('AAAA1-BBBB2-CCCC3 is your product key', '[key] is your product key'),
+            ('VK7JG-NPHTM-C97JM-9MPGT-3V66T is the licence key', '[key] is the licence key'),
+            ('redeem AAAA1-BBBB2-CCCC3 now', 'redeem [key] now'),
+            ('redeem this code AAAA1-BBBB2-CCCC3', 'redeem this code [key]'),
+            ('activate with AAAA1-BBBB2-CCCC3 please', 'activate with [key] please'),
+            ('use the product key AAAA1-BBBB2-CCCC3', 'use the product key [key]'),
+            ('VK7JG-NPHTM-C97JM-9MPGT-3V66T', '[key]'),
+            ('free AAAA1-BBBB2-CCCC3 here', 'free [key] here'),
+            ('AAAA1-BBBB2-CCCC3-DDDD4-EEEE5-FFFF6', '[key]'),
+            ('abc12-def34-ghi56', '[key]'),
+            ('key is AAAA1-BBBB2-CCCC3.', 'key is [key].'),
+            ('(AAAA1-BBBB2-CCCC3)', '([key])'),
+            ('mail AAAA1-BBBB2-CCCC3@example.com ok', 'mail [address] ok'),
+            ('see https://example.com/redeem/AAAA1-BBBB2-CCCC3 ok', 'see [url] ok'),
+            ('the licence key expired yesterday', 'the licence key expired yesterday'),
+            ('my product key is missing', 'my product key is missing'),
+            ('activation key required to continue', 'activation key required to continue'),
+            ('product key features are listed here', 'product key features are listed here'),
+            ('license key management is boring', 'license key management is boring'),
+            ('the key to the city is gold', 'the key to the city is gold'),
+            ('a well-known fact-checker said so', 'a well-known fact-checker said so'),
+            ('state-of-the-art design wins', 'state-of-the-art design wins'),
+            ('meet on 2026-12-17 at noon', 'meet on 2026-12-17 at noon'),
+            ('version 1.2.3 is out', 'version 1.2.3 is out'),
+            ('my mac is aa:bb:cc:dd:ee:ff ok', 'my mac is [address] ok'),
+            ('mac AA-BB-CC-DD-EE-FF here', 'mac [address] here'),
+            ('part ABC-1234-XYZ9 fits', 'part ABC-1234-XYZ9 fits'),
+            ('isbn 978-3-16-148410-0 listed', 'isbn 978-3-16-148410-0 listed'),
+            ('call 555-123-4567 today', 'call 555-123-4567 today'),
+            ('the score was 1234-5678-9012 points', 'the score was 1234-5678-9012 points'),
+            ('HELLO-WORLD-AGAIN friend', 'HELLO-WORLD-AGAIN friend'),
+            ('room 4829 is free', 'room 4829 is free'),
+            ('my licence is renewed', 'my licence is renewed'),
+            ('product keys are not shared', 'product keys are not shared'),
+            ('use the key to open it', 'use the key to open it'),
+            ('redeem the coupon today', 'redeem the coupon today'),
+            ('license key ABC123 ok', 'license key ABC123 ok'),
+            ('AAAA1-BBBB2-CCCC3-DDDD4-EEEE5-FFFF6-GGGG7', '[redacted]'),
+            ('subscription key AAAA1\u00a0BBBB2\u00a0CCCC3 done', 'subscription key [key] done'),
+            ('subscription key AAAA1\tBBBB2\tCCCC3 done', 'subscription key [key] done'),
+            ('subscription key AAAA1  BBBB2   CCCC3 done', 'subscription key [key] done'),
+            ('license key AAAA1-BBBB2-CCCC3-DDDD4-EEEE5-FFFF6-GGGG7-HHHH8-IIII9', 'license key [key]'),
+            ('redeem AAAA1-BBBB2-CCCC3-DDDD4-EEEE5-FFFF6-GGGG7-HHHH8-IIII9 now', 'redeem [key] now'),
+            ('license key AAAA1111-BBBB2222-CCCC3333-DDDD4444-EEEE5555-FFFF6666-GGGG7777 ok', 'license key [redacted] ok'),
+            ('AAAA1111-BBBB2222-CCCC3333-DDDD4444-EEEE5555-FFFF6666-GGGG7777 is your product key', '[redacted] is your product key'),
+            ('redeem AAAA1111-BBBB2222-CCCC3333-DDDD4444-EEEE5555-FFFF6666-GGGG7777 now', 'redeem [redacted] now'),
+            ('see abcd1-efgh2-ijkl3://example.com/path?token=abc ok', 'see [url] ok'),
+            ('license key AAAA1-BBBB2-CCCC3- ok', 'license key [key]- ok'),
+            ('license key AAAA1-BBBB2-CCCC3-wellknown', 'license key [key]'),
+            ('my licence key is VK7JG NPHTM C97JM 9MPGT 3V66T ok', 'my licence key is [key] ok'),
+            ('redeem VK7JG NPHTM C97JM 9MPGT 3V66T now', 'redeem [key] now'),
+            ('VK7JG NPHTM C97JM 9MPGT 3V66T is your product key', '[key] is your product key'),
+            ('subscription key AAAA1 BBBB2 CCCC3 DDDD4 EEEE5 FFFF6 GGGG7 HHHH8 IIII9 done', 'subscription key [key] done'),
+            ('redeem AAAA1 BBBB2 CCCC3 DDDD4 EEEE5 FFFF6 GGGG7 HHHH8 IIII9 now', 'redeem [key] now'),
+            ('AAAA1 BBBB2 CCCC3 DDDD4 EEEE5 FFFF6 GGGG7 HHHH8 IIII9 is your product key', '[key] is your product key'),
+            ('license key ABC123XYZ9_DDDD4EEEE5FFFF6GGGG7HHHH8', 'license key [key]'),
+            ('redeem ABC123XYZ9_DDDD4EEEE5FFFF6GGGG7HHHH8 now', 'redeem [key] now'),
+            ('AAAA1-BBBB2-CCCC3_DDDD4EEEE5FFFF6GGGG7HHHH8', '[key]'),
+            ('ABC123XYZ9DDDD4EEEE5_AAAA1-BBBB2-CCCC3 is your product key', '[key] is your product key'),
+            ('ABC123XYZ9DDDD4EEEE5_AAAA1-BBBB2-CCCC3 here', '[redacted] here'),
+            ('license key AAAA1_BBBB2_CCCC3 ok', 'license key [key] ok'),
+            ('subscription key AAAA1 BBBB2 CCCC3 DDDD4 EEEE5 FFFF6 GGGG7 HHHH8 IIII9 JJJJ10 KKKK11 done', 'subscription key [key] done'),
+            ('redeem ABC123XYZ9 now', 'redeem [key] now'),
+            ('ABC123XYZ9 is your product key', '[key] is your product key'),
+            # A URL is taken whole before the email rule, as
+            # scrub takes it: an email-shaped span running
+            # straight into the scheme delimiter must not have
+            # its scheme replaced by the email placeholder and
+            # leave the destination, path and query standing.
+            # An ordinary email still leaves as an address.
+            ('see x@janedoe.eth://example.com/path?token=abc123 ok', 'see [url] ok'),
+            ('see a@b.co://example.com/path?token=abc123 ok', 'see [url] ok'),
+            ('mail me at jane.doe@example.com please', 'mail me at [address] please'),
+            # A token glued to a key with repeated separators
+            # goes with the key whole, in every row; a lone
+            # trailing hyphen has no token after it and stays.
+            ('license key AAAA1-BBBB2-CCCC3--suffix ok', 'license key [key] ok'),
+            ('license key AAAA1-BBBB2-CCCC3__suffix ok', 'license key [key] ok'),
+            ('license key AAAA1-BBBB2-CCCC3-_suffix ok', 'license key [key] ok'),
+            ('free AAAA1-BBBB2-CCCC3--suffix here', 'free [key] here'),
+            ('redeem AAAA1-BBBB2-CCCC3__suffix now', 'redeem [key] now'),
+            ('AAAA1-BBBB2-CCCC3-_suffix is your product key', '[key] is your product key'),
+            ('subscription key AAAA1 BBBB2 CCCC3--suffix done', 'subscription key [key] done'),
+            ('license key ABC123XYZ9--suffix ok', 'license key [key] ok'),
+            ('free AAAA1-BBBB2-CCCC3- here', 'free [key]- here'),
+            # A label-shaped substring inside one uninterrupted
+            # token of scrub's key-like length must not split
+            # the token and leave its prefix and the apparent
+            # label standing: the whole token leaves as
+            # [redacted], as scrub would have taken it.
+            ('free AAAA1BBBB2-license-key-AAAA1-BBBB2-CCCC3 here', 'free [redacted] here'),
+            ('abc-license-key-AAAA1-BBBB2-CCCC3', '[redacted]'),
+            ('free AAAA1BBBB2-redeem-AAAA1-BBBB2-CCCC3 here', 'free [redacted] here'),
+            # A space spelling longer than the key-first row's
+            # bounded match is taken with the groups in front
+            # of it, whole, never partly.
+            (' '.join(['AAAA1'] * 17) + ' is your product key', '[key] is your product key'),
+            (' '.join(['AAAA1'] * 20) + ' is your product key', '[key] is your product key'),
+            # A grouped-key scheme behind punctuation scrub
+            # accepts is a URL whole, destination and all,
+            # never a key replaced first with the rest of
+            # the URL standing behind it.
+            ('see .AAAA1-BBBB2-CCCC3://example.com/path?token=secret9 ok',
+             'see .[url] ok'),
+            ('see +AAAA1-BBBB2-CCCC3://example.com/path ok',
+             'see +[url] ok'),
+            ('see %AAAA1-BBBB2-CCCC3://example.com/path ok',
+             'see %[url] ok'),
+            # The token in front of a spaced label is measured
+            # on its own, not with the label and key after it:
+            # a short token keeps its premise, and only a
+            # token of scrub's key-like length leaves whole.
+            ('abcdefgh-license key AAAA1-BBBB2-CCCC3',
+             'abcdefgh-license key [key]'),
+            # A labelled or redeem-it spelling longer than
+            # the bounded match is taken with the rest of
+            # its run, whole, however many groups it holds,
+            # and a label inside a run that ends past a
+            # group boundary still reads its own value.
+            ('subscription key ' + ' '.join(['AAAA1'] * 20) + ' done',
+             'subscription key [key] done'),
+            ('redeem ' + ' '.join(['AAAA1'] * 20) + ' now',
+             'redeem [key] now'),
+            ('license key ' + '-'.join(['AAAA1'] * 20) + ' ok',
+             'license key [redacted] ok'),
+            ('LICENCE KEY ' + ' '.join(
+                (['AAAA1'] * 20 + ['LICENCE', 'KEY']) * 2)
+             + ' AAAA1BBBB2',
+             'LICENCE KEY [key] LICENCE KEY [key]'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
 
     def test_examination_and_assessment_identifiers_are_taken_out_from_one_table(self):
         # An exam candidate number, a
@@ -338,6 +497,51 @@ class CatalogTest(Scratch):
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertNotIn("nazi", json.dumps(got))
 
+    def test_masking_a_key_never_hides_a_slur_from_the_premise_screen(self):
+        # I decide the drop on the text before my licence-key
+        # table runs: a slur sitting inside a grouped span
+        # that leaves as [key] still drops the whole premise,
+        # and the same premise without it stands, masked.
+        self.catalog("x",
+                     op(1, com="the moon base AAAA1-nazi-BBBB2 is hiding under the ice tonight"),
+                     op(2, com="the moon base AAAA1-BBBB2-CCCC3 is hiding under the ice tonight"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [2])
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertIn("[key]", got["threads"][0]["premise"])
+
+    def test_a_slur_past_the_screening_clip_never_leaves_the_hand(self):
+        # I screen the whole subject, unclipped: masking a
+        # long key run shortens the displayed premise, so a
+        # slur past the old screening clip would move inside
+        # it unscreened if the screen clipped first.
+        long_subject = ("subscription key " + " ".join(["AAAA1"] * 1700)
+                        + " nazi moon base hiding under the ice")
+        self.catalog("x",
+                     op(1, sub=long_subject,
+                        com="the moon is a hard drive and it is almost full"),
+                     op(2, com="the moon is a hard drive and it is almost full"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [2])
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertNotIn("nazi", json.dumps(got))
+
+    def test_a_slur_in_a_url_prefix_never_leaves_the_hand(self):
+        # The widened URL span is for the reader; I decide
+        # the drop on scrub's own shape, so a slur in the
+        # email-shaped prefix scrub leaves standing still
+        # drops the whole premise, and the same premise
+        # without it stands, the URL taken whole.
+        self.catalog("x",
+                     op(1, com="the moon base nazi@janedoe.eth://example.com/path "
+                               "is hiding under the ice tonight"),
+                     op(2, com="the moon base x@janedoe.eth://example.com/path "
+                               "is hiding under the ice tonight"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [2])
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertIn("[url]", got["threads"][0]["premise"])
+
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
         # 2026-11-22: premises were screened by the whole lexicon at its
         # strictest, and the studio's sparks came through thin. Only a slur
@@ -399,6 +603,37 @@ class ThreadTest(Scratch):
         got = reads.thread("x", 7, 20)
         self.assertEqual([p["no"] for p in got["posts"]], [7, 8, 11])
         self.assertEqual(got["dropped"], {"screened": 1, "empty": 1, "pinned": 0, "general": 0})
+
+    def test_masking_a_key_never_hides_a_term_from_the_guard(self):
+        # I decide the drop on the text before my licence-key
+        # table runs: a term inside a grouped span that leaves
+        # as [key] still drops the whole post, and the same
+        # post without it stands, masked.
+        self.thread("x", 7,
+                    op(7, com="my fridge hums in morse code at night"),
+                    {"no": 8, "resto": 7, "time": int(T0),
+                     "com": "what a AAAA1-retard-BBBB2 theory that is"},
+                    {"no": 9, "resto": 7, "time": int(T0),
+                     "com": "what a AAAA1-BBBB2-CCCC3 theory that is"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [7, 9])
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertIn("[key]", got["posts"][1]["text"])
+
+    def test_masking_a_url_prefix_never_hides_a_term_from_the_guard(self):
+        # As with a key: I decide the drop on scrub's own
+        # URL shape, so a term in the email-shaped prefix
+        # still drops the whole post.
+        self.thread("x", 7,
+                    op(7, com="my fridge hums in morse code at night"),
+                    {"no": 8, "resto": 7, "time": int(T0),
+                     "com": "what a retard@janedoe.eth://example.com/path theory"},
+                    {"no": 9, "resto": 7, "time": int(T0),
+                     "com": "what a x@janedoe.eth://example.com/path theory that is"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [7, 9])
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertIn("[url]", got["posts"][1]["text"])
 
     def test_only_this_threads_numbered_posts_leave_the_hand(self):
         # The catalog already refuses a bool or out-of-range thread number;
