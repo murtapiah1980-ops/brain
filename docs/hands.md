@@ -1416,11 +1416,14 @@ inventor or patent id leaves as `[key]`, from one table in
 `chan/reads.py`; a patent count, a trademark count, a copyright
 year, an inventor count and a number with no label are not
 identifiers and stay; a complete key-like token or address after a
-label keeps scrub's own marker instead of `[key]`, and a recognized
-compact label is kept whole. Every
-post is screened by the guard's lexicon at its strictest
-reading (outbound, as if Teeny said it) and a post with any match, even one
-the guard would pass to its judge, is dropped and only counted
+label keeps scrub's own marker instead of `[key]`, a query tail
+glued to a value goes whole with it even when the tail holds an
+address, and a recognized compact label standing alone is kept
+whole while the same label glued into a larger key-like run is
+taken with that run. Every post is screened by the guard's
+lexicon at its strictest reading (outbound, as if Teeny said it)
+and a post with any match, even one the guard would pass to its
+judge, is dropped and only counted
 (`dropped.screened`). A premise is dropped only for a slur
 (`teeny_hands/slurs.py`). Pinned and closed threads (`dropped.pinned`), a
 board's standing "General" threads (`dropped.general`) and premises under 24

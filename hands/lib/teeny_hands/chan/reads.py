@@ -85,6 +85,36 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: glued to a value, however long, goes
 #: with it, so no tail is left.
 
+def _taken_elsewhere(head: str) -> bool:
+    """True when scrub, an address pattern or an earlier pass
+    already takes HEAD whole and gives it its own marker: a
+    key-like token, a long run, a dotted-quad host, a coloned
+    address, a MAC address, or the "[address]"/"[url]"/"[host]"
+    marker an earlier pass left where an address was. The table
+    leaves such a head for that marker; a query tail glued to it
+    still goes, so no parameter is left standing behind the
+    marker."""
+    if head in ("[address]", "[url]", "[host]"):
+        return True
+    if "://" in head or "@" in head:
+        return True
+    return bool(
+        re.fullmatch(
+            r"(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)"
+            r"[-_A-Za-z0-9]{6,}", head)
+        or re.fullmatch(r"[A-Za-z0-9_-]{32,}", head)
+        or re.fullmatch(
+            r"\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?", head)
+        or re.fullmatch(
+            r"[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){7}",
+            head)
+        or re.fullmatch(r"[0-9A-Fa-f:]*::[0-9A-Fa-f:]*",
+                        head)
+        or re.fullmatch(
+            r"[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}",
+            head))
+
+
 def _is_intellectual_identifier(value: str) -> bool:
     # An intellectual property identifier
     # carries a digit and is at least five
@@ -120,20 +150,7 @@ def _is_intellectual_identifier(value: str) -> bool:
     # address or a MAC address. Only a
     # value none of those reaches is mine
     # to take here.
-    if (re.fullmatch(
-            r"(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)"
-            r"[-_A-Za-z0-9]{6,}", head)
-            or re.fullmatch(r"[A-Za-z0-9_-]{32,}", head)
-            or re.fullmatch(
-                r"\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?", head)
-            or re.fullmatch(
-                r"[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){7}",
-                head)
-            or re.fullmatch(r"[0-9A-Fa-f:]*::[0-9A-Fa-f:]*",
-                            head)
-            or re.fullmatch(
-                r"[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}",
-                head)):
+    if _taken_elsewhere(head):
         return False
     core = head.strip("()[]")
     compact = [ch for ch in head if ch.isalnum()]
@@ -180,8 +197,18 @@ _INTELLECTUAL_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               # A glued query tail goes whole,
               # however long and slashes and
               # all, to its token boundary; the
-              # prose after a space stays.
-              r"(?:[?&][A-Za-z0-9=&%._~+\-/:@#]*)?"
+              # prose after a space stays. The
+              # brackets are in the class so a
+              # marker an earlier pass left in
+              # the tail ("?ref=[address]&next=")
+              # does not end the tail early and
+              # leave the later parameters
+              # standing, and non-ASCII letters
+              # are in it so a tail like
+              # "?ref=café" does not stop inside
+              # its own token.
+              r"(?:[?&][A-Za-z0-9=&%._~+\-/:@#\[\];,$!*"
+              r"\u00c0-\uffff]*)?"
               r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
@@ -464,27 +491,57 @@ def _take_intellectual_identifiers(
     recognized label runs scrub would otherwise take for a key
     ("europeanPatentApplicationReference" is 34 characters), held
     aside under a sentinel the line does not contain so the caller
-    can put them back after scrub. Only a run inside a label the
-    table recognized is held; an unrelated long token still faces
-    scrub whole."""
+    can put them back after scrub.
+
+    A match whose value the check rejects is left standing whole,
+    label and all, until every row has run: holding its label
+    aside at once would hide the label's start from a later row
+    that recognizes the complete label ("supplementaryProtection
+    Certificate application reference ..." is first read as the
+    certificate with "application" for a value, and only the next
+    row takes the number). The one exception is a rejected head
+    another screen takes whole (a key-like token, an "[address]"
+    marker): its glued query tail goes with the match, so no
+    parameter is left standing behind that screen's marker, while
+    a rejected date keeps its tail, as it keeps the date.
+
+    Only after every row has run are the recognized label runs
+    held aside, and only a run that still stands alone as the
+    whole run it was recognized in: a label glued into a larger
+    key-like run ("abc123-europeanPatentApplicationReference")
+    is a different, longer run, so it is not held and scrub
+    takes the whole token, as it would have without this table.
+    The exception preserves a recognized label, not a larger
+    token containing it."""
     sentinel = "\ue000"
     while sentinel in line:
         sentinel += "\ue000"
     labels: list[str] = []
-
-    def hold(label: str) -> str:
-        def keep(match: re.Match) -> str:
-            labels.append(match.group(0))
-            return f"{sentinel}{len(labels) - 1}\ue001"
-        return re.sub(r"[A-Za-z0-9_-]{32,}", keep, label)
+    recognized: set[str] = set()
 
     for _name, pattern, check in _INTELLECTUAL_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
-            if check(match.group(2)):
-                return hold(match.group(1)) + "[key]"
-            return hold(match.group(1)) + match.group(2)
+            label, value = match.group(1), match.group(2)
+            recognized.update(
+                re.findall(r"[A-Za-z0-9_-]{32,}", label))
+            if check(value):
+                return label + "[key]"
+            tail = match.group(0)[len(label) + len(value):]
+            if tail and _taken_elsewhere(value):
+                return label + value
+            return match.group(0)
         line = pattern.sub(out, line)
+
+    def keep(match: re.Match) -> str:
+        if match.group(0) not in recognized:
+            return match.group(0)
+        labels.append(match.group(0))
+        return f"{sentinel}{len(labels) - 1}\ue001"
+
+    line = re.sub(r"[A-Za-z0-9_-]{32,}", keep, line)
     return line, labels, sentinel
+
+
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -559,10 +616,19 @@ def _plain_line(line: str) -> str:
     line = _EMAIL.sub("[address]", _URL.sub("[url]", line))
     line = re.sub(r"\s+", " ", line)
     line, labels, sentinel = _take_intellectual_identifiers(line)
-    line = scrub(line, 10_000)
+    # No length limit inside scrub: cutting the line there can
+    # cut a label placeholder in half and leave an internal
+    # fragment standing, and a restored label can expand a line
+    # that fit back past the limit. I restore the labels first,
+    # screen the addresses, and only then apply the line limit
+    # to the text a reader actually receives.
+    line = scrub(line, len(line) * 2 + 10)
     for index, label in enumerate(labels):
         line = line.replace(f"{sentinel}{index}\ue001", label)
-    return _MAC.sub("[address]", _IPV6.sub("[host]", line))
+    line = _MAC.sub("[address]", _IPV6.sub("[host]", line))
+    if len(line) > 10_000:
+        line = line[:10_000].rstrip() + "..."
+    return line
 
 
 def plain(value: Any) -> str:

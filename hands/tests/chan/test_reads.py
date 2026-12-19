@@ -270,8 +270,45 @@ class PlainTextTest(Scratch):
             ('insurance policy reference 12345678', 'insurance policy reference 12345678'),
             ('tax reference 12345678', 'tax reference 12345678'),
             ('12345678', '12345678'),
+            # A rejected first reading must not hide the label
+            # from the row that recognizes it whole: the
+            # certificate row reads "application" as its value
+            # and rejects it, and the application row still
+            # takes the number.
+            ('supplementaryProtectionCertificate application reference PT12345678', 'supplementaryProtectionCertificate application reference [key]'),
+            # A glued query tail goes whole even when it holds
+            # non-ASCII letters, an email address an earlier
+            # pass already marked, or a ";" parameter split;
+            # the prose after a space stays.
+            ('patent application PT12345678?ref=café tail', 'patent application [key] tail'),
+            ('patent application PT12345678?ref=foo@example.com&next=secret123 tail', 'patent application [key] tail'),
+            ('patent application PT12345678?ref=foo@example.com;next=secret123 tail', 'patent application [key] tail'),
+            # An address or a key-like token after the label
+            # keeps its own marker, and its glued tail goes
+            # with it instead of leaving parameters standing.
+            ('patent application foo@example.com&next=secret123 tail', 'patent application [address] tail'),
+            ('patent application sk-12345678?ref=secret123 tail', 'patent application [redacted] tail'),
+            # A recognized compact label standing alone is kept
+            # whole, with a value and with a rejected one; the
+            # same label glued into a larger key-like run is
+            # not kept, and scrub takes the whole token.
+            ('europeanPatentApplicationReference PT12345678', 'europeanPatentApplicationReference [key]'),
+            ('europeanPatentApplicationReference pending', 'europeanPatentApplicationReference pending'),
+            ('abc123-europeanPatentApplicationReference PT12345678', '[redacted] [key]'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
+        # The label is restored before the line limit is
+        # applied: a label placeholder near the limit is never
+        # cut in half and left standing as an internal
+        # fragment, and a label that fits is restored whole.
+        label = 'europeanPatentApplicationReference PT12345678'
+        self.assertEqual(reads.plain('a ' * 100 + label),
+                         'a ' * 100 + 'europeanPatentApplicationReference [key]')
+        long = reads.plain('a ' * 4999 + label)
+        self.assertNotIn('\ue000', long)
+        self.assertNotIn('\ue001', long)
+        self.assertTrue(long.endswith('...'), long[-40:])
+        self.assertLessEqual(len(long), 10_003)
 
 
 class BoardFenceTest(Scratch):
