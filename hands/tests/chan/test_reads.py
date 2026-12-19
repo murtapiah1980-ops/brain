@@ -428,6 +428,29 @@ class PlainTextTest(Scratch):
             ('scheduled monument reference xxxx-xxxx-5678', 'scheduled monument reference [key]'),
             ('scheduled monument reference HE12345678?ref=abc123', 'scheduled monument reference [key]'),
             ('scheduled monument reference HE12345678&ref=abc123', 'scheduled monument reference [key]'),
+            # I validate only the identifier before a glued
+            # query, whichever delimiter starts it, and the
+            # whole span still goes.
+            ('scheduled monument HE12345678&ref=' + 'a' * 20, 'scheduled monument [key]'),
+            ('scheduled monument HE12345678?ref=' + 'a' * 20, 'scheduled monument [key]'),
+            # A glued query tail goes whole however long it
+            # is, past any cap.
+            ('scheduled monument HE12345678?x=' + '%20' * 166 + 'a', 'scheduled monument [key]'),
+            # A labelled heritage value is taken whole before
+            # the bare licence fallback can replace its
+            # grouped middle and leave its query standing,
+            # and an ordinary bare licence key still goes.
+            ('scheduled monument ABC1-DEF2-GHI3?ref=abc123', 'scheduled monument [key]'),
+            ('the key ABC1-DEF2-GHI3 stands', 'the key [key] stands'),
+            # A "#" suffix is its own separator.
+            ('monument #12345678', 'monument #[key]'),
+            ('heritage #12345678', 'heritage #[key]'),
+            ('scheduled monument #HE12345678', 'scheduled monument #[key]'),
+            # A space-grouped run longer than the row's cap
+            # goes whole, never partly.
+            ('scheduled monument number 1a2b 3c4d 5e6f 7g8h 9i1j 2k3l 4m5n', 'scheduled monument number [key]'),
+            ('scheduled monument number 1a2b 3c4d 5e6f 7g8h 9i1j 2k3l 4m5n 6o7p 8q9r', 'scheduled monument number [key]'),
+            ('scheduled monument number a1b2c3 d4e5f6 g7h8i9 j1k2l3 m4n5o6 p7q8r9 s1t2u3', 'scheduled monument number [key]'),
             ('scheduled monument reference HE12345678?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'scheduled monument reference [key]'),
             ('scheduled monument reference https://example.com/case?id=12345678', 'scheduled monument reference [url]'),
             ('scheduled monument reference john.doe@example.com', 'scheduled monument reference [address]'),
@@ -448,6 +471,16 @@ class PlainTextTest(Scratch):
             ('scheduled monument 2026/01/01', 'scheduled monument 2026/01/01'),
             ('scheduled monument 01/01/2026', 'scheduled monument 01/01/2026'),
             ('scheduled monument (2026/01/01)', 'scheduled monument (2026/01/01)'),
+            # A clock, fractional seconds and all, and a
+            # number-and-unit measurement after a compound
+            # label are not identifiers.
+            ('scheduled monument 12:34:56', 'scheduled monument 12:34:56'),
+            ('scheduled monument 12:34:56.789', 'scheduled monument 12:34:56.789'),
+            ('registered battlefield 250ha', 'registered battlefield 250ha'),
+            ('registered battlefield 12.5ha', 'registered battlefield 12.5ha'),
+            ('registered battlefield 1234m', 'registered battlefield 1234m'),
+            # A word suffix still asks for a separator.
+            ('monument reference12345678', 'monument reference12345678'),
             ('consent number 12345678', 'consent number 12345678'),
             ('listed building reference 12345678', 'listed building reference 12345678'),
             ('listed building consent reference 12345678', 'listed building consent reference 12345678'),
@@ -591,6 +624,22 @@ class CatalogTest(Scratch):
         self.assertEqual([t["no"] for t in got["threads"]], [2])
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertIn("[url]", got["threads"][0]["premise"])
+
+    def test_masking_a_heritage_identifier_never_drops_a_premise_as_empty(self):
+        # I measure the premise minimum on the reading
+        # before my heritage table masks it: this premise
+        # passed the minimum before that table existed,
+        # and masking it under the minimum does not drop
+        # it. A genuinely short premise still drops, and
+        # the identifier itself never leaves.
+        self.catalog("x",
+                     op(1, com="heritage asset 1234567890", replies=1),
+                     op(2, com="bump", replies=400))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [1])
+        self.assertEqual(got["threads"][0]["premise"],
+                         "heritage asset [key]")
+        self.assertEqual(got["dropped"]["empty"], 1)
 
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
         # 2026-11-22: premises were screened by the whole lexicon at its

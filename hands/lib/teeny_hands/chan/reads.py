@@ -96,11 +96,18 @@ def _is_heritage_identifier(value: str) -> bool:
     # characters of it (a masked tail
     # counts its mask); a word after the
     # label ("heritage is pending"), a
-    # bare year, a date in either order
-    # and a clock are not one, and a URL
-    # or an address after a label is left
-    # for scrub to take whole.
-    head = value.split("?", 1)[0]
+    # bare year, a date in either order,
+    # a clock (fractional seconds and
+    # all) and a number-and-unit
+    # measurement ("250ha" after a
+    # registered battlefield) are not
+    # one, and a URL or an address after
+    # a label is left for scrub to take
+    # whole. I validate only the
+    # identifier before a glued query,
+    # whichever delimiter starts it; the
+    # whole span still goes.
+    head = re.split(r"[?&]", value, maxsplit=1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -119,7 +126,13 @@ def _is_heritage_identifier(value: str) -> bool:
             and not re.fullmatch(r"\d{4}[-./]\d{1,2}[-./]\d{1,2}", core)
             and not re.fullmatch(
                 r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", core)
-            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", core))
+            and not re.fullmatch(
+                r"\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?", core)
+            and not re.fullmatch(
+                r"\d+(?:\.\d+)?(?i:ha|hectares?|acres?|sqm"
+                r"|m2|km2|km|cm|mm|metres?|meters?|m|ft|feet"
+                r"|foot|yards?|yds?|miles?|mi|kg|tonnes?|tons?)",
+                core))
 
 
 # A masked value names each of its
@@ -145,7 +158,7 @@ _HERITAGE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"|(?: \d{2,6}){2,5})"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]+)?"
               r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
@@ -153,10 +166,16 @@ _HERITAGE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
 # backtrack through nested repeats:
 # the word "is", a colon or equals
 # (with the quotes of a pasted JSON
-# pair), or plain spaces.
+# pair), or plain spaces. A "#" suffix
+# is its own separator, so a number
+# glued straight to it ("monument
+# #12345678") is taken too; a word
+# suffix still asks for a separator
+# after it.
 _HERITAGE_SEP = (r'(?:\s+(?i:is)\s+["\']?'
               r'|["\']?\s*[:=]\s*["\']?'
-              r'|\s+["\']?)')
+              r'|\s+["\']?'
+              r'|(?<=#))')
 # A possessive on the label is part of
 # the label, not of the value.
 _HERITAGE_POSS = r"(?:['\u2019]s)?"
@@ -572,12 +591,45 @@ _HERITAGE_IDENTIFIERS = tuple(
 
 def _take_heritage_identifiers(line: str) -> str:
     """LINE with every heritage, scheduled monument and historic environment identifier in
-    _HERITAGE_IDENTIFIERS taken out, before scrub runs."""
+    _HERITAGE_IDENTIFIERS taken out, before scrub runs. I run
+    it after the URL and email passes and before the
+    licence-key table, so a labelled heritage value is taken
+    whole, query tail and all, before the bare licence
+    fallback can replace its grouped middle and leave the
+    tail standing; an ordinary bare licence key still falls
+    to that table. A space-grouped run longer than a row's
+    cap is taken whole, however many groups it holds, never
+    partly with its last groups standing."""
     for _name, pattern, check in _HERITAGE_IDENTIFIERS:
-        def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
-        line = pattern.sub(out, line)
+        pieces: list[str] = []
+        pos = 0
+        for match in pattern.finditer(line):
+            if match.start() < pos:
+                # Inside a longer run an earlier match
+                # already took whole.
+                continue
+            label, value = match.group(1), match.group(2)
+            end = match.end()
+            if " " in value and end == match.end(2):
+                # No glued query tail: any digit-bearing
+                # group still following is part of the
+                # same spaced spelling and goes with it.
+                while True:
+                    following = re.match(
+                        r" (?=[A-Za-z0-9/-]*\d)"
+                        r"[A-Za-z0-9]{2,6}"
+                        r"(?:[-/][A-Za-z0-9]{2,6})*"
+                        r"(?![A-Za-z0-9])", line[end:])
+                    if not following:
+                        break
+                    end += len(following.group(0))
+            pieces.append(line[pos:match.start()])
+            pieces.append(label + "[key]"
+                          if check(value) or end > match.end()
+                          else match.group(0))
+            pos = end
+        pieces.append(line[pos:])
+        line = "".join(pieces)
     return line
 #: A scheme-based URL, scrub's own shape with one widening: an
 #: email-shaped span running straight into the scheme delimiter
@@ -1109,7 +1161,8 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(data)
 
 
-def _plain(value: Any, screening: bool = False) -> str:
+def _plain(value: Any, screening: bool = False,
+           heritage: bool = True) -> str:
     if not isinstance(value, str):
         return ""
     parser = _Text()
@@ -1137,8 +1190,9 @@ def _plain(value: Any, screening: bool = False) -> str:
                          3 * len(line) + 10)
         else:
             line = _take_emails(_take_urls(line))
+            if heritage:
+                line = _take_heritage_identifiers(line)
             line = _take_licence_keys(line)
-            line = _take_heritage_identifiers(line)
             line = _take_emails(line, scrub_shape=True)
             line = scrub(_LONG_TOKEN.sub("[redacted]", line),
                          10_000)
@@ -1234,7 +1288,8 @@ def _age_hours(at: Any) -> float | None:
     return age if math.isfinite(age) else None
 
 
-def premise(thread: Mapping[str, Any], screening: bool = False) -> str:
+def premise(thread: Mapping[str, Any], screening: bool = False,
+            heritage: bool = True) -> str:
     """A thread's subject and its first post, on one line, clipped.
     The screening reading is unclipped and unredacted by the
     licence-key and heritage tables: masking shortens the
@@ -1242,7 +1297,8 @@ def premise(thread: Mapping[str, Any], screening: bool = False) -> str:
     the masked text can pull in source the clipped screening
     text never held, and a term inside a masked span must
     still drop the whole premise."""
-    read = _screening_plain if screening else plain
+    read = (_screening_plain if screening
+            else lambda value: _plain(value, heritage=heritage))
     subject = read(thread.get("sub"))
     body = " / ".join(line for line in read(thread.get("com")).split("\n") if line)
     text = f"{subject}: {body}" if subject and body else subject or body
@@ -1270,7 +1326,14 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
         dropped.general += 1
         return None
     text = premise(thread)
-    if len(text) < PREMISE_MIN:
+    # I measure the minimum on the reading before my
+    # heritage table masks it: masking shortens the
+    # premise, and a thread that passed the minimum
+    # before that table existed is not dropped as empty
+    # for carrying an identifier. A genuinely short
+    # premise still drops, and the identifier itself
+    # never leaves in the text I return.
+    if len(premise(thread, heritage=False)) < PREMISE_MIN:
         dropped.empty += 1
         return None
     if hateful(premise(thread, screening=True)):
