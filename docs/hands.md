@@ -1392,6 +1392,49 @@ the adult boards cannot be put in.
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`), a
+forestry, timber or woodland identifier among them: a labelled
+Forestry Commission, Forestry England, Forestry and Land
+Scotland, Forest Research, Woodland Carbon Code, Woodland
+Carbon Guarantee, woodland carbon unit or project, UK Woodland
+Assurance Standard, UKWAS, Forest Stewardship Council, FSC,
+Programme for the Endorsement of Forest Certification, PEFC,
+English Woodland Grant Scheme, woodland grant or improvement
+scheme, Tree Health Pilot, Urban Tree Challenge Fund, Local
+Authority Treescape Fund, Tree Production Capital Grant, Trees
+for Climate, community forest, National Forest or forest
+reproductive material reference, a felling licence, license,
+permission or consent, a tree felling licence, a restocking
+notice or condition, a forestry enforcement notice, a woodland
+or forest management plan or agreement, a woodland improvement
+plan, a woodland condition assessment or survey, a forest
+inventory, the national forest inventory, a woodland or forest
+register, a woodland or forest compartment, a sub compartment,
+a coupe, a harvesting site, timber harvesting, extraction,
+sale, lot, merchant or buyer, a standing timber sale, a forest
+road or track, woodland access, a tree health assessment or
+survey, a tree condition survey, an arboricultural survey or
+report, a tree survey, inspection or risk assessment, a
+veteran, ancient or notable tree, ancient woodland, a tree
+register, forest or timber certification, forest chain of
+custody, timber legality or due diligence, the UK timber
+regulation, UKTR, a tree seed or nursery entry, woodland
+planting, a tree planting scheme or grant, a planting or
+restocking plan, a thinning licence or operation, a coppice
+rotation, a forestry licence, permit, consent, approval,
+application, grant, agent, contractor or business, a woodland
+grant application, agreement or claim, a woodland owner,
+occupier, agent or business, a forest owner, a harvesting
+contractor, or a forestry, forest, woodland, timber, tree,
+trees, felling, restocking, thinning, coppice, arboriculture,
+arboricultural, sawmill, roundwood, sawlog, woodfuel, biomass,
+plantation, conifer, broadleaf, hardwood, softwood, woodland
+carbon or forest carbon id leaves as `[key]`, from one table in
+`chan/reads.py`; a tree count, a woodland area, a timber
+volume, a tree height, forest cover, canopy cover and a number
+with no label are not identifiers and stay, and the drop
+decisions below are made on the whole text before that table
+runs, unclipped, so masking a forestry identifier cannot admit
+an item the screen would have dropped; a
 software licence key among them: a licence, product, activation,
 registration, subscription, CD, game or redeem key or code, behind
 the name it goes by, named after itself or bare in its grouped
