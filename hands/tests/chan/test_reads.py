@@ -442,9 +442,38 @@ class PlainTextTest(Scratch):
             ('felling licence reference FO12345678?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'felling licence reference [key]'),
             ('felling licence reference https://example.com/case?id=12345678', 'felling licence reference [url]'),
             ('felling licence reference john.doe@example.com', 'felling licence reference [address]'),
-            ('felling licence reference www.example.com/case?id=12345678', 'felling licence reference [key]'),
-            ('felling licence reference www.example.com/case?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'felling licence reference [key]'),
+            ('felling licence reference www.example.com/case?id=12345678', 'felling licence reference [url]'),
+            ('felling licence reference www.example.com/case?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'felling licence reference [url]'),
             ("my felling licence's reference is FO12345678", "my felling licence's reference is [key]"),
+            # A quantity after a compound label stays; the
+            # same number behind an explicit reference word
+            # is taken out.
+            ('timber sale 12000 m\u00b3', 'timber sale 12000 m\u00b3'),
+            ('tree survey 12000 trees', 'tree survey 12000 trees'),
+            ('timber sale reference 12000', 'timber sale reference [key]'),
+            ('timber sale reference 12000 trees', 'timber sale reference [key] trees'),
+            # An address after a label keeps the placeholder
+            # the address rules give it.
+            ('felling licence reference 192.0.2.1', 'felling licence reference [host]'),
+            ('felling licence reference 00:11:22:33:44:55', 'felling licence reference [address]'),
+            ('felling licence reference 00-11-22-33-44-55', 'felling licence reference [address]'),
+            ('felling licence reference 2001:db8:85a3::8a2e:370:7334', 'felling licence reference [host]'),
+            # A labelled reference that also reads as a bare
+            # software key takes its query tail with it; the
+            # bare key still leaves on its own.
+            ('felling licence reference AB12-CD34-EF56?ref=abc123', 'felling licence reference [key]'),
+            ('AB12-CD34-EF56', '[key]'),
+            # Either query delimiter ends the value being
+            # validated, and the tail goes with the match.
+            ('felling licence reference FO12345678&ref=' + 'a' * 19, 'felling licence reference [key]'),
+            # A lone question mark is punctuation and stays;
+            # a query tail however long goes whole.
+            ('felling licence FO12345678?', 'felling licence [key]?'),
+            ('felling licence FO12345678?ref=' + 'a' * 600, 'felling licence [key]'),
+            # A spaced value too long for the check gives
+            # its trailing group back and masks the rest.
+            ('felling licence reference AAAA11 BBBB22 CCCC33 DDDD44 EEEE55 2026 ok',
+             'felling licence reference [key] 2026 ok'),
             ('tree count 12345678', 'tree count 12345678'),
             ('woodland area 12345678', 'woodland area 12345678'),
             ('timber volume 12345678', 'timber volume 12345678'),
@@ -523,6 +552,19 @@ class CatalogTest(Scratch):
         text = json.dumps(got)
         for private in ("Anonymous", "!!secret", "AbCd1234", '"US"'):
             self.assertNotIn(private, text)
+
+    def test_a_premise_masking_shortens_stays_eligible(self):
+        # The premise minimum measures the premise before
+        # forestry masking: "felling licence FO12345678"
+        # displays masked and shorter than the minimum,
+        # and still leaves in the catalog (and so in
+        # sparks, which shapes premises the same way).
+        self.catalog("x", op(1, com="felling licence FO12345678",
+                             replies=3))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["premise"] for t in got["threads"]],
+                         ["felling licence [key]"])
+        self.assertEqual(got["dropped"]["empty"], 0)
 
     def test_out_of_range_numbers_from_the_api_do_not_crash_or_leak_infinity(self):
         # JSON numbers can arrive out of range (1e999 reads as infinity, a

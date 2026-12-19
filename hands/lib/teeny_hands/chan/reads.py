@@ -99,7 +99,10 @@ def _is_forestry_identifier(value: str) -> bool:
     # one, and a URL or an address after a
     # label is left for scrub to take
     # whole.
-    head = value.split("?", 1)[0]
+    # Either query delimiter ends the
+    # value being validated; the tail
+    # itself is replaced with the match.
+    head = re.split(r"[?&]", value, maxsplit=1)[0]
     if "://" in head or "@" in head:
         return False
     if head.lower().startswith("www."):
@@ -107,7 +110,8 @@ def _is_forestry_identifier(value: str) -> bool:
         # whole but leaves a bare
         # www. host, so I take that
         # one here, query tail and
-        # all.
+        # all, as [url] like any
+        # other URL after a label.
         return True
     core = head.strip("()[]")
     compact = [ch for ch in head if ch.isalnum()]
@@ -144,8 +148,18 @@ _FORESTRY_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"|(?: \d{2,6}){2,5})"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
-              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+              # The query tail is one
+              # possessive forward scan,
+              # however long, so its length
+              # cannot cancel the match; a
+              # lone "?" or "&" with no
+              # query body after it is
+              # punctuation and stays
+              # outside the replacement.
+              r"(?:[?&][A-Za-z0-9=&%._~+-]++)?"
+              r"(?![A-Za-z0-9:/@_=%-])"
+              r"(?![?&][A-Za-z0-9=&%._~+-])"
+              r"(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
 # long blank after a label cannot
@@ -528,13 +542,94 @@ _FORESTRY_IDENTIFIERS = tuple(
 )
 
 
+# A quantity after a compound label
+# ("timber sale 12000 m\u00b3", "tree
+# survey 12000 trees") is not an
+# identifier: an unqualified numeric
+# candidate -- no number, id or
+# reference word after the label --
+# followed by a unit or a counted
+# noun stays standing. An explicit
+# reference ("timber sale reference
+# 12000") is still taken out.
+_FORESTRY_UNIT = re.compile(
+    r"\s*(?:m\u00b3|m\u00b2|m3|m2"
+    r"|cubic\s+(?:metres?|meters?)"
+    r"|hectares?|acres?|trees?|saplings?"
+    r"|seedlings?|plants?|logs?|stems?"
+    r"|tonnes?|tons?|percent|ha|kg|km|cm|mm|m|%)"
+    r"(?![A-Za-z])", re.IGNORECASE)
+_FORESTRY_EXPLICIT = re.compile(
+    r"(?i)(?:number|no\.?|#|id|reference|ref\.?"
+    r"|code|registration)$")
+
+
+def _forestry_quantity(label: str, value: str,
+                       following: str) -> bool:
+    """True when VALUE after LABEL is a quantity, not an
+    identifier: a plain number with no explicit reference
+    word in the label, followed by a unit or counted noun,
+    or carrying its unit glued on."""
+    tail = label.strip().strip("\"\'")
+    tail = re.sub(r"(?i)[\s:=]+is$", "", tail)
+    tail = tail.rstrip(" \t\u00a0_-:=\"'")
+    if _FORESTRY_EXPLICIT.search(tail):
+        return False
+    if re.fullmatch(r"\d+(?:\.\d+)?(?: \d+(?:\.\d+)?)*",
+                    value):
+        return bool(_FORESTRY_UNIT.match(following))
+    if re.fullmatch(r"\d+(?:\.\d+)?(?:m3|m2|ha|kg|km|cm|mm)",
+                    value, re.IGNORECASE):
+        return True
+    return bool(re.fullmatch(r"\d+m", value)
+                and following[:1] in "\u00b3\u00b2")
+
+
+def _forestry_address(value: str) -> bool:
+    """True when VALUE is an address the existing rules
+    already name: a dotted-quad host, a hardware address
+    or an IPv6 literal. Those keep their [host] or
+    [address] placeholder instead of becoming [key]."""
+    core = value.strip("()[]")
+    return bool(
+        re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?",
+                     core)
+        or _MAC.fullmatch(core)
+        or _IPV6.fullmatch(core))
+
+
 def _take_forestry_identifiers(line: str) -> str:
     """LINE with every forestry, timber and woodland identifier in
-    _FORESTRY_IDENTIFIERS taken out, before scrub runs."""
+    _FORESTRY_IDENTIFIERS taken out, before scrub runs. A bare
+    www. host after a label leaves as [url], an address after a
+    label is left for the address rules and their placeholders,
+    a quantity after a compound label stays, and a spaced value
+    too long for its check gives trailing groups back until the
+    rest passes, so the valid prefix is masked instead of the
+    whole match standing. A query tail glued to the value goes
+    with it in every case."""
     for _name, pattern, check in _FORESTRY_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
+            label, value = match.group(1), match.group(2)
+            if value.lower().startswith("www."):
+                return label + "[url]" if check(value) \
+                    else match.group(0)
+            if _forestry_address(value):
+                return label + value
+            if _forestry_quantity(
+                    label, value,
+                    match.string[match.end():]):
+                return label + value
+            if check(value):
+                return label + "[key]"
+            rest = ""
+            while " " in value and not check(value):
+                cut = value.rfind(" ")
+                rest = value[cut:] + rest
+                value = value[:cut]
+            if value and check(value):
+                return label + "[key]" + rest
+            return match.group(0)
         line = pattern.sub(out, line)
     return line
 #: A scheme-based URL, scrub's own shape with one widening: an
@@ -1067,7 +1162,8 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(data)
 
 
-def _plain(value: Any, screening: bool = False) -> str:
+def _plain(value: Any, screening: bool = False,
+           forestry: bool = True) -> str:
     if not isinstance(value, str):
         return ""
     parser = _Text()
@@ -1095,8 +1191,18 @@ def _plain(value: Any, screening: bool = False) -> str:
                          3 * len(line) + 10)
         else:
             line = _take_emails(_take_urls(line))
+            # The labelled forestry table runs
+            # before the bare software-key
+            # shape, so a reference that also
+            # reads as a grouped key takes its
+            # glued query tail with it; URL
+            # and email masking stay ahead of
+            # both, and a grouped key with no
+            # forestry label still falls to
+            # the licence-key table.
+            if forestry:
+                line = _take_forestry_identifiers(line)
             line = _take_licence_keys(line)
-            line = _take_forestry_identifiers(line)
             line = _take_emails(line, scrub_shape=True)
             line = scrub(_LONG_TOKEN.sub("[redacted]", line),
                          10_000)
@@ -1192,15 +1298,24 @@ def _age_hours(at: Any) -> float | None:
     return age if math.isfinite(age) else None
 
 
-def premise(thread: Mapping[str, Any], screening: bool = False) -> str:
+def premise(thread: Mapping[str, Any], screening: bool = False,
+            forestry: bool = True) -> str:
     """A thread's subject and its first post, on one line, clipped.
     The screening reading is unclipped and unredacted by the
     licence-key and forestry tables: masking shortens the
     text, so a clip of
     the masked text can pull in source the clipped screening
     text never held, and a term inside a masked span must
-    still drop the whole premise."""
-    read = _screening_plain if screening else plain
+    still drop the whole premise. With forestry=False the
+    displayed reading is taken before the forestry table
+    runs, for measuring the premise masking would shorten."""
+    if screening:
+        read = _screening_plain
+    elif forestry:
+        read = plain
+    else:
+        def read(value: Any) -> str:
+            return _plain(value, forestry=False)
     subject = read(thread.get("sub"))
     body = " / ".join(line for line in read(thread.get("com")).split("\n") if line)
     text = f"{subject}: {body}" if subject and body else subject or body
@@ -1228,7 +1343,16 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
         dropped.general += 1
         return None
     text = premise(thread)
-    if len(text) < PREMISE_MIN:
+    # The minimum measures the premise
+    # before forestry masking shortens
+    # it: "felling licence FO12345678"
+    # displays as "felling licence
+    # [key]" and stays eligible, while
+    # the displayed text is the masked
+    # one and the hate check below
+    # still reads the screening text.
+    if len(text) < PREMISE_MIN and \
+            len(premise(thread, forestry=False)) < PREMISE_MIN:
         dropped.empty += 1
         return None
     if hateful(premise(thread, screening=True)):

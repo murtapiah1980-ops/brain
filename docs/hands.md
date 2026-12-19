@@ -1430,7 +1430,9 @@ arboricultural, sawmill, roundwood, sawlog, woodfuel, biomass,
 plantation, conifer, broadleaf, hardwood, softwood, woodland
 carbon or forest carbon id leaves as `[key]`, from one table in
 `chan/reads.py`; a tree count, a woodland area, a timber
-volume, a tree height, forest cover, canopy cover and a number
+volume, a tree height, forest cover, canopy cover, a quantity
+after a compound label (a timber sale of 12000 m³, a tree
+survey of 12000 trees) and a number
 with no label are not identifiers and stay, and the drop
 decisions below are made on the whole text before that table
 runs, unclipped, so masking a forestry identifier cannot admit
