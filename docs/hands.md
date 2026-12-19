@@ -1392,7 +1392,18 @@ the adult boards cannot be put in.
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`), a
-software licence key among them: a licence, product, activation,
+heritage, scheduled monument or historic environment identifier
+among them: a labelled Historic England, English Heritage,
+Historic Environment Scotland, Cadw, National Heritage List,
+Heritage at Risk Register, historic environment record,
+scheduled monument consent, scheduled monument, heritage asset,
+heritage statement, registered park and garden, registered
+battlefield, world heritage site, archaeological excavation,
+portable antiquities, treasure trove, metal detecting licence,
+blue plaque, war memorial or bare heritage, monument or
+excavation reference, and every other spelling in the table
+in `teeny_hands/chan/reads.py`, its value taken out and its
+label kept, with a software licence key among them: a licence, product, activation,
 registration, subscription, CD, game or redeem key or code, behind
 the name it goes by, named after itself or bare in its grouped
 spelling, however its groups were spaced when pasted, however

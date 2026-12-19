@@ -48,6 +48,537 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Heritage, scheduled monument and
+#: historic environment identifiers,
+#: one table for the whole family
+#: instead of one pattern per spelling.
+#: scrub.py is frozen, and none of
+#: these shapes reaches its key-like
+#: screen: a scheduled monument
+#: consent, a heritage asset or a
+#: Historic England reference is a
+#: short run of letters, digits,
+#: hyphens and spaces, so the number an
+#: owner, an archaeologist or a
+#: heritage team asks for first, and
+#: the handle one monument, asset,
+#: grant or case is filed under, left
+#: my hand whole. Each row is a name,
+#: its pattern and the check its value
+#: must pass; a labelled row keeps its
+#: label ("scheduled monument [key]")
+#: and takes only the value, because
+#: the label is the context a bare
+#: shape lacks: on its own a monument
+#: number is just a run of digits, so
+#: there is no bare row (a listed
+#: building, listed building consent, a
+#: conservation area and conservation
+#: area consent are the building and
+#: planning family's). A monument
+#: height, heritage visitors, an
+#: excavation depth, a battlefield
+#: area, a plaque count and a memorial
+#: service are not identifiers and
+#: stay. A masked value
+#: ("****-****-5678") and a bracketed
+#: one ("(HE12345678)") are taken too,
+#: so the visible tail does not leave
+#: standing, and a query tail glued to
+#: a value, however long, goes with it,
+#: so no tail is left.
+
+def _is_heritage_identifier(value: str) -> bool:
+    # A heritage, monument or historic
+    # environment identifier carries a
+    # digit and is at least five
+    # characters of it (a masked tail
+    # counts its mask); a word after the
+    # label ("heritage is pending"), a
+    # bare year, a date in either order
+    # and a clock are not one, and a URL
+    # or an address after a label is left
+    # for scrub to take whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL
+        # whole but leaves a bare
+        # www. host, so I take that
+        # one here, query tail and
+        # all.
+        return True
+    core = head.strip("()[]")
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}[-./]\d{1,2}[-./]\d{1,2}", core)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", core)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", core))
+
+
+# A masked value names each of its
+# separator shapes outright -- one run
+# of mask, one separator, one run of
+# mask -- so a long run of stars or
+# blanks cannot backtrack through an
+# optional-separator group.
+_HERITAGE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
+              r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
+              r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
+              r"|(?: \d{2,6}){2,5})"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time, each
+# with a single run of spaces, so a
+# long blank after a label cannot
+# backtrack through nested repeats:
+# the word "is", a colon or equals
+# (with the quotes of a pasted JSON
+# pair), or plain spaces.
+_HERITAGE_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label is part of
+# the label, not of the value.
+_HERITAGE_POSS = r"(?:['\u2019]s)?"
+# The number, id or reference word
+# after the name is what tells a
+# monument from a monument's height,
+# so every row asks for one, or for
+# the compound that names the
+# identifier itself.
+_HERITAGE_SUFFIX = (
+    r"(?:(?:[ \t\u00a0_-]+)?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|registration)(?![a-z])){0,2}")
+_HERITAGE_SUFFIX1 = _HERITAGE_SUFFIX.replace("{0,2}", "{1,3}")
+_HERITAGE_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced with any run of
+        # horizontal whitespace, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so an
+        # email after a label still leaves
+        # whole as "[address]" with its local
+        # part intact, and a spaced value's
+        # groups carry a digit, so the words
+        # after it stay. A named body, scheme
+        # or record first: Historic England,
+        # English Heritage, Historic
+        # Environment Scotland, Cadw, the
+        # historic environment division, the
+        # National Heritage Memorial Fund, the
+        # National Lottery Heritage Fund, the
+        # Heritage Lottery Fund, a heritage
+        # fund, the Portable Antiquities
+        # Scheme, the Treasure Trove Unit, the
+        # National Heritage List for England,
+        # the National Heritage List, NHLE,
+        # the Heritage at Risk Register,
+        # heritage at risk, the National
+        # Monuments Record, a historic
+        # environment record, the National
+        # Record of the Historic Environment,
+        # Canmore, Coflein, the Royal
+        # Commission on the Ancient and
+        # Historical Monuments of Scotland or
+        # of Wales, and a sites and monuments
+        # record. A listed building, listed
+        # building consent, a conservation
+        # area and conservation area consent
+        # are the building and planning
+        # family's, so none is here.
+        ("named body, scheme or record",
+         r"\b((?:(?i:royal)"
+         r"(?:[ \t\u00a0_-]+)?(?i:commission)"
+         r"(?:[ \t\u00a0_-]+)?(?i:on)"
+         r"(?:[ \t\u00a0_-]+)?(?i:the)"
+         r"(?:[ \t\u00a0_-]+)?(?i:ancient)"
+         r"(?:[ \t\u00a0_-]+)?(?i:and)"
+         r"(?:[ \t\u00a0_-]+)?(?i:historical)"
+         r"(?:[ \t\u00a0_-]+)?(?i:monuments)"
+         r"(?:[ \t\u00a0_-]+)?(?i:of)"
+         r"(?:[ \t\u00a0_-]+)?(?i:scotland)"
+         r"|(?i:royal)"
+         r"(?:[ \t\u00a0_-]+)?(?i:commission)"
+         r"(?:[ \t\u00a0_-]+)?(?i:on)"
+         r"(?:[ \t\u00a0_-]+)?(?i:the)"
+         r"(?:[ \t\u00a0_-]+)?(?i:ancient)"
+         r"(?:[ \t\u00a0_-]+)?(?i:and)"
+         r"(?:[ \t\u00a0_-]+)?(?i:historical)"
+         r"(?:[ \t\u00a0_-]+)?(?i:monuments)"
+         r"(?:[ \t\u00a0_-]+)?(?i:of)"
+         r"(?:[ \t\u00a0_-]+)?(?i:wales)"
+         r"|(?i:national)(?:[ \t\u00a0_-]+)?(?i:record)"
+         r"(?:[ \t\u00a0_-]+)?(?i:of)"
+         r"(?:[ \t\u00a0_-]+)?(?i:the)"
+         r"(?:[ \t\u00a0_-]+)?(?i:historic)"
+         r"(?:[ \t\u00a0_-]+)?(?i:environment)"
+         r"|(?i:national)"
+         r"(?:[ \t\u00a0_-]+)?(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:list)"
+         r"(?:[ \t\u00a0_-]+)?(?i:for)"
+         r"(?:[ \t\u00a0_-]+)?(?i:england)"
+         r"|(?i:national)"
+         r"(?:[ \t\u00a0_-]+)?(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:memorial)"
+         r"(?:[ \t\u00a0_-]+)?(?i:fund)"
+         r"|(?i:national)"
+         r"(?:[ \t\u00a0_-]+)?(?i:lottery)"
+         r"(?:[ \t\u00a0_-]+)?(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:fund)"
+         r"|(?i:historic)"
+         r"(?:[ \t\u00a0_-]+)?(?i:environment)"
+         r"(?:[ \t\u00a0_-]+)?(?i:scotland)"
+         r"|(?i:historic)"
+         r"(?:[ \t\u00a0_-]+)?(?i:environment)"
+         r"(?:[ \t\u00a0_-]+)?(?i:division)"
+         r"|(?i:portable)"
+         r"(?:[ \t\u00a0_-]+)?(?i:antiquities)"
+         r"(?:[ \t\u00a0_-]+)?(?i:scheme)"
+         r"|(?i:historic)"
+         r"(?:[ \t\u00a0_-]+)?(?i:environment)"
+         r"(?:[ \t\u00a0_-]+)?(?i:record)"
+         r"|(?i:sites)(?:[ \t\u00a0_-]+)?(?i:and)"
+         r"(?:[ \t\u00a0_-]+)?(?i:monuments)"
+         r"(?:[ \t\u00a0_-]+)?(?i:record)"
+         r"|(?i:heritage)(?:[ \t\u00a0_-]+)?(?i:at)"
+         r"(?:[ \t\u00a0_-]+)?(?i:risk)"
+         r"(?:[ \t\u00a0_-]+)?(?i:register)"
+         r"|(?i:national)"
+         r"(?:[ \t\u00a0_-]+)?(?i:monuments)"
+         r"(?:[ \t\u00a0_-]+)?(?i:record)"
+         r"|(?i:national)"
+         r"(?:[ \t\u00a0_-]+)?(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:list)"
+         r"|(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:lottery)"
+         r"(?:[ \t\u00a0_-]+)?(?i:fund)"
+         r"|(?i:treasure)(?:[ \t\u00a0_-]+)?(?i:trove)"
+         r"(?:[ \t\u00a0_-]+)?(?i:unit)"
+         r"|(?i:heritage)(?:[ \t\u00a0_-]+)?(?i:at)"
+         r"(?:[ \t\u00a0_-]+)?(?i:risk)"
+         r"|(?i:english)"
+         r"(?:[ \t\u00a0_-]+)?(?i:heritage)"
+         r"|(?i:historic)"
+         r"(?:[ \t\u00a0_-]+)?(?i:england)"
+         r"|(?i:heritage)(?:[ \t\u00a0_-]+)?(?i:fund)"
+         r"|(?i:coflein)"
+         r"|(?i:canmore)"
+         r"|(?i:cadw)"
+         r"|(?i:nhle)"
+         r")"
+         + _HERITAGE_POSS + _HERITAGE_SUFFIX
+         + _HERITAGE_SEP + r")"
+         + _HERITAGE_VALUE,
+         _is_heritage_identifier),
+        # The compounds that name the
+        # identifier itself: a scheduled
+        # monument consent, a scheduled
+        # monument, a scheduled ancient
+        # monument, an ancient monument, a
+        # monument consent, a designated or
+        # protected monument, monument
+        # scheduling, a heritage asset, a
+        # designated or non-designated
+        # heritage asset, a local heritage
+        # asset, a local heritage list, a
+        # heritage statement, a heritage
+        # impact assessment, a heritage
+        # assessment, a heritage consent, a
+        # heritage designation, a designation
+        # case, a historic environment
+        # assessment, the historic
+        # environment, a registered park and
+        # garden, a registered park, a
+        # registered garden, a registered
+        # battlefield, battlefield
+        # registration, a battlefield site, a
+        # world heritage site, world heritage,
+        # a heritage site, a historic park and
+        # garden, a historic park, a historic
+        # garden, a historic designed
+        # landscape, a designed landscape, an
+        # archaeological site, an archaeology
+        # site, an archaeological excavation,
+        # evaluation, assessment, watching
+        # brief, fieldwork, investigation,
+        # survey, recording, archive, finds
+        # entry or artefact, a watching brief,
+        # portable antiquities, a portable
+        # antiquity, treasure trove, a
+        # treasure find, a treasure case, a
+        # metal detecting licence, license,
+        # permit, permission or agreement, a
+        # finds liaison officer, finds
+        # recording, a licence to excavate, an
+        # excavation licence or permit, an
+        # archaeological licence, an
+        # archaeology licence, heritage crime,
+        # a blue plaque, a war memorial, a
+        # conservation management plan, a
+        # heritage management plan, a monument
+        # management plan, scheduled monument
+        # management, a heritage partnership
+        # agreement, a heritage agreement, a
+        # heritage grant, a heritage project,
+        # a protected wreck site, a designated
+        # wreck site, a historic wreck site, a
+        # protected wreck, a designated wreck,
+        # a heritage asset register, a
+        # monument register, a monuments
+        # record, a heritage record, and a
+        # heritage at risk entry. A listed
+        # building, listed building consent, a
+        # conservation area and conservation
+        # area consent are the building and
+        # planning family's, so none is here.
+        ("heritage, monument and historic environment entry",
+         r"\b((?:(?i:historic)"
+         r"(?:[ \t\u00a0_-]+)?(?i:environment)"
+         r"(?:[ \t\u00a0_-]+)?(?i:assessment)"
+         r"|(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:partnership)"
+         r"(?:[ \t\u00a0_-]+)?(?i:agreement)"
+         r"|(?i:scheduled)"
+         r"(?:[ \t\u00a0_-]+)?(?i:monument)"
+         r"(?:[ \t\u00a0_-]+)?(?i:management)"
+         r"|(?i:non)(?:[ \t\u00a0_-]+)?(?i:designated)"
+         r"(?:[ \t\u00a0_-]+)?(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:asset)"
+         r"|(?i:archaeological)"
+         r"(?:[ \t\u00a0_-]+)?(?i:watching)"
+         r"(?:[ \t\u00a0_-]+)?(?i:brief)"
+         r"|(?i:conservation)"
+         r"(?:[ \t\u00a0_-]+)?(?i:management)"
+         r"(?:[ \t\u00a0_-]+)?(?i:plan)"
+         r"|(?i:archaeological)"
+         r"(?:[ \t\u00a0_-]+)?(?i:investigation)"
+         r"|(?i:historic)"
+         r"(?:[ \t\u00a0_-]+)?(?i:designed)"
+         r"(?:[ \t\u00a0_-]+)?(?i:landscape)"
+         r"|(?i:heritage)(?:[ \t\u00a0_-]+)?(?i:impact)"
+         r"(?:[ \t\u00a0_-]+)?(?i:assessment)"
+         r"|(?i:scheduled)"
+         r"(?:[ \t\u00a0_-]+)?(?i:ancient)"
+         r"(?:[ \t\u00a0_-]+)?(?i:monument)"
+         r"|(?i:scheduled)"
+         r"(?:[ \t\u00a0_-]+)?(?i:monument)"
+         r"(?:[ \t\u00a0_-]+)?(?i:consent)"
+         r"|(?i:metal)(?:[ \t\u00a0_-]+)?(?i:detecting)"
+         r"(?:[ \t\u00a0_-]+)?(?i:permission)"
+         r"|(?i:registered)(?:[ \t\u00a0_-]+)?(?i:park)"
+         r"(?:[ \t\u00a0_-]+)?(?i:and)"
+         r"(?:[ \t\u00a0_-]+)?(?i:garden)"
+         r"|(?i:designated)"
+         r"(?:[ \t\u00a0_-]+)?(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:asset)"
+         r"|(?i:metal)(?:[ \t\u00a0_-]+)?(?i:detecting)"
+         r"(?:[ \t\u00a0_-]+)?(?i:agreement)"
+         r"|(?i:archaeological)"
+         r"(?:[ \t\u00a0_-]+)?(?i:evaluation)"
+         r"|(?i:archaeological)"
+         r"(?:[ \t\u00a0_-]+)?(?i:excavation)"
+         r"|(?i:archaeological)"
+         r"(?:[ \t\u00a0_-]+)?(?i:assessment)"
+         r"|(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:management)"
+         r"(?:[ \t\u00a0_-]+)?(?i:plan)"
+         r"|(?i:monument)"
+         r"(?:[ \t\u00a0_-]+)?(?i:management)"
+         r"(?:[ \t\u00a0_-]+)?(?i:plan)"
+         r"|(?i:historic)(?:[ \t\u00a0_-]+)?(?i:park)"
+         r"(?:[ \t\u00a0_-]+)?(?i:and)"
+         r"(?:[ \t\u00a0_-]+)?(?i:garden)"
+         r"|(?i:archaeological)"
+         r"(?:[ \t\u00a0_-]+)?(?i:recording)"
+         r"|(?i:archaeological)"
+         r"(?:[ \t\u00a0_-]+)?(?i:fieldwork)"
+         r"|(?i:battlefield)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registration)"
+         r"|(?i:heritage)(?:[ \t\u00a0_-]+)?(?i:asset)"
+         r"(?:[ \t\u00a0_-]+)?(?i:register)"
+         r"|(?i:archaeological)"
+         r"(?:[ \t\u00a0_-]+)?(?i:artefact)"
+         r"|(?i:archaeological)"
+         r"(?:[ \t\u00a0_-]+)?(?i:artifact)"
+         r"|(?i:metal)(?:[ \t\u00a0_-]+)?(?i:detecting)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:metal)(?:[ \t\u00a0_-]+)?(?i:detecting)"
+         r"(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:archaeological)"
+         r"(?:[ \t\u00a0_-]+)?(?i:archive)"
+         r"|(?i:metal)(?:[ \t\u00a0_-]+)?(?i:detecting)"
+         r"(?:[ \t\u00a0_-]+)?(?i:permit)"
+         r"|(?i:registered)"
+         r"(?:[ \t\u00a0_-]+)?(?i:battlefield)"
+         r"|(?i:heritage)(?:[ \t\u00a0_-]+)?(?i:at)"
+         r"(?:[ \t\u00a0_-]+)?(?i:risk)"
+         r"(?:[ \t\u00a0_-]+)?(?i:entry)"
+         r"|(?i:archaeological)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:archaeological)"
+         r"(?:[ \t\u00a0_-]+)?(?i:survey)"
+         r"|(?i:designated)"
+         r"(?:[ \t\u00a0_-]+)?(?i:wreck)"
+         r"(?:[ \t\u00a0_-]+)?(?i:site)"
+         r"|(?i:finds)(?:[ \t\u00a0_-]+)?(?i:liaison)"
+         r"(?:[ \t\u00a0_-]+)?(?i:officer)"
+         r"|(?i:protected)(?:[ \t\u00a0_-]+)?(?i:wreck)"
+         r"(?:[ \t\u00a0_-]+)?(?i:site)"
+         r"|(?i:local)(?:[ \t\u00a0_-]+)?(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:asset)"
+         r"|(?i:archaeological)"
+         r"(?:[ \t\u00a0_-]+)?(?i:finds)"
+         r"|(?i:portable)"
+         r"(?:[ \t\u00a0_-]+)?(?i:antiquities)"
+         r"|(?i:historic)"
+         r"(?:[ \t\u00a0_-]+)?(?i:environment)"
+         r"|(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:designation)"
+         r"|(?i:historic)(?:[ \t\u00a0_-]+)?(?i:wreck)"
+         r"(?:[ \t\u00a0_-]+)?(?i:site)"
+         r"|(?i:local)(?:[ \t\u00a0_-]+)?(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:list)"
+         r"|(?i:archaeological)"
+         r"(?:[ \t\u00a0_-]+)?(?i:site)"
+         r"|(?i:licence)(?:[ \t\u00a0_-]+)?(?i:to)"
+         r"(?:[ \t\u00a0_-]+)?(?i:excavate)"
+         r"|(?i:archaeology)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:designated)"
+         r"(?:[ \t\u00a0_-]+)?(?i:monument)"
+         r"|(?i:monument)"
+         r"(?:[ \t\u00a0_-]+)?(?i:scheduling)"
+         r"|(?i:world)(?:[ \t\u00a0_-]+)?(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:site)"
+         r"|(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:assessment)"
+         r"|(?i:excavation)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:scheduled)"
+         r"(?:[ \t\u00a0_-]+)?(?i:monument)"
+         r"|(?i:portable)"
+         r"(?:[ \t\u00a0_-]+)?(?i:antiquity)"
+         r"|(?i:designed)"
+         r"(?:[ \t\u00a0_-]+)?(?i:landscape)"
+         r"|(?i:protected)"
+         r"(?:[ \t\u00a0_-]+)?(?i:monument)"
+         r"|(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:statement)"
+         r"|(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:agreement)"
+         r"|(?i:excavation)"
+         r"(?:[ \t\u00a0_-]+)?(?i:permit)"
+         r"|(?i:monument)"
+         r"(?:[ \t\u00a0_-]+)?(?i:register)"
+         r"|(?i:registered)"
+         r"(?:[ \t\u00a0_-]+)?(?i:garden)"
+         r"|(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:consent)"
+         r"|(?i:heritage)"
+         r"(?:[ \t\u00a0_-]+)?(?i:project)"
+         r"|(?i:monuments)"
+         r"(?:[ \t\u00a0_-]+)?(?i:record)"
+         r"|(?i:monument)"
+         r"(?:[ \t\u00a0_-]+)?(?i:consent)"
+         r"|(?i:ancient)"
+         r"(?:[ \t\u00a0_-]+)?(?i:monument)"
+         r"|(?i:battlefield)"
+         r"(?:[ \t\u00a0_-]+)?(?i:site)"
+         r"|(?i:archaeology)"
+         r"(?:[ \t\u00a0_-]+)?(?i:site)"
+         r"|(?i:designation)"
+         r"(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"|(?i:designated)"
+         r"(?:[ \t\u00a0_-]+)?(?i:wreck)"
+         r"|(?i:heritage)(?:[ \t\u00a0_-]+)?(?i:record)"
+         r"|(?i:registered)(?:[ \t\u00a0_-]+)?(?i:park)"
+         r"|(?i:finds)(?:[ \t\u00a0_-]+)?(?i:recording)"
+         r"|(?i:historic)(?:[ \t\u00a0_-]+)?(?i:garden)"
+         r"|(?i:protected)(?:[ \t\u00a0_-]+)?(?i:wreck)"
+         r"|(?i:heritage)(?:[ \t\u00a0_-]+)?(?i:grant)"
+         r"|(?i:heritage)(?:[ \t\u00a0_-]+)?(?i:asset)"
+         r"|(?i:heritage)(?:[ \t\u00a0_-]+)?(?i:crime)"
+         r"|(?i:watching)(?:[ \t\u00a0_-]+)?(?i:brief)"
+         r"|(?i:world)(?:[ \t\u00a0_-]+)?(?i:heritage)"
+         r"|(?i:treasure)(?:[ \t\u00a0_-]+)?(?i:trove)"
+         r"|(?i:heritage)(?:[ \t\u00a0_-]+)?(?i:site)"
+         r"|(?i:historic)(?:[ \t\u00a0_-]+)?(?i:park)"
+         r"|(?i:treasure)(?:[ \t\u00a0_-]+)?(?i:find)"
+         r"|(?i:treasure)(?:[ \t\u00a0_-]+)?(?i:case)"
+         r"|(?i:war)(?:[ \t\u00a0_-]+)?(?i:memorial)"
+         r"|(?i:blue)(?:[ \t\u00a0_-]+)?(?i:plaque)"
+         r")"
+         + _HERITAGE_POSS + _HERITAGE_SUFFIX
+         + _HERITAGE_SEP + r")"
+         + _HERITAGE_VALUE,
+         _is_heritage_identifier),
+        # And the bare nouns, but only with
+        # the number, id or reference word
+        # that tells a monument from a
+        # monument's height, heritage from
+        # heritage visitors, an excavation
+        # from an excavation's depth, a
+        # battlefield from a battlefield's
+        # area, a plaque from a plaque count,
+        # a memorial from a memorial service
+        # and a wreck from a wreck dive:
+        # heritage, monument, archaeology,
+        # antiquities, antiquity, excavation,
+        # battlefield, plaque, memorial and
+        # wreck.
+        ("bare heritage noun",
+         r"\b((?:(?i:archaeology)"
+         r"|(?i:antiquities)"
+         r"|(?i:battlefield)"
+         r"|(?i:excavation)"
+         r"|(?i:antiquity)"
+         r"|(?i:heritage)"
+         r"|(?i:monument)"
+         r"|(?i:memorial)"
+         r"|(?i:plaque)"
+         r"|(?i:wreck)"
+         r")"
+         + _HERITAGE_POSS + _HERITAGE_SUFFIX1
+         + _HERITAGE_SEP + r")"
+         + _HERITAGE_VALUE,
+         _is_heritage_identifier),
+    )
+)
+
+
+def _take_heritage_identifiers(line: str) -> str:
+    """LINE with every heritage, scheduled monument and historic environment identifier in
+    _HERITAGE_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _HERITAGE_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: A scheme-based URL, scrub's own shape with one widening: an
 #: email-shaped span running straight into the scheme delimiter
 #: ("x@janedoe.eth://example.com/...") is part of the URL span.
@@ -607,6 +1138,7 @@ def _plain(value: Any, screening: bool = False) -> str:
         else:
             line = _take_emails(_take_urls(line))
             line = _take_licence_keys(line)
+            line = _take_heritage_identifiers(line)
             line = _take_emails(line, scrub_shape=True)
             line = scrub(_LONG_TOKEN.sub("[redacted]", line),
                          10_000)
@@ -629,8 +1161,9 @@ def plain(value: Any) -> str:
 def _screening_plain(value: Any) -> str:
     """The text a drop decision is made on, whole and
     unclipped: every pass plain() runs except the
-    licence-key table and the widened URL span, so taking
-    a key or an email-shaped URL prefix out of the text a
+    licence-key and heritage tables and the widened URL
+    span, so taking a key, a heritage identifier or an
+    email-shaped URL prefix out of the text a
     reader sees cannot also take out the only term that
     would have dropped the whole item, and masking cannot
     pull a term past a screening clip into the displayed
@@ -704,7 +1237,8 @@ def _age_hours(at: Any) -> float | None:
 def premise(thread: Mapping[str, Any], screening: bool = False) -> str:
     """A thread's subject and its first post, on one line, clipped.
     The screening reading is unclipped and unredacted by the
-    licence-key table: masking shortens the text, so a clip of
+    licence-key and heritage tables: masking shortens the
+    text, so a clip of
     the masked text can pull in source the clipped screening
     text never held, and a term inside a masked span must
     still drop the whole premise."""
@@ -795,7 +1329,8 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
             dropped.empty += 1
             continue
         # The guard decides on the screening reading, whole
-        # and unredacted by the licence-key table, so a term
+        # and unredacted by the licence-key and heritage
+        # tables, so a term
         # inside a masked span still drops the post and a
         # term the masking pulled into the clip is decided
         # on too; only the displayed text is redacted.
