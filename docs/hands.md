@@ -1414,8 +1414,14 @@ pledge, a sponsorship agreement or appeal, or a fundraising,
 fundraiser, Gift Aid, donor, endowment, benefactor, sponsorship,
 philanthropy, charitable giving or regular giving id leaves as
 `[key]`, from one table in `chan/reads.py`; a charity count, a
-donor count, a fundraising total, a Gift Aid rate and a number
-with no label are not identifiers and stay. A
+donor count, a fundraising total, a Gift Aid rate, a bare
+number with a donations count behind it and a number with no
+label are not identifiers and stay. The table runs on the
+assembled premise and on a post's subject and body together,
+so a label in the subject takes its value from the body, and
+the premise minimum and both excerpts are judged and clipped
+before it runs, so masking neither drops a premise nor pulls
+later source into view. A
 software licence key among them: a licence, product, activation,
 registration, subscription, CD, game or redeem key or code, behind
 the name it goes by, named after itself or bare in its grouped

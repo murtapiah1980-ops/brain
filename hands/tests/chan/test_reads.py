@@ -410,6 +410,34 @@ class PlainTextTest(Scratch):
             ('company registration reference 12345678', 'company registration reference 12345678'),
             ('research funding reference 12345678', 'research funding reference 12345678'),
             ('12345678', '12345678'),
+            # I take a space-grouped value six groups whole,
+            # never five with the last four digits standing,
+            # and a shorter value in front of prose still
+            # stops at the prose.
+            ('gift aid claim reference 1234 5678 9012 3456 7890 1234', 'gift aid claim reference [key]'),
+            ('gift aid claim reference 1234 5678 donations', 'gift aid claim reference [key] donations'),
+            # A slash in a query value goes with the tail
+            # whole, on either introducer.
+            ('gift aid claim reference GA12345678?ref=a/b', 'gift aid claim reference [key]'),
+            ('gift aid claim reference GA12345678&ref=a/b/c ok', 'gift aid claim reference [key] ok'),
+            # I never take the first two groups of an en-dash
+            # date on their own; the two-group value above
+            # still leaves whole.
+            ('gift aid claim 2024\u201305\u20131', 'gift aid claim 2024\u201305\u20131'),
+            # A value straight after an explicit "#" is
+            # taken, the marker staying in my label; the
+            # same noun with no marker is one word and stays.
+            ('donor #12345678', 'donor #[key]'),
+            ('donor # 12345678', 'donor # [key]'),
+            ('gift aid claim #12345678', 'gift aid claim #[key]'),
+            ('donor12345678', 'donor12345678'),
+            # A bare number with a count's unit behind it is
+            # a count when my label carries no explicit
+            # marker, and an identifier when it does.
+            ('fundraising appeal 12345 donations', 'fundraising appeal 12345 donations'),
+            ('fundraising appeal 12345 donors', 'fundraising appeal 12345 donors'),
+            ('charity appeal 12345 donations', 'charity appeal 12345 donations'),
+            ('fundraising appeal reference 12345 donations', 'fundraising appeal reference [key] donations'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 
@@ -511,6 +539,50 @@ class CatalogTest(Scratch):
         self.assertEqual([t["no"] for t in got["threads"]], [2])
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertIn("[key]", got["threads"][0]["premise"])
+
+    def test_a_charity_label_in_the_subject_takes_its_value_from_the_body(self):
+        # I run my charity table on the assembled premise: a
+        # label at the end of the subject with its value at
+        # the start of the body is one identifier in the text
+        # a reader sees, and I take it there. A premise with
+        # no label keeps its words whole.
+        self.catalog("x",
+                     op(1, sub="gift aid claim reference",
+                        com="GA12345678 is my claim and the moon is full",
+                        replies=5),
+                     op(2, sub="birds",
+                        com="birds are drones that charge on power lines",
+                        replies=1))
+        got = reads.catalog("x", 10)
+        premises = {t["no"]: t["premise"] for t in got["threads"]}
+        self.assertEqual(premises[1],
+                         "gift aid claim reference: [key] is my claim and the moon is full")
+        self.assertEqual(premises[2],
+                         "birds: birds are drones that charge on power lines")
+        self.assertNotIn("GA12345678", json.dumps(got))
+
+    def test_masking_a_charity_identifier_never_drops_or_stretches_a_premise(self):
+        # I judge the minimum and the clip on the premise
+        # before my charity table runs: masking alone must
+        # not drop a premise that was long enough, and must
+        # not pull later source into the excerpt. A count
+        # inside the excerpt stays, as it should.
+        long_body = ("gift aid claim reference 1234 5678 9012 3456 7890 1234 "
+                     + "word " * 45 + "charity count 87654321 tail")
+        self.catalog("x",
+                     op(1, com="gift aid claim AB12345678", replies=9),
+                     op(2, com="gift aid claim AB12", replies=8),
+                     op(3, com=long_body, replies=7),
+                     op(4, com="charity count 87654321 and the moon is a hard drive",
+                        replies=6))
+        got = reads.catalog("x", 10)
+        premises = {t["no"]: t["premise"] for t in got["threads"]}
+        self.assertEqual(sorted(premises), [1, 3, 4])
+        self.assertEqual(premises[1], "gift aid claim [key]")
+        self.assertIn("[key]", premises[3])
+        self.assertNotIn("87654321", premises[3])
+        self.assertIn("87654321", premises[4])
+        self.assertEqual(got["dropped"]["empty"], 1)
 
     def test_a_slur_past_the_screening_clip_never_leaves_the_hand(self):
         # I screen the whole subject, unclipped: masking a
@@ -636,6 +708,29 @@ class ThreadTest(Scratch):
         self.assertEqual([p["no"] for p in got["posts"]], [7, 9])
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertIn("[url]", got["posts"][1]["text"])
+
+    def test_a_charity_label_in_the_subject_takes_its_value_from_the_post(self):
+        # As with a premise, I run my charity table on the
+        # subject and the body together, and I clip the body
+        # before the table runs, so masking cannot pull
+        # later source into the excerpt. A count inside the
+        # excerpt stays.
+        long_body = ("gift aid claim reference 1234 5678 9012 3456 7890 1234 "
+                     + "word " * 228 + "charity count 87654321 tail")
+        self.thread("x", 7,
+                    op(7, sub="gift aid claim reference",
+                       com="GA12345678 is my claim and the moon is full"),
+                    {"no": 8, "resto": 7, "time": int(T0), "com": long_body},
+                    {"no": 9, "resto": 7, "time": int(T0),
+                     "com": "charity count 87654321 and the moon is a hard drive"})
+        got = reads.thread("x", 7, 20)
+        posts = {p["no"]: p for p in got["posts"]}
+        self.assertEqual(posts[7]["subject"], "gift aid claim reference")
+        self.assertEqual(posts[7]["text"],
+                         "[key] is my claim and the moon is full")
+        self.assertIn("[key]", posts[8]["text"])
+        self.assertNotIn("87654321", posts[8]["text"])
+        self.assertIn("87654321", posts[9]["text"])
 
     def test_only_this_threads_numbered_posts_leave_the_hand(self):
         # The catalog already refuses a bool or out-of-range thread number;

@@ -123,7 +123,16 @@ def _is_charity_identifier(value: str) -> bool:
 # of mask, one separator, one run of
 # mask -- so a long run of stars or
 # blanks cannot backtrack through an
-# optional-separator group.
+# optional-separator group. A space-
+# grouped value is taken six groups
+# whole, never five with the sixth
+# left standing; a query tail may
+# carry a slash in its value and goes
+# with the identifier whole; and a
+# match may not stop before an en
+# dash and another digit group, so
+# the first two groups of an en-dash
+# date are never taken on their own.
 _CHARITY_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"|[*•]{2,}(?:(?:-|[ \t\u00a0]+)[*•]{2,}){0,2}"
               r"(?:-|[ \t\u00a0]+)[A-Za-z0-9]{3,}"
@@ -131,7 +140,7 @@ _CHARITY_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"(?:-|[ \t\u00a0]+)[A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/\-\u2013]\d{2,6}){1,4}(?:[/\-\u2013][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?:[ \t\u00a0]+\d{3,6}){1,4}"
+              r"|\d{3,6}(?:[ \t\u00a0]+\d{3,6}){1,5}"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
               r"(?:[ \t\u00a0]+(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
               r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
@@ -141,16 +150,24 @@ _CHARITY_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"|(?:[ \t\u00a0]+\d{2,6}){2,5})"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]+)?"
-              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+              r"(?:[?&][A-Za-z0-9=&%._~+\-/]+)?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])"
+              r"(?!\u2013\d)")
 # One separator shape at a time, each
 # with a single run of spaces, so a
 # long blank after a label cannot
 # backtrack through nested repeats:
 # the word "is", a colon or equals
 # (with the quotes of a pasted JSON
-# pair), or plain spaces.
-_CHARITY_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+# pair), or plain spaces. A value may
+# also stand straight after an
+# explicit "#", which stays in the
+# label ("donor #12345678"); a bare
+# noun with no marker still needs its
+# separator, so "donor12345678" is
+# one word and stays.
+_CHARITY_SEP = (r'(?:(?<=#)'
+              r'|\s+(?i:is)\s+["\']?'
               r'|["\']?\s*[:=]\s*["\']?'
               r'|\s+["\']?)')
 # A possessive on the label is part of
@@ -406,13 +423,41 @@ _CHARITY_IDENTIFIERS = tuple(
 )
 
 
+# The explicit marker at the end of a
+# label, once its separator is stripped:
+# a number after one is an identifier
+# even with a count's unit behind it.
+_CHARITY_MARKER = re.compile(
+    r"(?i)(?:number|reference|registration|code|ref\.?|no\.?|id|#)$")
+# A count's unit behind a bare number.
+_CHARITY_COUNT_UNIT = re.compile(
+    r"\s+(?i:donations?|donors?)\b")
+
+
 def _take_charity_identifiers(line: str) -> str:
     """LINE with every charity, fundraising and gift aid identifier in
     _CHARITY_IDENTIFIERS taken out, before scrub runs."""
     for _name, pattern, check in _CHARITY_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
+            if not check(match.group(2)):
+                return match.group(0)
+            # A bare number with a count's
+            # unit behind it is a count, not
+            # an identifier, when my label
+            # carries no explicit marker:
+            # "fundraising appeal 12345
+            # donations" stays, while
+            # "fundraising appeal reference
+            # 12345 donations" is taken.
+            head = re.split(r"[?&]", match.group(2), maxsplit=1)[0]
+            label = re.sub(r"(?i)(?:\s+is)?[\s:=\"']*$", "",
+                           match.group(1))
+            if (re.fullmatch(r"[\d \t\u00a0]+", head)
+                    and _CHARITY_COUNT_UNIT.match(
+                        match.string[match.end():])
+                    and not _CHARITY_MARKER.search(label)):
+                return match.group(0)
+            return match.group(1) + "[key]"
         line = pattern.sub(out, line)
     return line
 
@@ -946,7 +991,8 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(data)
 
 
-def _plain(value: Any, screening: bool = False) -> str:
+def _plain(value: Any, screening: bool = False,
+           charity: bool = True) -> str:
     if not isinstance(value, str):
         return ""
     parser = _Text()
@@ -975,7 +1021,8 @@ def _plain(value: Any, screening: bool = False) -> str:
                          3 * len(line) + 10)
         else:
             line = _take_emails(_take_urls(line))
-            line = _take_charity_identifiers(line)
+            if charity:
+                line = _take_charity_identifiers(line)
             line = _take_licence_keys(line)
             line = _take_emails(line, scrub_shape=True)
             line = scrub(_LONG_TOKEN.sub("[redacted]", line),
@@ -1072,6 +1119,30 @@ def _age_hours(at: Any) -> float | None:
     return age if math.isfinite(age) else None
 
 
+def _premise(thread: Mapping[str, Any], screening: bool = False,
+             charity: bool = True) -> str:
+    if screening:
+        read = _screening_plain
+        subject = read(thread.get("sub"))
+        body = " / ".join(line for line in read(thread.get("com")).split("\n") if line)
+        return f"{subject}: {body}" if subject and body else subject or body
+    # I clip before my charity table runs, and I run it on the
+    # assembled subject and body: a label in the subject with
+    # its value at the start of the body is one identifier in
+    # the premise a reader sees, so I take it there, and
+    # masking a value near the start must not pull later
+    # source into the excerpt that the clip would have left
+    # out before masking. Every other redaction keeps its
+    # old place, before the clip.
+    subject = _plain(thread.get("sub"), charity=False)
+    body = " / ".join(
+        line for line in _plain(thread.get("com"), charity=False).split("\n")
+        if line)
+    text = f"{subject}: {body}" if subject and body else subject or body
+    clipped = _clip(text, PREMISE_CHARS)
+    return _take_charity_identifiers(clipped) if charity else clipped
+
+
 def premise(thread: Mapping[str, Any], screening: bool = False) -> str:
     """A thread's subject and its first post, on one line, clipped.
     The screening reading is unclipped and unredacted by the
@@ -1079,11 +1150,7 @@ def premise(thread: Mapping[str, Any], screening: bool = False) -> str:
     the masked text can pull in source the clipped screening
     text never held, and a term inside a masked span must
     still drop the whole premise."""
-    read = _screening_plain if screening else plain
-    subject = read(thread.get("sub"))
-    body = " / ".join(line for line in read(thread.get("com")).split("\n") if line)
-    text = f"{subject}: {body}" if subject and body else subject or body
-    return text if screening else _clip(text, PREMISE_CHARS)
+    return _premise(thread, screening=screening)
 
 
 class Dropped:
@@ -1107,7 +1174,11 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
         dropped.general += 1
         return None
     text = premise(thread)
-    if len(text) < PREMISE_MIN:
+    # I judge the minimum on the premise before my charity
+    # table runs: masking an identifier shortens the text a
+    # reader sees, and that shortening alone must not drop a
+    # premise that was long enough before it.
+    if len(_premise(thread, charity=False)) < PREMISE_MIN:
         dropped.empty += 1
         return None
     if hateful(premise(thread, screening=True)):
@@ -1160,8 +1231,27 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
                     else resto != number or post_no == number)):
             continue
         seen.add(post_no)
-        text = _clip(plain(post.get("com")), _TEXT_CHARS)
-        subject = plain(post.get("sub"))
+        # As with a premise, I clip before my charity table
+        # runs, so masking cannot pull later source into the
+        # excerpt, and I run the table on the subject and the
+        # body together, so a label in the subject with its
+        # value at the start of the body is taken too. The
+        # subject keeps its own field: when the joined pass
+        # leaves the masked subject standing in front of the
+        # join, the rest is the body; otherwise I take each
+        # field on its own.
+        clipped = _clip(_plain(post.get("com"), charity=False),
+                        _TEXT_CHARS)
+        subject_before = _plain(post.get("sub"), charity=False)
+        subject = _take_charity_identifiers(subject_before)
+        if subject_before and clipped:
+            joined = _take_charity_identifiers(
+                f"{subject_before}: {clipped}")
+            text = (joined[len(subject) + 2:]
+                    if joined.startswith(subject + ": ")
+                    else _take_charity_identifiers(clipped))
+        else:
+            text = _take_charity_identifiers(clipped)
         if not text and not subject:
             dropped.empty += 1
             continue
