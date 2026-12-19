@@ -1404,8 +1404,10 @@ invigilator id leaves as `[key]`, from one table in
 `chan/reads.py`; an exam score, a candidate count, a
 qualification level, a slash score after a bare exam
 result and a number with no label are not identifiers
-and stay; an AQA candidate number, four digits, leaves
-too, and a label inside one uninterrupted token of
+and stay; an AQA candidate, four digits with or
+without its number or id word, leaves too, however
+many groups a spaced or hyphenated value holds, and
+a label inside one uninterrupted token of
 scrub's key-like length leaves with the whole token as
 `[redacted]`, never split. address and key-like string taken out (`teeny_hands/scrub.py`), a
 software licence key among them: a licence, product, activation,

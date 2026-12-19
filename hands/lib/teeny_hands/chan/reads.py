@@ -131,12 +131,13 @@ def _is_exam_identifier(value: str, label: str = "") -> bool:
 def _is_aqa_candidate_number(value: str, label: str = "") -> bool:
     # AQA candidate numbers are four
     # digits, below the generic
-    # five-character floor; only the
-    # explicit AQA candidate-number
-    # label earns the shorter check,
-    # so a generic four-digit year
-    # after a bare candidate number
-    # still stays standing.
+    # five-character floor; only an
+    # AQA candidate label earns the
+    # shorter check, with or without
+    # its number or id word, so a
+    # generic four-digit year after
+    # a bare candidate number still
+    # stays standing.
     return bool(re.fullmatch(
         r"\d{4}", re.split(r"[?&]", value, 1)[0]))
 
@@ -147,18 +148,27 @@ def _is_aqa_candidate_number(value: str, label: str = "") -> bool:
 # run of mask -- so a long run of
 # stars or blanks cannot backtrack
 # through an optional-separator
-# group.
+# group. A grouped value is taken
+# whole, however many groups it
+# holds and however wide they are
+# ("1234567 8901234", seven
+# four-digit groups spaced or
+# hyphenated), so the check judges
+# the whole run instead of a
+# prefix whose tail would stand.
 _EXAM_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
-              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+              r"|[*•]{2,}(?:[- ][*•]{2,}){0,7}"
               r"[- ][A-Za-z0-9]{3,}"
-              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
+              r"|[xX]{2,}(?:[- ][xX]{2,}){0,7}"
               r"[- ][A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
-              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,5}"
-              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
-              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|\d{2,8}(?:[/-]\d{2,8}){1,15}"
+              r"(?:[/-][A-Za-z0-9]{2,8})?"
+              r"|\d{2,8}(?: \d{2,8}){1,15}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,8})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,8}){1,15}"
+              r"|[A-Za-z0-9]{2,8}"
+              r"(?:[-_/][A-Za-z0-9]{2,8}){1,15}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
               r"(?:[?&][A-Za-z0-9=&%._~+-]{1,60})?"
               r"(?![A-Za-z0-9:/@_=%-])"
@@ -173,17 +183,19 @@ _EXAM_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
 # of a pasted JSON pair), or plain
 # spaces. A "#" glued to the
 # value ("candidate number
-# #12345678"), "is:" and a dash
+# #12345678"), "is:", a dash
 # ("candidate number –
-# 12345678") are separators too,
-# and a value glued to its
+# 12345678") and an opening
+# parenthesis ("candidate number
+# (12345678)") are separators
+# too, and a value glued to its
 # suffix word needs none.
-_EXAM_SEP = (r'(?:\s+(?i:is)\s*[:=]\s*#?\s*["\']?'
-              r'|\s+(?i:is)\s+#?\s*["\']?'
-              r'|["\']?\s*[:=]\s*#?\s*["\']?'
-              r'|\s*#\s*["\']?'
-              r'|\s*[-–—]\s*["\']?'
-              r'|\s+["\']?|)')
+_EXAM_SEP = (r'(?:\s+(?i:is)\s*[:=]\s*#?\s*\(?\s*["\']?'
+              r'|\s+(?i:is)\s+#?\s*\(?\s*["\']?'
+              r'|["\']?\s*[:=]\s*#?\s*\(?\s*["\']?'
+              r'|\s*#\s*\(?\s*["\']?'
+              r'|\s*[-–—]\s*\(?\s*["\']?'
+              r'|\s+\(?\s*["\']?|)')
 # A possessive on the label ("my
 # candidate's number is ...") is
 # part of the label, not of the
@@ -214,9 +226,20 @@ _EXAM_SUFFIX1 = (r"(?:[\s_-]?" + _EXAM_SUFFIX_WORD + r"(?![a-z]))"
 _EXAM_IDENTIFIERS = tuple(
     (name, re.compile(pattern), check)
     for name, pattern, check in (
+        # An AQA candidate is four
+        # digits with or without its
+        # number, id or reference word
+        # ("aqa candidate 1234", "aqa
+        # candidate id 1234"), below
+        # the generic floor, so this
+        # row goes first and its suffix
+        # is optional.
         ("aqa candidate number",
          r"\b((?i:aqa)[\s_-]?(?i:candidate)"
-         r"(?:[\s_-]?(?i:number|no\.?|#))"
+         + _EXAM_POSS
+         + r"(?:[\s_-]?" + _EXAM_SUFFIX_WORD + r"(?![a-z]))?"
+         + r"(?:[\s_-]?" + _EXAM_SUFFIX_WORD
+         + r"(?![a-z0-9])){0,1}"
          + _EXAM_SEP + r")"
          + _EXAM_VALUE,
          _is_aqa_candidate_number),
@@ -331,12 +354,21 @@ def _take_exam_identifiers(line: str) -> str:
         # for the long-token pass, so
         # masking only the digits cannot
         # split it and leave its prefix
-        # standing.
+        # standing. A long token that is
+        # the value itself, behind a
+        # label standing clear of it
+        # (seven hyphenated groups), is
+        # taken whole here instead: the
+        # token sits inside the value I
+        # replace, so nothing of it is
+        # left standing either way.
         spans = [match.span()
                  for match in _LONG_TOKEN.finditer(line)]
 
         def out(match: re.Match, check=check, spans=spans) -> str:
             if any(match.start() < end and start < match.end()
+                   and not (match.start(2) <= start
+                            and end <= match.end())
                    for start, end in spans):
                 return match.group(0)
             label, value = match.group(1), match.group(2)
