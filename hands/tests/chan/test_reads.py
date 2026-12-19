@@ -103,6 +103,157 @@ class PlainTextTest(Scratch):
                          "aa:bb-cc:dd-ee:ff")
 
 
+    def test_intellectual_property_identifiers_are_taken_out_from_one_table(self):
+        # A patent application, a trade mark
+        # registration or a registered
+        # design number is a short run of
+        # letters, digits, hyphens and
+        # spaces, so none of the family
+        # reaches scrub's key-like screen
+        # and the number an inventor, a
+        # proprietor or a licensee asks for
+        # first, and the handle one patent,
+        # one trade mark or one design is
+        # filed under, left whole. I take
+        # every spelling out from one table;
+        # the label is what tells a real one
+        # from a lookalike -- a patent
+        # count, a trademark count, a
+        # copyright year, an inventor count
+        # -- which stays standing. The
+        # examples are built, not anyone's
+        # real numbers.
+        for text, expected in (
+            ('world intellectual property organization reference PT12345678', 'world intellectual property organization reference [key]'),
+            ('intellectual property office reference 12345678', 'intellectual property office reference [key]'),
+            ('protected designation of origin reference PT12345678', 'protected designation of origin reference [key]'),
+            ('protected geographical indication reference 12345678', 'protected geographical indication reference [key]'),
+            ('supplementary protection certificate reference PT12345678', 'supplementary protection certificate reference [key]'),
+            ('patent cooperation treaty reference 12345678', 'patent cooperation treaty reference [key]'),
+            ('european patent office reference PT12345678', 'european patent office reference [key]'),
+            ('registered designs register reference 12345678', 'registered designs register reference [key]'),
+            ('unregistered design right reference PT12345678', 'unregistered design right reference [key]'),
+            ('plant breeders rights reference 12345678', 'plant breeders rights reference [key]'),
+            ('plant variety rights reference PT12345678', 'plant variety rights reference [key]'),
+            ('trade mark registry reference 12345678', 'trade mark registry reference [key]'),
+            ('trade mark register reference PT12345678', 'trade mark register reference [key]'),
+            ('trademark registry reference 12345678', 'trademark registry reference [key]'),
+            ('trademark register reference PT12345678', 'trademark register reference [key]'),
+            ('madrid protocol reference 12345678', 'madrid protocol reference [key]'),
+            ('madrid system reference PT12345678', 'madrid system reference [key]'),
+            ('hague agreement reference 12345678', 'hague agreement reference [key]'),
+            ('hague system reference PT12345678', 'hague system reference [key]'),
+            ('unitary patent reference 12345678', 'unitary patent reference [key]'),
+            ('patent register reference PT12345678', 'patent register reference [key]'),
+            ('patent office reference 12345678', 'patent office reference [key]'),
+            ('database right reference PT12345678', 'database right reference [key]'),
+            ('supplementary protection certificate application reference 12345678', 'supplementary protection certificate application reference [key]'),
+            ('international patent application reference PT12345678', 'international patent application reference [key]'),
+            ('european patent application reference 12345678', 'european patent application reference [key]'),
+            ('intellectual property registration reference PT12345678', 'intellectual property registration reference [key]'),
+            ('intellectual property assignment reference 12345678', 'intellectual property assignment reference [key]'),
+            ('intellectual property licence reference PT12345678', 'intellectual property licence reference [key]'),
+            ('intellectual property license reference 12345678', 'intellectual property license reference [key]'),
+            ('plant variety rights application reference PT12345678', 'plant variety rights application reference [key]'),
+            ('registered design application reference 12345678', 'registered design application reference [key]'),
+            ('registered design registration reference PT12345678', 'registered design registration reference [key]'),
+            ('registered design assignment reference 12345678', 'registered design assignment reference [key]'),
+            ('registered design licence reference PT12345678', 'registered design licence reference [key]'),
+            ('registered design license reference 12345678', 'registered design license reference [key]'),
+            ('trade mark registration reference PT12345678', 'trade mark registration reference [key]'),
+            ('trade mark application reference 12345678', 'trade mark application reference [key]'),
+            ('trade mark assignment reference PT12345678', 'trade mark assignment reference [key]'),
+            ('trade mark opposition reference 12345678', 'trade mark opposition reference [key]'),
+            ('trade mark journal entry reference PT12345678', 'trade mark journal entry reference [key]'),
+            ('trade mark licence reference 12345678', 'trade mark licence reference [key]'),
+            ('trade mark license reference PT12345678', 'trade mark license reference [key]'),
+            ('trade mark renewal reference 12345678', 'trade mark renewal reference [key]'),
+            ('trademark registration reference PT12345678', 'trademark registration reference [key]'),
+            ('trademark application reference 12345678', 'trademark application reference [key]'),
+            ('trademark assignment reference PT12345678', 'trademark assignment reference [key]'),
+            ('trademark opposition reference 12345678', 'trademark opposition reference [key]'),
+            ('trademark licence reference PT12345678', 'trademark licence reference [key]'),
+            ('trademark license reference 12345678', 'trademark license reference [key]'),
+            ('trademark renewal reference PT12345678', 'trademark renewal reference [key]'),
+            ('copyright registration reference 12345678', 'copyright registration reference [key]'),
+            ('copyright assignment reference PT12345678', 'copyright assignment reference [key]'),
+            ('copyright licence reference 12345678', 'copyright licence reference [key]'),
+            ('copyright license reference PT12345678', 'copyright license reference [key]'),
+            ('design registration reference 12345678', 'design registration reference [key]'),
+            ('patent specification reference PT12345678', 'patent specification reference [key]'),
+            ('patent publication reference 12345678', 'patent publication reference [key]'),
+            ('patent application reference PT12345678', 'patent application reference [key]'),
+            ('patent assignment reference 12345678', 'patent assignment reference [key]'),
+            ('patent opposition reference PT12345678', 'patent opposition reference [key]'),
+            ('patent revocation reference 12345678', 'patent revocation reference [key]'),
+            ('patent licence reference PT12345678', 'patent licence reference [key]'),
+            ('patent license reference 12345678', 'patent license reference [key]'),
+            ('patent renewal reference PT12345678', 'patent renewal reference [key]'),
+            ('patent priority reference 12345678', 'patent priority reference [key]'),
+            ('patent family reference PT12345678', 'patent family reference [key]'),
+            ('patent grant reference 12345678', 'patent grant reference [key]'),
+            ('pct application reference PT12345678', 'pct application reference [key]'),
+            ('intellectual property reference 12345678', 'intellectual property reference [key]'),
+            ('registered design reference PT12345678', 'registered design reference [key]'),
+            ('design right reference 12345678', 'design right reference [key]'),
+            ('trade secret reference PT12345678', 'trade secret reference [key]'),
+            ('trade mark reference 12345678', 'trade mark reference [key]'),
+            ('trademark reference PT12345678', 'trademark reference [key]'),
+            ('copyright reference 12345678', 'copyright reference [key]'),
+            ('inventor reference PT12345678', 'inventor reference [key]'),
+            ('patent reference 12345678', 'patent reference [key]'),
+            ('patent application reference: PT12345678', 'patent application reference: [key]'),
+            ('patent application reference=PT12345678', 'patent application reference=[key]'),
+            ('the patent application reference is PT12345678', 'the patent application reference is [key]'),
+            ('"patentApplicationReference": "PT12345678"', '"patentApplicationReference": "[key]"'),
+            ('patent_application_reference PT12345678', 'patent_application_reference [key]'),
+            ('patent-application-reference PT12345678', 'patent-application-reference [key]'),
+            ('Patent Application Reference PT12345678', 'Patent Application Reference [key]'),
+            ('patent\tapplication\treference PT12345678', 'patent application reference [key]'),
+            ('patent  application  reference   PT12345678', 'patent application reference [key]'),
+            ('patent\xa0application\xa0reference PT12345678', 'patent application reference [key]'),
+            ('patent application reference 1234 5678 9012', 'patent application reference [key]'),
+            ('patent application reference ab12 cd34 ef56', 'patent application reference [key]'),
+            ('patent application reference AB CD1234 EF56', 'patent application reference [key]'),
+            ('patent application reference AB 1234 5678', 'patent application reference [key]'),
+            ('patent application reference PT-1234-5678', 'patent application reference [key]'),
+            ('patent application reference (PT12345678)', 'patent application reference [key]'),
+            ('patent application reference [PT12345678]', 'patent application reference [key]'),
+            ('patent application reference ****-****-5678', 'patent application reference [key]'),
+            ('patent application reference **** **** 5678', 'patent application reference [key]'),
+            ('patent application reference xxxx-xxxx-5678', 'patent application reference [key]'),
+            ('patent application reference PT12345678?ref=abc123', 'patent application reference [key]'),
+            ('patent application reference PT12345678&ref=abc123', 'patent application reference [key]'),
+            ('patent application reference PT12345678?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'patent application reference [key]'),
+            ('patent application reference https://example.com/case?id=12345678', 'patent application reference [url]'),
+            ('patent application reference john.doe@example.com', 'patent application reference [address]'),
+            ('patent application reference www.example.com/case?id=12345678', 'patent application reference [key]'),
+            ('patent application reference www.example.com/case?ref=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1', 'patent application reference [key]'),
+            ("my patent application's reference is PT12345678", "my patent application's reference is [key]"),
+            ('patent count 12345678', 'patent count 12345678'),
+            ('trademark count 12345678', 'trademark count 12345678'),
+            ('copyright year 12345678', 'copyright year 12345678'),
+            ('inventor count 12345678', 'inventor count 12345678'),
+            ('my inventor is 12345678', 'my inventor is 12345678'),
+            ('patent is pending', 'patent is pending'),
+            ('patent application is pending', 'patent application is pending'),
+            ('patent application 2026', 'patent application 2026'),
+            ('patent application 2026-01-01', 'patent application 2026-01-01'),
+            ('patent application 2026/01/01', 'patent application 2026/01/01'),
+            ('patent application 01/01/2026', 'patent application 01/01/2026'),
+            ('patent application (2026/01/01)', 'patent application (2026/01/01)'),
+            ('application number 12345678', 'application number 12345678'),
+            ('company registration reference 12345678', 'company registration reference 12345678'),
+            ('court case reference 12345678', 'court case reference 12345678'),
+            ('professional registration reference 12345678', 'professional registration reference 12345678'),
+            ('domain name reference 12345678', 'domain name reference 12345678'),
+            ('insurance policy reference 12345678', 'insurance policy reference 12345678'),
+            ('tax reference 12345678', 'tax reference 12345678'),
+            ('12345678', '12345678'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
+
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
         for name in ("pol", "b", "r9k", "/pol/", "s", "../x"):

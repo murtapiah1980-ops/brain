@@ -1391,7 +1391,31 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`). Every
+address and key-like string taken out (`teeny_hands/scrub.py`), an
+intellectual property identifier among them: a labelled World
+Intellectual Property Organization, Intellectual Property Office,
+protected designation of origin, protected geographical
+indication, supplementary protection certificate, patent
+cooperation treaty, European Patent Office, registered designs
+register, unregistered design right, plant breeders' or plant
+variety rights, trade mark or trademark registry or register,
+Madrid protocol or system, Hague agreement or system, unitary
+patent, patent register or office, or database right reference, a
+supplementary protection certificate, international or European
+patent, registered design, trade mark, trademark or PCT
+application, an intellectual property registration, assignment or
+licence, a registered design registration, assignment or
+licence, a trade mark or trademark registration, assignment,
+opposition, licence or renewal, a trade mark journal entry, a
+copyright registration, assignment or licence, a design
+registration, a patent specification, publication, application,
+assignment, opposition, revocation, licence, renewal, priority,
+family or grant, or an intellectual property, registered design,
+design right, trade secret, trade mark, trademark, copyright,
+inventor or patent id leaves as `[key]`, from one table in
+`chan/reads.py`; a patent count, a trademark count, a copyright
+year, an inventor count and a number with no label are not
+identifiers and stay. Every
 post is screened by the guard's lexicon at its strictest
 reading (outbound, as if Teeny said it) and a post with any match, even one
 the guard would pass to its judge, is dropped and only counted

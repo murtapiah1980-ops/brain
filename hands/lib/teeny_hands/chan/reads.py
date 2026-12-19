@@ -48,6 +48,383 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Intellectual property identifiers,
+#: one table for the whole family
+#: instead of one pattern per spelling.
+#: scrub.py is frozen, and none of
+#: these shapes reaches its key-like
+#: screen: a patent application, a
+#: trade mark registration or a
+#: registered design number is a short
+#: run of letters, digits, hyphens and
+#: spaces, so the number an inventor, a
+#: proprietor or a licensee asks for
+#: first, and the handle one patent,
+#: one trade mark or one design is
+#: filed under, left my hand whole.
+#: Each row is a name, its pattern and
+#: the check its value must pass; a
+#: labelled row keeps its label
+#: ("patent application [key]") and
+#: takes only the value, because the
+#: label is the context a bare shape
+#: lacks: on its own an application
+#: number is just a run of digits, so
+#: there is no bare row (a company
+#: registration reference is the
+#: business family's, and a court case
+#: reference is the court family's). A
+#: patent count, a trademark count, a
+#: copyright year and an inventor count
+#: are not identifiers and stay. A
+#: masked value ("****-****-5678") and
+#: a bracketed one ("(PT12345678)") are
+#: taken too, so the visible tail does
+#: not leave standing, and a query tail
+#: glued to a value, however long, goes
+#: with it, so no tail is left.
+
+def _is_intellectual_identifier(value: str) -> bool:
+    # An intellectual property identifier
+    # carries a digit and is at least five
+    # characters of it (a masked tail
+    # counts its mask); a word after the
+    # label ("patent is pending"), a bare
+    # year, a date in either order and a
+    # clock are not one, and a URL or an
+    # address after a label is left for
+    # scrub to take whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL
+        # whole but leaves a bare
+        # www. host, so I take that
+        # one here, query tail and
+        # all.
+        return True
+    core = head.strip("()[]")
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}[-./]\d{1,2}[-./]\d{1,2}", core)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", core)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", core))
+
+
+# A masked value names each of its
+# separator shapes outright -- one run
+# of mask, one separator, one run of
+# mask -- so a long run of stars or
+# blanks cannot backtrack through an
+# optional-separator group.
+_INTELLECTUAL_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
+              r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
+              r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
+              r"|(?: \d{2,6}){2,5})"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time, each
+# with a single run of spaces, so a
+# long blank after a label cannot
+# backtrack through nested repeats:
+# the word "is", a colon or equals
+# (with the quotes of a pasted JSON
+# pair), or plain spaces.
+_INTELLECTUAL_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label is part of
+# the label, not of the value.
+_INTELLECTUAL_POSS = r"(?:['\u2019]s)?"
+# The number, id or reference word
+# after the name is what tells a
+# patent application from a patent
+# count, so every row asks for one, or
+# for the compound that names the
+# identifier itself.
+_INTELLECTUAL_SUFFIX = (
+    r"(?:(?:[ \t\u00a0_-]+)?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|registration)(?![a-z])){0,2}")
+_INTELLECTUAL_SUFFIX1 = _INTELLECTUAL_SUFFIX.replace("{0,2}", "{1,3}")
+_INTELLECTUAL_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced with any run of
+        # horizontal whitespace, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so an
+        # email after a label still leaves
+        # whole as "[address]" with its local
+        # part intact, and a spaced value's
+        # groups carry a digit, so the words
+        # after it stay. A named office,
+        # register or route first: the
+        # Intellectual Property Office, a
+        # patent office, the European Patent
+        # Office, the World Intellectual
+        # Property Organization, a patent
+        # register, a trade mark or trademark
+        # register or registry, a registered
+        # designs register, the patent
+        # cooperation treaty, the Madrid
+        # protocol or system, the Hague system
+        # or agreement, a unitary patent, a
+        # supplementary protection
+        # certificate, plant breeders' or
+        # plant variety rights, a protected
+        # designation of origin, a protected
+        # geographical indication, an
+        # unregistered design right and a
+        # database right. A company
+        # registration reference is the
+        # business family's, and a court case
+        # reference is the court family's, so
+        # neither is here.
+        ("named office, register or route",
+         r"\b((?:(?i:world)"
+         r"(?:[ \t\u00a0_-]+)?(?i:intellectual)"
+         r"(?:[ \t\u00a0_-]+)?(?i:property)"
+         r"(?:[ \t\u00a0_-]+)?(?i:organization)"
+         r"|(?i:intellectual)"
+         r"(?:[ \t\u00a0_-]+)?(?i:property)"
+         r"(?:[ \t\u00a0_-]+)?(?i:office)"
+         r"|(?i:protected)"
+         r"(?:[ \t\u00a0_-]+)?(?i:designation)"
+         r"(?:[ \t\u00a0_-]+)?(?i:of)"
+         r"(?:[ \t\u00a0_-]+)?(?i:origin)"
+         r"|(?i:protected)"
+         r"(?:[ \t\u00a0_-]+)?(?i:geographical)"
+         r"(?:[ \t\u00a0_-]+)?(?i:indication)"
+         r"|(?i:supplementary)"
+         r"(?:[ \t\u00a0_-]+)?(?i:protection)"
+         r"(?:[ \t\u00a0_-]+)?(?i:certificate)"
+         r"|(?i:patent)"
+         r"(?:[ \t\u00a0_-]+)?(?i:cooperation)"
+         r"(?:[ \t\u00a0_-]+)?(?i:treaty)"
+         r"|(?i:european)(?:[ \t\u00a0_-]+)?(?i:patent)"
+         r"(?:[ \t\u00a0_-]+)?(?i:office)"
+         r"|(?i:registered)"
+         r"(?:[ \t\u00a0_-]+)?(?i:designs)"
+         r"(?:[ \t\u00a0_-]+)?(?i:register)"
+         r"|(?i:unregistered)"
+         r"(?:[ \t\u00a0_-]+)?(?i:design)"
+         r"(?:[ \t\u00a0_-]+)?(?i:right)"
+         r"|(?i:plant)(?:[ \t\u00a0_-]+)?(?i:breeders)"
+         r"(?:[ \t\u00a0_-]+)?(?i:rights)"
+         r"|(?i:plant)(?:[ \t\u00a0_-]+)?(?i:variety)"
+         r"(?:[ \t\u00a0_-]+)?(?i:rights)"
+         r"|(?i:trade)(?:[ \t\u00a0_-]+)?(?i:mark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registry)"
+         r"|(?i:trade)(?:[ \t\u00a0_-]+)?(?i:mark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:register)"
+         r"|(?i:trademark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registry)"
+         r"|(?i:trademark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:register)"
+         r"|(?i:madrid)(?:[ \t\u00a0_-]+)?(?i:protocol)"
+         r"|(?i:madrid)(?:[ \t\u00a0_-]+)?(?i:system)"
+         r"|(?i:hague)(?:[ \t\u00a0_-]+)?(?i:agreement)"
+         r"|(?i:hague)(?:[ \t\u00a0_-]+)?(?i:system)"
+         r"|(?i:unitary)(?:[ \t\u00a0_-]+)?(?i:patent)"
+         r"|(?i:patent)(?:[ \t\u00a0_-]+)?(?i:register)"
+         r"|(?i:patent)(?:[ \t\u00a0_-]+)?(?i:office)"
+         r"|(?i:database)(?:[ \t\u00a0_-]+)?(?i:right)"
+         r")"
+         + _INTELLECTUAL_POSS + _INTELLECTUAL_SUFFIX
+         + _INTELLECTUAL_SEP + r")"
+         + _INTELLECTUAL_VALUE,
+         _is_intellectual_identifier),
+        # The compounds that name the
+        # identifier itself: a patent
+        # application, grant, family,
+        # priority, assignment, licence,
+        # renewal, opposition, revocation,
+        # specification or publication; an
+        # international or European patent
+        # application; a PCT application; a
+        # trade mark or trademark application,
+        # registration, assignment, licence,
+        # opposition, renewal or journal
+        # entry; a registered design
+        # application, registration,
+        # assignment or licence; a design
+        # registration; a copyright
+        # registration, assignment or licence;
+        # an intellectual property assignment,
+        # licence or registration; a
+        # supplementary protection certificate
+        # application; and a plant variety
+        # rights application. A professional
+        # registration reference is the
+        # professional family's, so it is not
+        # here.
+        ("intellectual property entry",
+         r"\b((?:(?i:supplementary)"
+         r"(?:[ \t\u00a0_-]+)?(?i:protection)"
+         r"(?:[ \t\u00a0_-]+)?(?i:certificate)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:international)"
+         r"(?:[ \t\u00a0_-]+)?(?i:patent)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:european)(?:[ \t\u00a0_-]+)?(?i:patent)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:intellectual)"
+         r"(?:[ \t\u00a0_-]+)?(?i:property)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registration)"
+         r"|(?i:intellectual)"
+         r"(?:[ \t\u00a0_-]+)?(?i:property)"
+         r"(?:[ \t\u00a0_-]+)?(?i:assignment)"
+         r"|(?i:intellectual)"
+         r"(?:[ \t\u00a0_-]+)?(?i:property)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:intellectual)"
+         r"(?:[ \t\u00a0_-]+)?(?i:property)"
+         r"(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:plant)(?:[ \t\u00a0_-]+)?(?i:variety)"
+         r"(?:[ \t\u00a0_-]+)?(?i:rights)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:registered)"
+         r"(?:[ \t\u00a0_-]+)?(?i:design)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:registered)"
+         r"(?:[ \t\u00a0_-]+)?(?i:design)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registration)"
+         r"|(?i:registered)"
+         r"(?:[ \t\u00a0_-]+)?(?i:design)"
+         r"(?:[ \t\u00a0_-]+)?(?i:assignment)"
+         r"|(?i:registered)"
+         r"(?:[ \t\u00a0_-]+)?(?i:design)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:registered)"
+         r"(?:[ \t\u00a0_-]+)?(?i:design)"
+         r"(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:trade)(?:[ \t\u00a0_-]+)?(?i:mark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registration)"
+         r"|(?i:trade)(?:[ \t\u00a0_-]+)?(?i:mark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:trade)(?:[ \t\u00a0_-]+)?(?i:mark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:assignment)"
+         r"|(?i:trade)(?:[ \t\u00a0_-]+)?(?i:mark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:opposition)"
+         r"|(?i:trade)(?:[ \t\u00a0_-]+)?(?i:mark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:journal)"
+         r"(?:[ \t\u00a0_-]+)?(?i:entry)"
+         r"|(?i:trade)(?:[ \t\u00a0_-]+)?(?i:mark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:trade)(?:[ \t\u00a0_-]+)?(?i:mark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:trade)(?:[ \t\u00a0_-]+)?(?i:mark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:renewal)"
+         r"|(?i:trademark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registration)"
+         r"|(?i:trademark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:trademark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:assignment)"
+         r"|(?i:trademark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:opposition)"
+         r"|(?i:trademark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:trademark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:trademark)"
+         r"(?:[ \t\u00a0_-]+)?(?i:renewal)"
+         r"|(?i:copyright)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registration)"
+         r"|(?i:copyright)"
+         r"(?:[ \t\u00a0_-]+)?(?i:assignment)"
+         r"|(?i:copyright)"
+         r"(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:copyright)"
+         r"(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:design)"
+         r"(?:[ \t\u00a0_-]+)?(?i:registration)"
+         r"|(?i:patent)"
+         r"(?:[ \t\u00a0_-]+)?(?i:specification)"
+         r"|(?i:patent)"
+         r"(?:[ \t\u00a0_-]+)?(?i:publication)"
+         r"|(?i:patent)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:patent)"
+         r"(?:[ \t\u00a0_-]+)?(?i:assignment)"
+         r"|(?i:patent)"
+         r"(?:[ \t\u00a0_-]+)?(?i:opposition)"
+         r"|(?i:patent)"
+         r"(?:[ \t\u00a0_-]+)?(?i:revocation)"
+         r"|(?i:patent)(?:[ \t\u00a0_-]+)?(?i:licence)"
+         r"|(?i:patent)(?:[ \t\u00a0_-]+)?(?i:license)"
+         r"|(?i:patent)(?:[ \t\u00a0_-]+)?(?i:renewal)"
+         r"|(?i:patent)(?:[ \t\u00a0_-]+)?(?i:priority)"
+         r"|(?i:patent)(?:[ \t\u00a0_-]+)?(?i:family)"
+         r"|(?i:patent)(?:[ \t\u00a0_-]+)?(?i:grant)"
+         r"|(?i:pct)(?:[ \t\u00a0_-]+)?(?i:application)"
+         r")"
+         + _INTELLECTUAL_POSS + _INTELLECTUAL_SUFFIX
+         + _INTELLECTUAL_SEP + r")"
+         + _INTELLECTUAL_VALUE,
+         _is_intellectual_identifier),
+        # The bare nouns need their id or
+        # reference word: "my inventor is
+        # 12345678" is a value, not an
+        # inventor, and a patent count is not
+        # a patent reference, so this row asks
+        # for one: an intellectual property,
+        # patent, trade mark, trademark,
+        # registered design, design right,
+        # copyright, trade secret or inventor
+        # id, number or reference.
+        ("intellectual property identifier",
+         r"\b((?:(?i:intellectual)"
+         r"(?:[ \t\u00a0_-]+)?(?i:property)"
+         r"|(?i:registered)"
+         r"(?:[ \t\u00a0_-]+)?(?i:design)"
+         r"|(?i:design)(?:[ \t\u00a0_-]+)?(?i:right)"
+         r"|(?i:trade)(?:[ \t\u00a0_-]+)?(?i:secret)"
+         r"|(?i:trade)(?:[ \t\u00a0_-]+)?(?i:mark)"
+         r"|(?i:trademark)"
+         r"|(?i:copyright)"
+         r"|(?i:inventor)"
+         r"|(?i:patent)"
+         r")"
+         + _INTELLECTUAL_POSS + _INTELLECTUAL_SUFFIX1
+         + _INTELLECTUAL_SEP + r")"
+         + _INTELLECTUAL_VALUE,
+         _is_intellectual_identifier),
+    )
+)
+
+
+def _take_intellectual_identifiers(line: str) -> str:
+    """LINE with every intellectual property identifier in
+    _INTELLECTUAL_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _INTELLECTUAL_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
@@ -113,7 +490,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_intellectual_identifiers(_EMBEDDED.sub("[host]", line)), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
