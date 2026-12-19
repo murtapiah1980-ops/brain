@@ -1392,6 +1392,30 @@ the adult boards cannot be put in.
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
 address and key-like string taken out (`teeny_hands/scrub.py`), a
+charity, fundraising or gift aid identifier among them: a labelled
+Charity Commission for England and Wales, Charity Commission for
+Northern Ireland, Office of the Scottish Charity Regulator, OSCR,
+CCNI, Fundraising Regulator, Fundraising Preference Service,
+register of charities, charity register, Scottish charity register,
+charitable incorporated organisation or organization, Scottish
+charitable incorporated organisation or organization, Gift Aid
+small donations scheme, community amateur sports club, exempt or
+excepted charity, or charity tribunal reference, a Gift Aid claim,
+declaration, repayment or audit, a fundraising agreement, appeal,
+campaign, complaint, investigation or registration, a charity
+annual return, annual accounts, audit, independent examination,
+serious incident, statutory inquiry, inquiry, merger, dissolution,
+winding up, governing document, appeal, campaign or fundraising
+entry, an independent examination, a serious incident report, a
+statutory inquiry, a charity trustee appointment, resignation,
+disqualification or entry, a donor declaration or agreement, an
+endowment fund, a permanent or expendable endowment, a legacy
+pledge, a sponsorship agreement or appeal, or a fundraising,
+fundraiser, Gift Aid, donor, endowment, benefactor, sponsorship,
+philanthropy, charitable giving or regular giving id leaves as
+`[key]`, from one table in `chan/reads.py`; a charity count, a
+donor count, a fundraising total, a Gift Aid rate and a number
+with no label are not identifiers and stay. A
 software licence key among them: a licence, product, activation,
 registration, subscription, CD, game or redeem key or code, behind
 the name it goes by, named after itself or bare in its grouped
@@ -1404,7 +1428,7 @@ uninterrupted token of scrub's key-like length leaves
 with the whole token as `[redacted]`, never split, the
 token measured on its own and never with the label and
 key after it; the drop decisions below are made on the
-whole text before that table runs, unclipped and with
+whole text before those tables run, unclipped and with
 scrub's own URL shape, so masking a key cannot admit an
 item the screen would have dropped and cannot pull a
 term past a screening clip into the displayed text; a
