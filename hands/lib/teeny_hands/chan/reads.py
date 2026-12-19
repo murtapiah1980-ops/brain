@@ -84,7 +84,7 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: glued to a value, however long, goes
 #: with it, so no tail is left.
 
-def _is_agriculture_identifier(value: str) -> bool:
+def _is_agriculture_identifier(value: str, label: str = "") -> bool:
     # An agriculture or rural payments
     # identifier carries a digit and is at
     # least five characters of it (a
@@ -106,6 +106,17 @@ def _is_agriculture_identifier(value: str) -> bool:
         return True
     core = head.strip("()[]")
     compact = [ch for ch in head if ch.isalnum()]
+    if compact and all(ch.isdigit() for ch in compact) and not re.search(
+            r"(?i)(?:number|no\.?|#|id|reference|ref\.?|code"
+            r"|registration|agreement|claim|customer|identifier)",
+            label):
+        # A bare number after a scheme name
+        # alone ("SFI: 12000 farmers") is a
+        # statistic, not an identifier; an
+        # identifier cue in the label
+        # ("SFI reference 12000") is what
+        # makes it one.
+        return False
     masked = any(ch in "*\u2022" for ch in head)
     return ((5 <= len(compact) <= 32
              or (masked and 3 <= len(compact) <= 32))
@@ -129,17 +140,17 @@ _AGRICULTURE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"[- ][A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,6}(?: \d{3,6}){1,4}"
-              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|\d{3,12}(?: \d{3,12}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12}){1,5}"
               r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
               r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
-              r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
+              r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,12}"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12}){0,4}"
               r"|(?: \d{2,6}){2,5})"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
-              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]++)?"
               r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
 # One separator shape at a time, each
 # with a single run of spaces, so a
@@ -150,7 +161,8 @@ _AGRICULTURE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
 # pair), or plain spaces.
 _AGRICULTURE_SEP = (r'(?:\s+(?i:is)\s+["\']?'
               r'|["\']?\s*[:=]\s*["\']?'
-              r'|\s+["\']?)')
+              r'|\s+["\']?'
+              r'|(?<=#))')
 # A possessive on the label is part of
 # the label, not of the value.
 _AGRICULTURE_POSS = r"(?:['\u2019]s)?"
@@ -473,10 +485,34 @@ _AGRICULTURE_IDENTIFIERS = tuple(
 def _take_agriculture_identifiers(line: str) -> str:
     """LINE with every agriculture and rural payments identifier in
     _AGRICULTURE_IDENTIFIERS taken out, before scrub runs."""
+    # The licence pass runs first and may
+    # take the value itself, leaving its
+    # query tail glued to the placeholder;
+    # the tail goes with the value.
+    line = re.sub(r"\[key\][?&][A-Za-z0-9=&%._~+-]++",
+                  "[key]", line)
     for _name, pattern, check in _AGRICULTURE_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
-            return (match.group(1) + "[key]"
-                    if check(match.group(2)) else match.group(0))
+            value = match.group(2)
+            if not check(value, match.group(1)):
+                return match.group(0)
+            # A spaced run stops before a
+            # following measurement: a final
+            # bare-number group in front of a
+            # unit ("... CD67890 500 kg") is
+            # the measurement, not the
+            # identifier, and stays standing.
+            groups = value.split(" ")
+            if (len(groups) > 1 and groups[-1].isdigit()
+                    and re.match(
+                        r"\s+(?i:kg|g|mg|tonnes?|hectares?|ha"
+                        r"|acres?|litres?|liters?|ml|km|cm|mm"
+                        r"|percent|farmers?|cattle|sheep|head)"
+                        r"(?![a-z])",
+                        match.string[match.end():])):
+                return (match.group(1) + "[key] "
+                        + groups[-1])
+            return match.group(1) + "[key]"
         line = pattern.sub(out, line)
     return line
 #: A scheme-based URL, scrub's own shape with one widening: an
@@ -1170,10 +1206,17 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
         dropped.general += 1
         return None
     text = premise(thread)
-    if len(text) < PREMISE_MIN:
+    # Display masking shortens the text;
+    # the minimum is judged on the
+    # unmasked screening reading, so
+    # taking an identifier out cannot
+    # also drop a thread that was long
+    # enough before it was masked.
+    screening = premise(thread, screening=True)
+    if len(text) < PREMISE_MIN and len(screening) < PREMISE_MIN:
         dropped.empty += 1
         return None
-    if hateful(premise(thread, screening=True)):
+    if hateful(screening):
         dropped.screened += 1
         return None
     replies = thread.get("replies")

@@ -442,6 +442,14 @@ class PlainTextTest(Scratch):
             ('flood defence reference 12345678', 'flood defence reference 12345678'),
             ('harvest information reference 12345678', 'harvest information reference 12345678'),
             ('company registration reference 12345678', 'company registration reference 12345678'),
+            ('sfi agreement reference AG12345 CD67890', 'sfi agreement reference [key]'),
+            ('sfi agreement reference AG12345 CD67890 500 kg', 'sfi agreement reference [key] 500 kg'),
+            ('sfi agreement AG12345678?ref=' + 'a' * 497, 'sfi agreement [key]'),
+            ('farm #12345678', 'farm #[key]'),
+            ('farm numbers 12345678', 'farm numbers 12345678'),
+            ('sfi: 12000 farmers enrolled', 'sfi: 12000 farmers enrolled'),
+            ('sfi reference 12000', 'sfi reference [key]'),
+            ('licence key ABCD-1234-EFGH-5678?ref=secret123', 'licence key [key]'),
             ('12345678', '12345678'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
