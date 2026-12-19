@@ -84,7 +84,8 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: glued to a value, however long, goes
 #: with it, so no tail is left.
 
-def _is_agriculture_identifier(value: str, label: str = "") -> bool:
+def _is_agriculture_identifier(value: str, label: str = "",
+                               entry: bool = False) -> bool:
     # An agriculture or rural payments
     # identifier carries a digit and is at
     # least five characters of it (a
@@ -106,10 +107,17 @@ def _is_agriculture_identifier(value: str, label: str = "") -> bool:
         return True
     core = head.strip("()[]")
     compact = [ch for ch in head if ch.isalnum()]
-    if compact and all(ch.isdigit() for ch in compact) and not re.search(
-            r"(?i)(?:number|no\.?|#|id|reference|ref\.?|code"
-            r"|registration|agreement|claim|customer|identifier)",
-            label):
+    # Cues are whole words of the label
+    # (camelCase split too), never a
+    # substring inside a scheme name:
+    # "Countryside" holds no "id" cue.
+    cues = {word.lower() for word in re.findall(
+        r"[A-Z]+(?![a-z])|[A-Z][a-z]+|[a-z]+", label)}
+    if compact and all(ch.isdigit() for ch in compact) and not entry \
+            and "#" not in label and not cues & {
+                "number", "no", "id", "reference", "ref", "code",
+                "registration", "agreement", "claim", "customer",
+                "identifier"}:
         # A bare number after a scheme name
         # alone ("SFI: 12000 farmers") is a
         # statistic, not an identifier; an
@@ -118,7 +126,12 @@ def _is_agriculture_identifier(value: str, label: str = "") -> bool:
         # makes it one.
         return False
     masked = any(ch in "*\u2022" for ch in head)
-    return ((5 <= len(compact) <= 32
+    # A grouped reference is masked
+    # whole however long its groups run
+    # together; the length bound is for
+    # a standalone value.
+    grouped = " " in head.strip()
+    return ((5 <= len(compact) and (len(compact) <= 32 or grouped)
              or (masked and 3 <= len(compact) <= 32))
             and any(ch.isdigit() for ch in compact)
             and not re.fullmatch(r"\d{4}[-./]\d{1,2}[-./]\d{1,2}", core)
@@ -140,14 +153,14 @@ _AGRICULTURE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
               r"[- ][A-Za-z0-9]{3,}"
               r"|[*•]{2,}[A-Za-z0-9]{3,}"
               r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
-              r"|\d{3,12}(?: \d{3,12}){1,4}"
+              r"|\d{3,12}(?: \d{3,12}){1,}"
               r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12})"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12}){1,5}"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12}){1,}"
               r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
               r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
               r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,12}"
-              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12}){0,4}"
-              r"|(?: \d{2,6}){2,5})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12}){0,}"
+              r"|(?: \d{2,6}){2,})"
               r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
               r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
               r"(?:[?&][A-Za-z0-9=&%._~+-]++)?"
@@ -433,7 +446,8 @@ _AGRICULTURE_IDENTIFIERS = tuple(
          + _AGRICULTURE_POSS + _AGRICULTURE_SUFFIX
          + _AGRICULTURE_SEP + r")"
          + _AGRICULTURE_VALUE,
-         _is_agriculture_identifier),
+         lambda value, label: _is_agriculture_identifier(
+             value, label, entry=True)),
         # The bare nouns need their id or
         # reference word: "my farm is
         # 12345678" is a value, not a farm,
@@ -494,25 +508,29 @@ def _take_agriculture_identifiers(line: str) -> str:
     for _name, pattern, check in _AGRICULTURE_IDENTIFIERS:
         def out(match: re.Match, check=check) -> str:
             value = match.group(2)
-            if not check(value, match.group(1)):
-                return match.group(0)
+            tail = match.string[match.end():]
             # A spaced run stops before a
             # following measurement: a final
             # bare-number group in front of a
             # unit ("... CD67890 500 kg") is
             # the measurement, not the
-            # identifier, and stays standing.
+            # identifier. I separate it
+            # before validating length, and
+            # it stays standing.
             groups = value.split(" ")
+            measure = ""
             if (len(groups) > 1 and groups[-1].isdigit()
                     and re.match(
                         r"\s+(?i:kg|g|mg|tonnes?|hectares?|ha"
                         r"|acres?|litres?|liters?|ml|km|cm|mm"
                         r"|percent|farmers?|cattle|sheep|head)"
                         r"(?![a-z])",
-                        match.string[match.end():])):
-                return (match.group(1) + "[key] "
-                        + groups[-1])
-            return match.group(1) + "[key]"
+                        tail)):
+                measure = " " + groups[-1]
+                value = " ".join(groups[:-1])
+            if not check(value, match.group(1)):
+                return match.group(0)
+            return match.group(1) + "[key]" + measure
         line = pattern.sub(out, line)
     return line
 #: A scheme-based URL, scrub's own shape with one widening: an
@@ -1206,14 +1224,13 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
         dropped.general += 1
         return None
     text = premise(thread)
-    # Display masking shortens the text;
-    # the minimum is judged on the
-    # unmasked screening reading, so
-    # taking an identifier out cannot
-    # also drop a thread that was long
-    # enough before it was masked.
+    # The minimum is judged on the
+    # visible premise: masking that
+    # leaves fewer than PREMISE_MIN
+    # characters says nothing, however
+    # long the unmasked reading was.
     screening = premise(thread, screening=True)
-    if len(text) < PREMISE_MIN and len(screening) < PREMISE_MIN:
+    if len(text) < PREMISE_MIN:
         dropped.empty += 1
         return None
     if hateful(screening):

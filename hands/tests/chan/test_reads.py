@@ -448,6 +448,14 @@ class PlainTextTest(Scratch):
             ('farm #12345678', 'farm #[key]'),
             ('farm numbers 12345678', 'farm numbers 12345678'),
             ('sfi: 12000 farmers enrolled', 'sfi: 12000 farmers enrolled'),
+            ('countryside stewardship: 12000 farmers enrolled', 'countryside stewardship: 12000 farmers enrolled'),
+            ('SBI 12345678', 'SBI [key]'),
+            ('farm business 12345678', 'farm business [key]'),
+            ('agricultural holding 12345678', 'agricultural holding [key]'),
+            ('SFI application 12345678', 'SFI application [key]'),
+            ('sfi agreement reference AB1 CD2 EF3 GH4 IJ5 KL6 MN7 ok', 'sfi agreement reference [key] ok'),
+            ('sfi agreement reference AG12345 CD67890 EF12345 GH67890 IJ12345 KL67890 ok', 'sfi agreement reference [key] ok'),
+            ('sfi agreement reference AG12345678 CD12345678 EF123456789 500 kg', 'sfi agreement reference [key] 500 kg'),
             ('sfi reference 12000', 'sfi reference [key]'),
             ('licence key ABCD-1234-EFGH-5678?ref=secret123', 'licence key [key]'),
             ('12345678', '12345678'),
@@ -584,6 +592,20 @@ class CatalogTest(Scratch):
         self.assertEqual([t["no"] for t in got["threads"]], [2])
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertIn("[url]", got["threads"][0]["premise"])
+
+    def test_masking_below_the_visible_minimum_drops_the_premise(self):
+        # The 24-character minimum is on
+        # the visible premise: a licence
+        # mask that leaves fewer visible
+        # characters drops as empty, and a
+        # premise still long enough after
+        # masking stands.
+        self.catalog("x",
+                     op(1, com="licence key AAAA1-BBBB2-CCCC3-DDDD4"),
+                     op(2, com="the moon base licence key AAAA1-BBBB2-CCCC3 is hiding"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [2])
+        self.assertEqual(got["dropped"]["empty"], 1)
 
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
         # 2026-11-22: premises were screened by the whole lexicon at its
