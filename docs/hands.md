@@ -1391,7 +1391,44 @@ the adult boards cannot be put in.
 
 **What leaves the hand.** A comment is HTML: it reaches a reader as plain
 text, `<br>` a new line, greentext kept, `>>123` reply links and every
-address and key-like string taken out (`teeny_hands/scrub.py`), a
+address and key-like string taken out (`teeny_hands/scrub.py`), an
+agriculture or rural payments identifier among them: a labelled
+Department for Environment Food and Rural Affairs, Defra, Rural
+Payments Agency, RPA, Animal and Plant Health Agency, APHA,
+Natural England, Rural Payments service, Basic Payment Scheme,
+BPS, Sustainable Farming Incentive, SFI, Countryside
+Stewardship, Higher Tier or Mid Tier stewardship, Environmental
+Land Management, ELMS, Farming in Protected Landscapes, FiPL,
+Farming Investment Fund, Farming Equipment and Technology Fund,
+FETF, Slurry Infrastructure Grant, Animal Health and Welfare
+Pathway, Lump Sum Exit Scheme, delinked payments, Landscape
+Recovery or Local Nature Recovery reference, a single business
+identifier, SBI, a rural payments customer, farm business or
+agricultural holding entry, a BPS or basic payment claim, an SFI
+or stewardship agreement or application, a capital grant,
+revenue or grant claim, a grant agreement, a young farmer or new
+entrant payment, BPS entitlements or an entitlements transfer, a
+cross compliance inspection, GAEC or SMR, a crop declaration,
+cropping or crop rotation plan, a cover, catch or companion
+crop, a buffer strip, a hedgerow management or restoration
+entry, a soil, nutrient or manure management plan, a slurry
+store or application, a fertiliser or fertilizer plan,
+recommendation or application record, a pesticide application or
+spray record, a crop protection or integrated pest management
+plan, seed certification or a seed lot, organic conversion or
+certification, a farm assurance scheme or entry, an annual
+health and welfare review, an endemic disease follow up, a
+precision farming or variable rate entry, or an agriculture,
+agricultural, farming, farm, farmer, rural payments, rural
+payment, stewardship, subsidy, crop, arable, dairy, slurry,
+manure, fertiliser, fertilizer, seed, silage, grazing, pasture
+or hedgerow id leaves as `[key]`, from one table in
+`chan/reads.py`; a farm count, a crop yield, a farmer count, a
+subsidy total, an SFI rate and a number with no label are not
+identifiers and stay, and the drop decisions below are made on
+the whole text before that table runs, unclipped, so masking an
+agriculture identifier cannot admit an item the screen would
+have dropped; a
 software licence key among them: a licence, product, activation,
 registration, subscription, CD, game or redeem key or code, behind
 the name it goes by, named after itself or bare in its grouped

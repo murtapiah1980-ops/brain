@@ -48,6 +48,437 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
+
+#: Agriculture and rural payments
+#: identifiers, one table for the whole
+#: family instead of one pattern per
+#: spelling. scrub.py is frozen, and
+#: none of these shapes reaches its
+#: key-like screen: an SFI agreement, a
+#: BPS claim or a Rural Payments
+#: customer number is a short run of
+#: letters, digits, hyphens and spaces,
+#: so the number a farmer, an agent or
+#: a payments team asks for first, and
+#: the handle one claim, agreement or
+#: inspection is filed under, left my
+#: hand whole. Each row is a name, its
+#: pattern and the check its value must
+#: pass; a labelled row keeps its label
+#: ("sfi agreement [key]") and takes
+#: only the value, because the label is
+#: the context a bare shape lacks: on
+#: its own a claim number is just a run
+#: of digits, so there is no bare row
+#: (a livestock holding, CPH, herd or
+#: flock is the pet and animal
+#: family's, and a land parcel is the
+#: property family's). A farm count, a
+#: crop yield, a farmer count, a
+#: subsidy total and an SFI rate are
+#: not identifiers and stay. A masked
+#: value ("****-****-5678") and a
+#: bracketed one ("(AG12345678)") are
+#: taken too, so the visible tail does
+#: not leave standing, and a query tail
+#: glued to a value, however long, goes
+#: with it, so no tail is left.
+
+def _is_agriculture_identifier(value: str) -> bool:
+    # An agriculture or rural payments
+    # identifier carries a digit and is at
+    # least five characters of it (a
+    # masked tail counts its mask); a word
+    # after the label ("farm is pending"),
+    # a bare year, a date in either order
+    # and a clock are not one, and a URL
+    # or an address after a label is left
+    # for scrub to take whole.
+    head = value.split("?", 1)[0]
+    if "://" in head or "@" in head:
+        return False
+    if head.lower().startswith("www."):
+        # scrub takes a scheme URL
+        # whole but leaves a bare
+        # www. host, so I take that
+        # one here, query tail and
+        # all.
+        return True
+    core = head.strip("()[]")
+    compact = [ch for ch in head if ch.isalnum()]
+    masked = any(ch in "*\u2022" for ch in head)
+    return ((5 <= len(compact) <= 32
+             or (masked and 3 <= len(compact) <= 32))
+            and any(ch.isdigit() for ch in compact)
+            and not re.fullmatch(r"\d{4}[-./]\d{1,2}[-./]\d{1,2}", core)
+            and not re.fullmatch(
+                r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", core)
+            and not re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", core))
+
+
+# A masked value names each of its
+# separator shapes outright -- one run
+# of mask, one separator, one run of
+# mask -- so a long run of stars or
+# blanks cannot backtrack through an
+# optional-separator group.
+_AGRICULTURE_VALUE = (r"((?i:www)\.[A-Za-z0-9][A-Za-z0-9./~-]{2,80}"
+              r"|[*•]{2,}(?:[- ][*•]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[xX]{2,}(?:[- ][xX]{2,}){0,2}"
+              r"[- ][A-Za-z0-9]{3,}"
+              r"|[*•]{2,}[A-Za-z0-9]{3,}"
+              r"|\d{2,6}(?:[/-]\d{2,6}){1,4}(?:[/-][A-Za-z0-9]{2,6})?"
+              r"|\d{3,6}(?: \d{3,6}){1,4}"
+              r"|(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6})"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){1,5}"
+              r"|[\(\[][A-Za-z0-9][A-Za-z0-9:/.-]{3,30}[A-Za-z0-9][\)\]]"
+              r"|[A-Za-z]{2,6}(?: (?=[A-Za-z0-9]*\d)"
+              r"(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,6}"
+              r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,6}){0,4}"
+              r"|(?: \d{2,6}){2,5})"
+              r"|[A-Za-z0-9]{2,}(?:[-_/][A-Za-z0-9]{2,}){1,5}"
+              r"|[A-Za-z0-9][A-Za-z0-9:/.-]{2,30}[A-Za-z0-9])"
+              r"(?:[?&][A-Za-z0-9=&%._~+-]{1,500})?"
+              r"(?![A-Za-z0-9:/@_?&=%-])(?!\.[A-Za-z0-9])")
+# One separator shape at a time, each
+# with a single run of spaces, so a
+# long blank after a label cannot
+# backtrack through nested repeats:
+# the word "is", a colon or equals
+# (with the quotes of a pasted JSON
+# pair), or plain spaces.
+_AGRICULTURE_SEP = (r'(?:\s+(?i:is)\s+["\']?'
+              r'|["\']?\s*[:=]\s*["\']?'
+              r'|\s+["\']?)')
+# A possessive on the label is part of
+# the label, not of the value.
+_AGRICULTURE_POSS = r"(?:['\u2019]s)?"
+# The number, id or reference word
+# after the name is what tells a farm
+# from a farm count, so every row asks
+# for one, or for the compound that
+# names the identifier itself.
+_AGRICULTURE_SUFFIX = (
+    r"(?:(?:[ \t\u00a0_-]+)?(?i:number|no\.?|#|id|reference"
+    r"|ref\.?|code|registration)(?![a-z])){0,2}")
+_AGRICULTURE_SUFFIX1 = _AGRICULTURE_SUFFIX.replace("{0,2}", "{1,3}")
+_AGRICULTURE_IDENTIFIERS = tuple(
+    (name, re.compile(pattern), check)
+    for name, pattern, check in (
+        # The separator may be a colon, an
+        # equals, the word "is", or the quotes
+        # of a pasted JSON pair, and the label
+        # may be spaced with any run of
+        # horizontal whitespace, hyphenated,
+        # underscored or camelCase. The
+        # lookahead refuses an "@", so an
+        # email after a label still leaves
+        # whole as "[address]" with its local
+        # part intact, and a spaced value's
+        # groups carry a digit, so the words
+        # after it stay. A named scheme,
+        # agency or route first: the
+        # Department for Environment Food and
+        # Rural Affairs, Defra, the Rural
+        # Payments Agency, RPA, the Animal and
+        # Plant Health Agency, APHA, Natural
+        # England, the Rural Payments service,
+        # the Basic Payment Scheme, BPS, the
+        # Sustainable Farming Incentive, SFI,
+        # Countryside Stewardship, Higher Tier
+        # and Mid Tier stewardship,
+        # Environmental Land Management, ELMS,
+        # Farming in Protected Landscapes,
+        # FiPL, the Farming Investment Fund,
+        # the Farming Equipment and Technology
+        # Fund, FETF, the Slurry
+        # Infrastructure Grant, the Animal
+        # Health and Welfare Pathway, the Lump
+        # Sum Exit Scheme, delinked payments,
+        # Landscape Recovery and Local Nature
+        # Recovery. A livestock holding, CPH,
+        # herd or flock is the pet and animal
+        # family's, a land parcel is the
+        # property family's, and a
+        # phytosanitary or plant health
+        # certificate is the customs family's,
+        # so none is here.
+        ("named scheme, agency or route",
+         r"\b((?:(?i:department)"
+         r"(?:[ \t\u00a0_-]+)?(?i:for)"
+         r"(?:[ \t\u00a0_-]+)?(?i:environment)"
+         r"(?:[ \t\u00a0_-]+)?(?i:food)"
+         r"(?:[ \t\u00a0_-]+)?(?i:and)"
+         r"(?:[ \t\u00a0_-]+)?(?i:rural)"
+         r"(?:[ \t\u00a0_-]+)?(?i:affairs)"
+         r"|(?i:animal)(?:[ \t\u00a0_-]+)?(?i:health)"
+         r"(?:[ \t\u00a0_-]+)?(?i:and)"
+         r"(?:[ \t\u00a0_-]+)?(?i:welfare)"
+         r"(?:[ \t\u00a0_-]+)?(?i:pathway)"
+         r"|(?i:farming)"
+         r"(?:[ \t\u00a0_-]+)?(?i:equipment)"
+         r"(?:[ \t\u00a0_-]+)?(?i:and)"
+         r"(?:[ \t\u00a0_-]+)?(?i:technology)"
+         r"(?:[ \t\u00a0_-]+)?(?i:fund)"
+         r"|(?i:environmental)"
+         r"(?:[ \t\u00a0_-]+)?(?i:land)"
+         r"(?:[ \t\u00a0_-]+)?(?i:management)"
+         r"(?:[ \t\u00a0_-]+)?(?i:scheme)"
+         r"|(?i:farming)(?:[ \t\u00a0_-]+)?(?i:in)"
+         r"(?:[ \t\u00a0_-]+)?(?i:protected)"
+         r"(?:[ \t\u00a0_-]+)?(?i:landscapes)"
+         r"|(?i:animal)(?:[ \t\u00a0_-]+)?(?i:and)"
+         r"(?:[ \t\u00a0_-]+)?(?i:plant)"
+         r"(?:[ \t\u00a0_-]+)?(?i:health)"
+         r"(?:[ \t\u00a0_-]+)?(?i:agency)"
+         r"|(?i:sustainable)"
+         r"(?:[ \t\u00a0_-]+)?(?i:farming)"
+         r"(?:[ \t\u00a0_-]+)?(?i:incentive)"
+         r"|(?i:environmental)"
+         r"(?:[ \t\u00a0_-]+)?(?i:land)"
+         r"(?:[ \t\u00a0_-]+)?(?i:management)"
+         r"|(?i:slurry)"
+         r"(?:[ \t\u00a0_-]+)?(?i:infrastructure)"
+         r"(?:[ \t\u00a0_-]+)?(?i:grant)"
+         r"|(?i:lump)(?:[ \t\u00a0_-]+)?(?i:sum)"
+         r"(?:[ \t\u00a0_-]+)?(?i:exit)"
+         r"(?:[ \t\u00a0_-]+)?(?i:scheme)"
+         r"|(?i:farming)"
+         r"(?:[ \t\u00a0_-]+)?(?i:investment)"
+         r"(?:[ \t\u00a0_-]+)?(?i:fund)"
+         r"|(?i:basic)(?:[ \t\u00a0_-]+)?(?i:payment)"
+         r"(?:[ \t\u00a0_-]+)?(?i:scheme)"
+         r"|(?i:rural)(?:[ \t\u00a0_-]+)?(?i:payments)"
+         r"(?:[ \t\u00a0_-]+)?(?i:agency)"
+         r"|(?i:countryside)"
+         r"(?:[ \t\u00a0_-]+)?(?i:stewardship)"
+         r"|(?i:higher)(?:[ \t\u00a0_-]+)?(?i:tier)"
+         r"(?:[ \t\u00a0_-]+)?(?i:stewardship)"
+         r"|(?i:mid)(?:[ \t\u00a0_-]+)?(?i:tier)"
+         r"(?:[ \t\u00a0_-]+)?(?i:stewardship)"
+         r"|(?i:local)(?:[ \t\u00a0_-]+)?(?i:nature)"
+         r"(?:[ \t\u00a0_-]+)?(?i:recovery)"
+         r"|(?i:landscape)"
+         r"(?:[ \t\u00a0_-]+)?(?i:recovery)"
+         r"|(?i:rural)(?:[ \t\u00a0_-]+)?(?i:payments)"
+         r"(?:[ \t\u00a0_-]+)?(?i:service)"
+         r"|(?i:delinked)"
+         r"(?:[ \t\u00a0_-]+)?(?i:payments)"
+         r"|(?i:natural)(?:[ \t\u00a0_-]+)?(?i:england)"
+         r"|(?i:defra)"
+         r"|(?i:apha)"
+         r"|(?i:fetf)"
+         r"|(?i:fipl)"
+         r"|(?i:elms)"
+         r"|(?i:bps)"
+         r"|(?i:sfi)"
+         r"|(?i:rpa)"
+         r")"
+         + _AGRICULTURE_POSS + _AGRICULTURE_SUFFIX
+         + _AGRICULTURE_SEP + r")"
+         + _AGRICULTURE_VALUE,
+         _is_agriculture_identifier),
+        # The compounds that name the
+        # identifier itself: a single business
+        # identifier, SBI; a rural payments
+        # customer, farm business or
+        # agricultural holding entry; a BPS or
+        # basic payment claim, an SFI or
+        # stewardship agreement or
+        # application, a capital grant,
+        # revenue or grant claim, a grant
+        # agreement, a young farmer or new
+        # entrant payment, BPS entitlements or
+        # an entitlements transfer, a cross
+        # compliance inspection, GAEC or SMR;
+        # a crop declaration, cropping or crop
+        # rotation plan, a cover, catch or
+        # companion crop, a buffer strip, a
+        # hedgerow management or restoration
+        # entry, a soil, nutrient or manure
+        # management plan, a slurry store or
+        # application, a fertiliser or
+        # fertilizer plan, recommendation or
+        # application record, a pesticide
+        # application or spray record, a crop
+        # protection or integrated pest
+        # management plan, seed certification
+        # or a seed lot, organic conversion or
+        # certification, a farm assurance
+        # scheme or entry, an annual health
+        # and welfare review, an endemic
+        # disease follow up, and a precision
+        # farming or variable rate entry. A
+        # pesticide or abstraction licence and
+        # a flood defence are the environment
+        # family's, and harvest information is
+        # the hunting family's, so none is
+        # here.
+        ("agriculture and rural payments entry",
+         r"\b((?:(?i:annual)"
+         r"(?:[ \t\u00a0_-]+)?(?i:health)"
+         r"(?:[ \t\u00a0_-]+)?(?i:and)"
+         r"(?:[ \t\u00a0_-]+)?(?i:welfare)"
+         r"(?:[ \t\u00a0_-]+)?(?i:review)"
+         r"|(?i:integrated)(?:[ \t\u00a0_-]+)?(?i:pest)"
+         r"(?:[ \t\u00a0_-]+)?(?i:management)"
+         r"(?:[ \t\u00a0_-]+)?(?i:plan)"
+         r"|(?i:fertiliser)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"(?:[ \t\u00a0_-]+)?(?i:record)"
+         r"|(?i:fertilizer)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"(?:[ \t\u00a0_-]+)?(?i:record)"
+         r"|(?i:pesticide)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"(?:[ \t\u00a0_-]+)?(?i:record)"
+         r"|(?i:hedgerow)"
+         r"(?:[ \t\u00a0_-]+)?(?i:restoration)"
+         r"|(?i:hedgerow)"
+         r"(?:[ \t\u00a0_-]+)?(?i:management)"
+         r"|(?i:nutrient)"
+         r"(?:[ \t\u00a0_-]+)?(?i:management)"
+         r"(?:[ \t\u00a0_-]+)?(?i:plan)"
+         r"|(?i:manure)"
+         r"(?:[ \t\u00a0_-]+)?(?i:management)"
+         r"(?:[ \t\u00a0_-]+)?(?i:plan)"
+         r"|(?i:soil)(?:[ \t\u00a0_-]+)?(?i:management)"
+         r"(?:[ \t\u00a0_-]+)?(?i:plan)"
+         r"|(?i:single)(?:[ \t\u00a0_-]+)?(?i:business)"
+         r"(?:[ \t\u00a0_-]+)?(?i:identifier)"
+         r"|(?i:cross)"
+         r"(?:[ \t\u00a0_-]+)?(?i:compliance)"
+         r"(?:[ \t\u00a0_-]+)?(?i:inspection)"
+         r"|(?i:endemic)(?:[ \t\u00a0_-]+)?(?i:disease)"
+         r"(?:[ \t\u00a0_-]+)?(?i:follow)"
+         r"(?:[ \t\u00a0_-]+)?(?i:up)"
+         r"|(?i:fertiliser)"
+         r"(?:[ \t\u00a0_-]+)?(?i:recommendation)"
+         r"|(?i:fertilizer)"
+         r"(?:[ \t\u00a0_-]+)?(?i:recommendation)"
+         r"|(?i:rural)(?:[ \t\u00a0_-]+)?(?i:payments)"
+         r"(?:[ \t\u00a0_-]+)?(?i:customer)"
+         r"|(?i:stewardship)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:stewardship)"
+         r"(?:[ \t\u00a0_-]+)?(?i:agreement)"
+         r"|(?i:agricultural)"
+         r"(?:[ \t\u00a0_-]+)?(?i:holding)"
+         r"|(?i:crop)(?:[ \t\u00a0_-]+)?(?i:protection)"
+         r"(?:[ \t\u00a0_-]+)?(?i:plan)"
+         r"|(?i:crop)(?:[ \t\u00a0_-]+)?(?i:rotation)"
+         r"(?:[ \t\u00a0_-]+)?(?i:plan)"
+         r"|(?i:farm)(?:[ \t\u00a0_-]+)?(?i:assurance)"
+         r"(?:[ \t\u00a0_-]+)?(?i:scheme)"
+         r"|(?i:organic)"
+         r"(?:[ \t\u00a0_-]+)?(?i:certification)"
+         r"|(?i:organic)"
+         r"(?:[ \t\u00a0_-]+)?(?i:conversion)"
+         r"|(?i:precision)"
+         r"(?:[ \t\u00a0_-]+)?(?i:farming)"
+         r"|(?i:variable)(?:[ \t\u00a0_-]+)?(?i:rate)"
+         r"|(?i:young)(?:[ \t\u00a0_-]+)?(?i:farmer)"
+         r"(?:[ \t\u00a0_-]+)?(?i:payment)"
+         r"|(?i:new)(?:[ \t\u00a0_-]+)?(?i:entrant)"
+         r"(?:[ \t\u00a0_-]+)?(?i:payment)"
+         r"|(?i:entitlements)"
+         r"(?:[ \t\u00a0_-]+)?(?i:transfer)"
+         r"|(?i:bps)"
+         r"(?:[ \t\u00a0_-]+)?(?i:entitlements)"
+         r"|(?i:basic)(?:[ \t\u00a0_-]+)?(?i:payment)"
+         r"(?:[ \t\u00a0_-]+)?(?i:claim)"
+         r"|(?i:capital)(?:[ \t\u00a0_-]+)?(?i:grant)"
+         r"(?:[ \t\u00a0_-]+)?(?i:claim)"
+         r"|(?i:sfi)(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:sfi)(?:[ \t\u00a0_-]+)?(?i:agreement)"
+         r"|(?i:bps)(?:[ \t\u00a0_-]+)?(?i:claim)"
+         r"|(?i:grant)(?:[ \t\u00a0_-]+)?(?i:agreement)"
+         r"|(?i:revenue)(?:[ \t\u00a0_-]+)?(?i:claim)"
+         r"|(?i:grant)(?:[ \t\u00a0_-]+)?(?i:claim)"
+         r"|(?i:farm)(?:[ \t\u00a0_-]+)?(?i:business)"
+         r"|(?i:crop)"
+         r"(?:[ \t\u00a0_-]+)?(?i:declaration)"
+         r"|(?i:cropping)(?:[ \t\u00a0_-]+)?(?i:plan)"
+         r"|(?i:companion)(?:[ \t\u00a0_-]+)?(?i:crop)"
+         r"|(?i:cover)(?:[ \t\u00a0_-]+)?(?i:crop)"
+         r"|(?i:catch)(?:[ \t\u00a0_-]+)?(?i:crop)"
+         r"|(?i:buffer)(?:[ \t\u00a0_-]+)?(?i:strip)"
+         r"|(?i:slurry)"
+         r"(?:[ \t\u00a0_-]+)?(?i:application)"
+         r"|(?i:slurry)(?:[ \t\u00a0_-]+)?(?i:store)"
+         r"|(?i:fertiliser)(?:[ \t\u00a0_-]+)?(?i:plan)"
+         r"|(?i:fertilizer)(?:[ \t\u00a0_-]+)?(?i:plan)"
+         r"|(?i:spray)(?:[ \t\u00a0_-]+)?(?i:record)"
+         r"|(?i:seed)"
+         r"(?:[ \t\u00a0_-]+)?(?i:certification)"
+         r"|(?i:seed)(?:[ \t\u00a0_-]+)?(?i:lot)"
+         r"|(?i:farm)(?:[ \t\u00a0_-]+)?(?i:assurance)"
+         r"|(?i:gaec)"
+         r"|(?i:smr)"
+         r"|(?i:sbi)"
+         r")"
+         + _AGRICULTURE_POSS + _AGRICULTURE_SUFFIX
+         + _AGRICULTURE_SEP + r")"
+         + _AGRICULTURE_VALUE,
+         _is_agriculture_identifier),
+        # The bare nouns need their id or
+        # reference word: "my farm is
+        # 12345678" is a value, not a farm,
+        # and a farm count or a crop yield is
+        # not a farm or crop reference, so
+        # this row asks for one: an
+        # agriculture, agricultural, farming,
+        # farm, farmer, rural payments, rural
+        # payment, stewardship, subsidy, crop,
+        # arable, dairy, slurry, manure,
+        # fertiliser, fertilizer, seed,
+        # silage, grazing, pasture or hedgerow
+        # id, number or reference. A bare
+        # livestock, holding, herd or flock
+        # number is the pet and animal
+        # family's, so it is not here.
+        ("agriculture and rural payments identifier",
+         r"\b((?:(?i:rural)"
+         r"(?:[ \t\u00a0_-]+)?(?i:payments)"
+         r"|(?i:rural)(?:[ \t\u00a0_-]+)?(?i:payment)"
+         r"|(?i:agriculture)"
+         r"|(?i:agricultural)"
+         r"|(?i:stewardship)"
+         r"|(?i:fertiliser)"
+         r"|(?i:fertilizer)"
+         r"|(?i:hedgerow)"
+         r"|(?i:farming)"
+         r"|(?i:subsidy)"
+         r"|(?i:farmer)"
+         r"|(?i:pasture)"
+         r"|(?i:grazing)"
+         r"|(?i:slurry)"
+         r"|(?i:manure)"
+         r"|(?i:silage)"
+         r"|(?i:arable)"
+         r"|(?i:dairy)"
+         r"|(?i:farm)"
+         r"|(?i:crop)"
+         r"|(?i:seed)"
+         r")"
+         + _AGRICULTURE_POSS + _AGRICULTURE_SUFFIX1
+         + _AGRICULTURE_SEP + r")"
+         + _AGRICULTURE_VALUE,
+         _is_agriculture_identifier),
+    )
+)
+
+
+def _take_agriculture_identifiers(line: str) -> str:
+    """LINE with every agriculture and rural payments identifier in
+    _AGRICULTURE_IDENTIFIERS taken out, before scrub runs."""
+    for _name, pattern, check in _AGRICULTURE_IDENTIFIERS:
+        def out(match: re.Match, check=check) -> str:
+            return (match.group(1) + "[key]"
+                    if check(match.group(2)) else match.group(0))
+        line = pattern.sub(out, line)
+    return line
 #: A scheme-based URL, scrub's own shape with one widening: an
 #: email-shaped span running straight into the scheme delimiter
 #: ("x@janedoe.eth://example.com/...") is part of the URL span.
@@ -607,6 +1038,7 @@ def _plain(value: Any, screening: bool = False) -> str:
         else:
             line = _take_emails(_take_urls(line))
             line = _take_licence_keys(line)
+            line = _take_agriculture_identifiers(line)
             line = _take_emails(line, scrub_shape=True)
             line = scrub(_LONG_TOKEN.sub("[redacted]", line),
                          10_000)
@@ -629,8 +1061,9 @@ def plain(value: Any) -> str:
 def _screening_plain(value: Any) -> str:
     """The text a drop decision is made on, whole and
     unclipped: every pass plain() runs except the
-    licence-key table and the widened URL span, so taking
-    a key or an email-shaped URL prefix out of the text a
+    licence-key and agriculture tables and the widened URL
+    span, so taking a key, an agriculture identifier or an
+    email-shaped URL prefix out of the text a
     reader sees cannot also take out the only term that
     would have dropped the whole item, and masking cannot
     pull a term past a screening clip into the displayed
@@ -704,7 +1137,8 @@ def _age_hours(at: Any) -> float | None:
 def premise(thread: Mapping[str, Any], screening: bool = False) -> str:
     """A thread's subject and its first post, on one line, clipped.
     The screening reading is unclipped and unredacted by the
-    licence-key table: masking shortens the text, so a clip of
+    licence-key and agriculture tables: masking shortens the
+    text, so a clip of
     the masked text can pull in source the clipped screening
     text never held, and a term inside a masked span must
     still drop the whole premise."""
@@ -795,7 +1229,8 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
             dropped.empty += 1
             continue
         # The guard decides on the screening reading, whole
-        # and unredacted by the licence-key table, so a term
+        # and unredacted by the licence-key and agriculture
+        # tables, so a term
         # inside a masked span still drops the post and a
         # term the masking pulled into the clip is decided
         # on too; only the displayed text is redacted.
