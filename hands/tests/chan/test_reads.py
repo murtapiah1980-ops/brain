@@ -454,6 +454,14 @@ class PlainTextTest(Scratch):
             ('tree survey 12000 feet', 'tree survey 12000 feet'),
             ('tree survey 12000 ft', 'tree survey 12000 ft'),
             ('tree survey 12000 trees', 'tree survey 12000 trees'),
+            # A glued unit reads the same as its spaced
+            # form, "12000m" mid-line included.
+            ('timber sale 12000ft ok', 'timber sale 12000ft ok'),
+            ('tree survey 12000feet ok', 'tree survey 12000feet ok'),
+            ('timber sale 12000metres ok', 'timber sale 12000metres ok'),
+            ('timber sale 12000meters ok', 'timber sale 12000meters ok'),
+            ('timber sale 12000m ok', 'timber sale 12000m ok'),
+            ('timber sale 12.5ft ok', 'timber sale 12.5ft ok'),
             ('timber sale reference 12000', 'timber sale reference [key]'),
             ('timber sale reference 12000 trees', 'timber sale reference [key] trees'),
             # An address after a label keeps the placeholder
@@ -482,6 +490,17 @@ class PlainTextTest(Scratch):
             # no identifier group is restored.
             ('felling licence reference AAAA11 BBBB22 CCCC33 DDDD44 EEEE55 FFFF66 ok',
              'felling licence reference [key] ok'),
+            # Seven groups mask whole too; no group is
+            # left standing past the capture cap.
+            ('felling licence reference AAAA11 BBBB22 CCCC33 DDDD44 EEEE55 FFFF66 GGGG77 ok',
+             'felling licence reference [key] ok'),
+            # A long query tail cannot push a date or a
+            # clock over the length limit into [key];
+            # only the identifier head counts.
+            ('felling licence 2026-01-01?ref=' + 'a' * 30,
+             'felling licence 2026-01-01?ref=' + 'a' * 30),
+            ('felling licence 12:30:45?ref=' + 'a' * 30,
+             'felling licence 12:30:45?ref=' + 'a' * 30),
             # A complete labelled software-key span is
             # not split at a forestry scheme word.
             ('license key FSC ABC12 DEF34', 'license key [key]'),
